@@ -1,0 +1,10 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogAOE, "sigil_unholy", "sigil_unholy");
+duration = 9;
+alpha = 0;
+blend = make_color_rgb(161, 0, 225);
+animation = scr_animationCreate(x, y, 13725, -y - 10, false, false, true);
+scr_audio_play_at(2542);
+scr_set_lt();
+scr_light_grid_set(grid_x, grid_y, 0);
+is_spotlight = false;

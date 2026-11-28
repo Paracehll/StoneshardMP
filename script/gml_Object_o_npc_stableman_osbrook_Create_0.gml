@@ -1,0 +1,11 @@
+event_inherited();
+name = ds_list_find_value(global.npc_constant_name, 5);
+target = -4;
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+occupation = "stableman";
+scr_npc_gold_init(10, 35);
+id_name = "osbrook_stableman";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+ai_script = scr_enemy_choose_state;
+rumors = true;

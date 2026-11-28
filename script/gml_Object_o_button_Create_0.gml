@@ -1,0 +1,18 @@
+event_inherited();
+scr_buttonSpriteDataUpdate(sprite_index);
+image_speed = 0;
+text = "N/A";
+textColor = 16777215;
+drawSprite = true;
+drawText = true;
+event = 0;
+is_activate = true;
+is_deactivate = false;
+enter = false;
+pressed = false;
+clickMask = -4;
+click_snd = -4;
+pre_click_snd = 1191;
+enter_snd = 1172;
+scr_guiInteractiveEventUpdate(id, 15);
+scr_guiInteractiveStateUpdate(id, 0, 1, 2, 4);

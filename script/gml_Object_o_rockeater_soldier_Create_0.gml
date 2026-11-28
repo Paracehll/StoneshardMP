@@ -1,0 +1,10 @@
+event_inherited();
+scr_param("Rock Eater Soldier");
+scr_create_skill_map("Dig_In");
+scr_create_skill_map("Protect_the_Hive");
+scr_create_skill_map("Venomous_Salvo");
+scr_create_skill_passive(2650);
+ds_list_add(sound_animation_list, 316);
+sound_out = 2363;
+netSize = "small";
+netOffset = [-2, 1];

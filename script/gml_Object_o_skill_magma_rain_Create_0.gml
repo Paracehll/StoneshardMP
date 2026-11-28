@@ -1,0 +1,13 @@
+event_inherited();
+cast_speech = "magma_rain";
+xx = 0;
+button = "4";
+skill = "Magma_Rain";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(71);
+startcast_sprite_tag = "s_meteorraincast_";
+ignore_interact = true;
+main_spell = 5497;
+damage_type = "Fire_Damage";
+click_snd = 1983;
+filter = scr_barrier_filter;

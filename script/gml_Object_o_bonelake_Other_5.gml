@@ -1,0 +1,1 @@
+audio_stop_sound(snd_prologue_statue_blood_puddle_loop);

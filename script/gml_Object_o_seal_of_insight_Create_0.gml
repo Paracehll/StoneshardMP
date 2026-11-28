@@ -1,0 +1,10 @@
+event_inherited();
+alpha = 0;
+scr_set_lt();
+blend = make_color_rgb(205, 0, 101);
+tile_grid_weight = 2;
+loop_start = 6;
+loop_end = 6;
+animation = scr_animationCreate(x, y, 1017, -y - 10, false, false, true);
+scr_audio_play_at(467);
+snd = -4;

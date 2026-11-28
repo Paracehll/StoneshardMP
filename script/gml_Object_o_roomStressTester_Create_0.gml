@@ -1,0 +1,4 @@
+__show_debug_message("CREATED STRESS");
+roomsArray = [r_Mountains_North_Mid, 35, r_Mountains_East_Mid, 31, r_Mountains_South_Mid, 243, r_Mountains_West_Mid, 782, r_Mountains_NorthEast_Mid, 178, r_Mountains_SouthEast_Mid, 178, r_Mountains_SouthWest_Mid, 180, r_Mountains_NorthWest_Mid, 181, r_Mountains_NorthWestOutside_Mid, 469, r_Mountains_NorthEastOutside_Mid, 475, r_Mountains_SouthEastOutside_Mid, 495, r_Mountains_SouthWestOutside_Mid, r_Mountains_North_Steppe, 35, r_Mountains_East_Steppe, 31, r_Mountains_South_Steppe, 784, r_Mountains_West_Steppe, 783, r_Mountains_NorthEast_Steppe, 781, r_Mountains_SouthEast_Steppe, 781, r_Mountains_SouthWest_Steppe, 238, r_Mountains_NorthWest_Steppe, 648, r_Mountains_NorthWestOutside_Steppe, r_crypt01entersteppe, r_Mountains_NorthEastOutside_Steppe, r_crypt02entersteppe, r_Mountains_SouthEastOutside_Steppe, r_crypt03entersteppe, r_Mountains_SouthWestOutside_Steppe];
+roomsArrayLength = array_length(roomsArray);
+roomsIndex = 0;

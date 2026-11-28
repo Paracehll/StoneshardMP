@@ -1,0 +1,15 @@
+event_inherited();
+chance = 3;
+death = 0;
+Damage = 0;
+Percent = 0;
+stack = 1;
+stage = 1;
+max_stage = 2;
+scr_buff_atr();
+actionsLogType = "hunger0";
+actionsLogDrop = false;
+have_duration = true;
+can_save = true;
+snd = -4;
+have_stages = true;

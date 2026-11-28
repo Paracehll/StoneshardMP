@@ -1,0 +1,11 @@
+event_inherited();
+throwed_loot = -4;
+loot_object = -4;
+Hit_Chance = 0;
+duration_change = 0;
+Armor_Piercing = 0;
+damage = 0;
+Duration = 0;
+is_weapon = true;
+type = "axe";
+CRT = 1;

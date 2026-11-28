@@ -1,0 +1,13 @@
+event_inherited();
+headerHeight = 26 * surfaceScale;
+tiersHeader = ds_list_find_value(global.button_hover, 77);
+tiersNamesArray = false;
+tiersNamesArrayLength = 0;
+tiersNamesHeight = 0;
+descriptionHeader = ds_list_find_value(global.button_hover, 78);
+description = "N/A";
+descriptionHeight = 0;
+fontDmgHeight = scr_stringGetHeight(" ", global.f_dmg, textScale);
+spaceHeight = 6 * surfaceScale;
+headersHeight = 0;
+spacesHeight = 0;

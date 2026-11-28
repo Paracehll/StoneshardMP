@@ -1,0 +1,18 @@
+event_inherited();
+xx = 0;
+yy = 0;
+is_draw = true;
+select = false;
+start_depth = -12154;
+depth = start_depth;
+button = "";
+number = -4;
+is_utility = false;
+is_action = false;
+start_x = x;
+start_y = y;
+owner_skill = -4;
+enter = false;
+pressed = false;
+alarm[5] = 1;
+scr_guiInteractiveStateUpdate(id, 1, 2, 3, 22, 37);

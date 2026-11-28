@@ -1,0 +1,14 @@
+event_inherited();
+name = "Dummy";
+desc = "Dummy";
+turn_repeat = false;
+bmax_hp = 0;
+max_hp = HP;
+ai_is_on = false;
+blood_ext = false;
+blood_emit = false;
+blood_counter = 0;
+is_dummy_ancestor = true;
+__dsDebuggerListClear(emo_sound);
+__dsDebuggerListClear(weapon_impact);
+action = "Move_Dummy";

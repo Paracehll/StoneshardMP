@@ -1,0 +1,10 @@
+event_inherited();
+inv_object = 3451;
+image_speed = 0;
+image_xscale = choose(-1, 1);
+idName = "ammo_stone";
+name = ds_list_find_value(global.inv_text, 90);
+stack = choose(2, 3);
+update_depth = false;
+depthshift = 10;
+ds_map_set(data, "Colour", make_color_rgb(147, 141, 130));

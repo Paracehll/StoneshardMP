@@ -1,0 +1,15 @@
+event_perform_object(c_broken, ev_create, 0);
+event_inherited();
+can_broke = true;
+HP = 5;
+max_hp = HP;
+size = "small";
+timestamp = scr_timeGetTimestamp();
+alarm[1] = 7;
+start_frame = 5;
+inside_particles = 3781;
+particles = array_create(0);
+corpse_type = 2514;
+sprite_array = [16554, 11151];
+scr_material_wood();
+event_user(10);

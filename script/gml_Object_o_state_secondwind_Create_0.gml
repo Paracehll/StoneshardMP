@@ -1,0 +1,11 @@
+event_inherited();
+scr_states_atr("o_state_secondwind");
+duration = 10;
+need_info = 0;
+actionsLogType = "secondWind";
+actionsLogDrop = false;
+have_duration = true;
+is_positive_state = true;
+triggerMacro = "TrigLowHP";
+stateMacro = "SecondWind";
+stateMoraleSanity = "HighMoraleHighSanity";

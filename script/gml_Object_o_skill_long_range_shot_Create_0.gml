@@ -1,0 +1,10 @@
+event_inherited();
+skill = "Long_Range_Shot";
+info = ds_list_find_value(global.skill_info_text, 8);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"), ds_map_find_value(global.attribute, "PRC"));
+scr_skill_atr(149);
+startcast_sprite_tag = "s_longrangeshotcast_";
+filter = scr_barrier_filter;
+is_missile = true;
+ignore_interact = true;
+click_snd = 1224;

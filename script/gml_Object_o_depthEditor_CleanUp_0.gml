@@ -1,0 +1,1 @@
+textMap = __dsDebuggerMapDestroy(textMap);

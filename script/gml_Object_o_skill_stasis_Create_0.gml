@@ -1,0 +1,12 @@
+event_inherited();
+startcast_sprite_tag = "s_stasis_cast_";
+skill = "Stasis";
+scr_skill_atr(1);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Arcanistic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+self_cast = true;
+filter = scr_barrier_filter;
+ignore_interact = true;
+target_group = 3804;
+ignore_giant = true;
+click_snd = 2436;
+is_missile = true;

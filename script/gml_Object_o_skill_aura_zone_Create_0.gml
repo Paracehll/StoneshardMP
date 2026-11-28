@@ -1,0 +1,12 @@
+depth = -y + 18;
+target = -4;
+owner = -4;
+image_speed = 0;
+disable = false;
+is_activate = false;
+grid_x = x div 26;
+grid_y = y div 26;
+shift_angle = 0;
+owner = -4;
+alarm[0] = 1;
+event = 11;

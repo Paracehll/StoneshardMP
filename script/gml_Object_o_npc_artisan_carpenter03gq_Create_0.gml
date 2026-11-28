@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+idle_state = false;
+occupation = "master";
+scr_selling_loot_category(choose("food", "beverage", "alcohol", "junk"), irandom_range(0, 1));
+scr_buying_loot_category("alcohol", "beverage", "medicine", "food", "jewelry", "valuable");
+scr_npc_gold_init(10, 40);
+trade_tags = "aldor common";
+Material_Spec[0] = "wood";
+can_repair = true;
+chat = true;
+voice_tag = "npc_worker";

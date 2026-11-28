@@ -1,0 +1,12 @@
+depth = -y - 100;
+image_alpha = 0.1;
+image_xscale = image_alpha;
+is_delete = false;
+target = -4;
+passive = false;
+point_x = x;
+point_y = y;
+image_speed = 0;
+image_index = 1;
+scr_audio_play_at(choose(1765, 1766));
+scr_damage_init();

@@ -1,0 +1,13 @@
+event_inherited();
+chanceBeOpened = 0;
+LVL = 1;
+var _x = x div 26;
+var _y = y div 26;
+scr_door_grid_remove(_x, _y);
+scr_door_grid_remove(_x - 1, _y);
+scr_door_grid_remove(_x + 1, _y);
+is_vision_blocking = false;
+depth = -y - 20;
+sound_open = 1707;
+sound_close = 1708;
+can_broke = false;

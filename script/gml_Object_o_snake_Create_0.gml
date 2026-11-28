@@ -1,0 +1,14 @@
+event_inherited();
+scr_unit_wound_names_init("limbless", "limbless", "limbless", "limbless");
+scr_unit_wound_sprites_init("limbless", "limbless", "limbless", "limbless");
+scr_param("Snake");
+scr_create_skill_passive(6195);
+is_life = false;
+shadow_spr = 8263;
+__dsDebuggerListClear(weapon_impact);
+__dsDebuggerListClear(emo_sound);
+ds_list_add(weapon_impact, 1603, 1604, 1605);
+netSize = "small";
+hide_type = "o_loot_hide_snake";
+loot_corpse = 3723;
+is_water_ignore = true;

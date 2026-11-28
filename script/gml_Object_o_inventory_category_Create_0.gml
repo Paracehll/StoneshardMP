@@ -1,0 +1,11 @@
+event_inherited();
+categoryEvent = -1;
+drawText = false;
+enter_snd = -4;
+pre_click_snd = -4;
+click_snd = 1293;
+hoverOffsetX = -2;
+hoverOffsetY = 0;
+simpleHoverText = "N/A";
+simpleHoverColor = make_colour_rgb(149, 121, 106);
+hoverID = -4;

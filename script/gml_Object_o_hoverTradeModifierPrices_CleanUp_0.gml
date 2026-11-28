@@ -1,0 +1,4 @@
+event_inherited();
+fluctuationsAttributesDataList = __dsDebuggerListDestroy(fluctuationsAttributesDataList);
+sellingAttributesDataList = __dsDebuggerListDestroy(sellingAttributesDataList);
+buyingAttributesDataList = __dsDebuggerListDestroy(buyingAttributesDataList);

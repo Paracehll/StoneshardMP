@@ -1,0 +1,16 @@
+event_inherited();
+active = false;
+slotDirName = "N/A";
+menu = -4;
+slotsContainer = -4;
+savesContainer = -4;
+title = "N/A";
+titleX = 34;
+titleY = 4;
+permadeath = -4;
+wipeVersion = "N/A";
+compiler = "N/A";
+iconsX = sprite_width - 35;
+iconsY = 12;
+buttonToggle = -4;
+buttonDelete = -4;

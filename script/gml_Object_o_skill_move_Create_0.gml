@@ -1,0 +1,12 @@
+event_inherited();
+skill = "Distracting_Shot";
+Special_Bonus_Range = 0;
+scr_skill_atr(148);
+is_sweep = false;
+filter = scr_path_filter;
+target_array = [];
+ignore_interact = false;
+delete_on_line = true;
+range = 1;
+alarm[1] = 5;
+is_cast = false;

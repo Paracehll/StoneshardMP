@@ -1,0 +1,13 @@
+isFrameDirectionDepend = true;
+shadowHeight = irandom_range(100, 200);
+outsideRoom = false;
+spriteShadow = 9502;
+shadowScale = 1;
+shadowAlpha = 1;
+open_caravan = false;
+depth = -room_height;
+alarm[0] = room_speed;
+image_index = 0;
+image_speed = 0;
+image_xscale = 1;
+speed = 4 + irandom(3);

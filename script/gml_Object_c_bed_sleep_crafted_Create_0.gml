@@ -1,0 +1,10 @@
+event_inherited();
+event_perform_object(c_broken, ev_create, 0);
+timestamp = scr_timeGetTimestamp();
+alarm[0] = 7;
+create_corpse = true;
+inside_particles = 3781;
+particles = array_create(0);
+corpse_type = 3781;
+name = ds_map_find_value(global.consum_name, "bed");
+sleepType = 2;

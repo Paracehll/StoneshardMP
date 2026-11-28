@@ -1,0 +1,42 @@
+event_inherited();
+hunting_animals_array = [[29, "GulonKills"], [3606, "YoungTrollKills"], [3960, "BearKills"], [723, "HarpyKills"], [3406, "CrawlerKills"], [2753, "CrawlerKills"], [3961, "BisonKills"], [3965, "DeerSaigaKills"], [3967, "DeerSaigaKills"], [3952, "WolfKills"], [3964, "MooseKills"], [3954, "SnakeKills"], [3972, "BoarKills"], [3883, "GhoulKills"], [1389, "RockeaterKills"]];
+array_foreach(hunting_animals_array, function(arg0)
+{
+    scr_atr_add_simple(arg0[1], 0);
+});
+scr_perkTriggerAdd(UnknownEnum.Value_4, function(arg0)
+{
+    var _entries = hunting_animals_array;
+    var _entry_count = array_length(_entries);
+    
+    with (arg0)
+    {
+        var _to_all = false;
+        var _amount = 1;
+        
+        if (instance_is(id, 4192) || instance_is(id, 3962))
+        {
+            _to_all = true;
+            _amount = 5;
+        }
+        
+        var i = _entry_count - 1;
+        
+        while (i >= 0)
+        {
+            var _entry = _entries[i];
+            var _object_index = _entry[0];
+            var _atr_key = _entry[1];
+            
+            if (_to_all || object_index == _object_index || object_is_ancestor(object_index, _object_index))
+                scr_atr_incr(_atr_key, _amount);
+            
+            i--;
+        }
+    }
+});
+
+enum UnknownEnum
+{
+    Value_4 = 4
+}

@@ -1,0 +1,12 @@
+event_inherited();
+is_single_animation = true;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+scr_buying_loot_category("alcohol", "beverage", "jewelry", "valuable", "food");
+scr_npc_gold_init(50, 350);
+occupation = "vegetable_trader_m";
+trade_tags = "common uncommon raw";
+Selling_Prices -= 0.1;
+chat = true;
+rumors = true;
+voice_tag = "npc_vegetable_trader";

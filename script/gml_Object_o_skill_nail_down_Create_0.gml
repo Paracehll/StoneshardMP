@@ -1,0 +1,12 @@
+event_inherited();
+skill = "Nail_Down";
+info = ds_list_find_value(global.skill_info_text, 15);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"), ds_map_find_value(global.attribute, "PRC"));
+scr_skill_atr(26);
+startcast_sprite_tag = "s_naildown_";
+click_snd = 2080;
+target_group = 3805;
+main_spell = 5546;
+delete_on_line = true;
+filter = scr_path_raycast_filter;
+ignore_interact = true;

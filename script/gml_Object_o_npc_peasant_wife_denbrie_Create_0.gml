@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+is_single_animation = true;
+time_period_day = do_peasant_work;
+time_period_morning = do_peasant_work;
+occupation = "peasant";
+name = ds_list_find_value(global.npc_constant_name, 139);
+sex = "female";
+chat = true;

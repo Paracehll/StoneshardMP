@@ -1,0 +1,15 @@
+event_inherited();
+town = "Brynn";
+village_index = 4;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T3", "T3", "T3", "T1");
+scr_buying_loot_category("jewelry", "valuable");
+scr_npc_gold_init(150, 250);
+Restock_Time = 24;
+Selling_Prices -= 0.05;
+occupation = "hostess_CH";
+sex = "female";
+dialog_id = "brynn_close_harbor_innkeeper";
+name = ds_list_find_value(global.npc_constant_name, 107);
+can_trade_array = [0, 0, 1, 1];
+trade_tags = "common aldor";

@@ -1,0 +1,12 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T2");
+myfloor = "T1";
+name = ds_list_find_value(global.npc_constant_name, 101);
+occupation = "elf_woman";
+sex = "female";
+scr_npc_gold_init(50, 200);
+Restock_Time = 999999;
+scr_buying_loot_category("jewelry", "valuable");
+chat = false;
+idle_state = false;

@@ -1,0 +1,11 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+target = -4;
+scr_buying_loot_category("alcohol", "medicine", "jewelry", "valuable");
+occupation = "forager";
+scr_npc_gold_init(20, 200);
+scr_npc_stock_size_init(1.1);
+Restock_Time = 24;
+Trade_Hovers = true;
+trade_tags = "aldor alchemy common uncommon raw";

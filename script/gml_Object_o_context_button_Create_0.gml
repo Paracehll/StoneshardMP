@@ -1,0 +1,15 @@
+event_inherited();
+enter = false;
+is_activate = true;
+hasSubmenu = false;
+func = "";
+name = "";
+position = 0;
+interact_id = -4;
+simpleHoverColor = make_colour_rgb(149, 121, 106);
+simpleHoverText = "";
+hoverID = -4;
+alarm[0] = room_speed / 8;
+scr_guiInteractiveEventUpdate(id, 15);
+scr_guiInteractiveStateUpdate(id, 0, 1, 2);
+scr_cursorInteractionSpriteGeneric(2141, 10);

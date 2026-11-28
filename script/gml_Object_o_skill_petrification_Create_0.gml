@@ -1,0 +1,14 @@
+event_inherited();
+cast_speech = "petrification";
+xx = 0;
+button = "4";
+skill = "Petrification";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Geomantic_Power"));
+scr_skill_atr(89);
+ignore_interact = true;
+target_group = 5473;
+main_spell = 5462;
+startcast_sprite_tag = "s_petrificationcast_";
+cast_snd = 2041;
+click_snd = 2025;
+filter = scr_barrier_filter;

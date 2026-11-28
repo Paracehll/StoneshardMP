@@ -1,0 +1,12 @@
+event_inherited();
+inde_image_angle = irandom_range(-7, 7);
+name = "";
+charge = 1;
+number = 2;
+stack = 10;
+bstack = 1;
+need_perform = false;
+is_weapon = false;
+image_speed = 0;
+identified = true;
+angle_range = irandom_range(-10, 10);

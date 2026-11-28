@@ -1,0 +1,12 @@
+event_inherited();
+event_perform_object(c_broken, ev_create, 0);
+is_enemy = false;
+can_broke = true;
+image_speed = 0;
+image_index = 0;
+is_lock = scr_chance_value(20);
+is_visisble_lock = false;
+max_hp = HP;
+temp = 1;
+is_broke = false;
+in_grid = true;

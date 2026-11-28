@@ -1,0 +1,13 @@
+event_inherited();
+container_type = 4761;
+contentType = 5276;
+shift_x = 52;
+container_sprite = 6363;
+can_equip = true;
+char_sprite = -4;
+slot = "arrow";
+button_shift = 0;
+draw_stack_shift = 70;
+scr_consum_attribute_simple_add("Skills_Energy_Cost", -7.5);
+cells_x_size = 3;
+cells_y_size = 3;

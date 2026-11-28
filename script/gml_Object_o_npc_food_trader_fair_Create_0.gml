@@ -1,0 +1,12 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+target = -4;
+sex = "female";
+scr_buying_loot_category("jewelry", "valuable");
+scr_buying_loot_object(5256, 1238, 5261, 5258);
+occupation = "food_trader";
+scr_npc_gold_init(250, 750);
+Restock_Time = 12;
+trade_tags = "aldor common uncommon rare";
+Trade_Hovers = true;

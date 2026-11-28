@@ -1,0 +1,10 @@
+event_inherited();
+scr_states_atr("o_state_deathwish");
+need_info = 0;
+actionsLogType = "death_wish";
+actionsLogDrop = false;
+damage = 0;
+value = 0;
+triggerMacro = "TrigLowHP";
+stateMacro = "DeathWish";
+stateMoraleSanity = "HighMoraleLowSanity";

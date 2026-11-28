@@ -1,0 +1,10 @@
+event_inherited();
+scr_skill_atr("excess_heat");
+target = -4;
+attributes_names_to_open = ["Vitality", "WIL"];
+attributes_value_to_open = 20;
+level_to_open = 22;
+tier_to_open = global.pyromancy_tier1;
+class = "spell";
+save_counter = 0;
+is_next_turn = true;

@@ -1,0 +1,11 @@
+event_inherited();
+duration = 1;
+Damage = 0;
+scr_buff_atr();
+stack = 1;
+is_skill = false;
+target_animation_speed = 0;
+restore_owner = true;
+damage = 0;
+can_deal_damage = false;
+effectID = -4;

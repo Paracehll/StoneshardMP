@@ -1,0 +1,10 @@
+scr_guiControllerInteractiveUpdate();
+scr_guiControllerInteractiveListUpdate();
+scr_guiContainerUpdate(global.guiBaseContainerVisible);
+scr_guiContainerUpdate(global.guiBaseContainerSideLeft);
+scr_guiContainerUpdate(global.guiBaseContainerSideTop);
+scr_guiContainerUpdate(global.guiBaseContainerSideRight);
+scr_guiContainerUpdate(global.guiBaseContainerSideBottom);
+scr_guiContainerUpdate(global.guiBaseContainerSideCenter);
+scr_guiContainerUpdate(global.guiBaseContainerGlobalmap);
+scr_guiContainerUpdate(global.guiBaseContainerHidden);

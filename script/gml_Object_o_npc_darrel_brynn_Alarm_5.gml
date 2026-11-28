@@ -1,0 +1,2 @@
+event_inherited();
+scr_npc_lines_verren_caravan_hiring_darrel_location_check();

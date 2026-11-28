@@ -1,0 +1,11 @@
+event_inherited();
+ai_is_on = false;
+Poison_Immunity = true;
+blood_ext = false;
+inside_particles = 3781;
+__dsDebuggerListClear(blood_sound);
+ds_list_add(blood_sound, -4);
+__dsDebuggerListClear(emo_sound);
+is_neutral = true;
+attributes_owner_depender = true;
+Lifesteal_Immunity = true;

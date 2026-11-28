@@ -1,0 +1,10 @@
+event_inherited();
+sprite_index = choose(s_earthquake_01, s_earthquake_02, s_earthquake_03, s_earthquake_04);
+scr_damage_init();
+scr_light_off();
+is_execute = false;
+cast_frame = 6;
+speed = 0;
+image_speed = 1;
+image_xscale = 0;
+destroy_on_cast_frame = false;

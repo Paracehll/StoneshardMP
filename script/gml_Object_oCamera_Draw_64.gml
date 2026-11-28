@@ -1,0 +1,2 @@
+exit;
+scr_drawText(50, 50, "MOUSE X: " + string(mouse_x) + "\n" + "MOUSE Y: " + string(mouse_y) + "\n\n" + "SCREEN MOUSE X: " + string(scr_screenX(mouse_x)) + "\n" + "SCREEN MOUSE Y: " + string(scr_screenY(mouse_y)) + "\n\n" + "WINDOW MOUSE X: " + string(window_mouse_get_x()) + "\n" + "WINDOW MOUSE Y: " + string(window_mouse_get_y()) + "\n\n" + "WINDOW_HAS_FOCUS: " + string(window_has_focus()) + "\n" + "OS_IS_PAUSED: " + string(!os_is_paused()), 16777215, 0, 0, global.f_dmg, 1);

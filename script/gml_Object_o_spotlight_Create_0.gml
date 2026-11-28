@@ -1,0 +1,11 @@
+seed = random(100);
+lumFrame = 0;
+parent = -4;
+lightSprite = 2073;
+k_size = 0;
+depth = -10050;
+light_scale_x = 1;
+light_scale_y = 1;
+xshift = 0;
+y_shift = 0;
+dalph = 0;

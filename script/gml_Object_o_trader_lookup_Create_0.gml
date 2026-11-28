@@ -1,0 +1,110 @@
+tl_open = false;
+tl_rows = [];
+tl_town = "";
+tl_search = "";
+tl_focus = false;
+tl_scroll = 0;
+tl_sort = 0;
+tl_sort_desc = false;
+tl_zoom = 1;
+tl_last_room = -1;
+tl_done = ds_map_create();
+tl_scan = 60;
+tl_refresh = 0;
+tl_rows_version = 0;
+tl_cache_town_sig = "";
+tl_cache_list_sig = "";
+tl_cache_towns = [];
+tl_cache_town_labels = [];
+tl_cache_idx = [];
+tl_cache_best = [];
+tl_tries = ds_map_create();
+tl_prev_console = false;
+tl_table = -1;
+tl_town_rows = [];
+tl_situation_rows = [];
+tl_hotkey = 117;
+tl_hotkey_name = "";
+tl_only_comm = true;
+tl_view = 0;
+tl_pending_view = -1;
+tl_cats = ["weapon", "armor", "jewelry", "valuable", "tool", "food", "alcohol", "medicine", "herb", "book"];
+tl_cat_names = ["Weapons", "Armor", "Jewelry", "Valuables", "Tools", "Food", "Alcohol", "Medicine", "Herbs", "Books"];
+tl_comms = ["wheat", "coal", "salt", "timber", "ale", "wine", "cider"];
+tl_comm_names = ["Grain", "Charcoal", "Salt", "Timber", "Beer", "Wine", "Cider"];
+tl_lang = -1;
+tl_tip_src = "";
+tl_tip_out = "";
+tl_hover_rows = [];
+tl_hover_stamp = -1;
+tl_hover_trade = false;
+tl_restock_notice = true;
+tl_restock_noted = ds_map_create();
+tl_buyer_cache = ds_map_create();
+tl_best_mem = ds_map_create();
+tl_row_index = ds_map_create();
+tl_rows_gen = 0;
+tl_rows_check_timer = 0;
+tl_budget_job = 1500;
+tl_budget_rows = 1500;
+tl_job_queue = [];
+tl_job_active = false;
+tl_job_item = -4;
+tl_job_key = "";
+tl_job_kind = "";
+tl_job_comm = -1;
+tl_job_units = 1;
+tl_job_tags = -1;
+tl_job_rows = [];
+tl_job_gen = -1;
+tl_job_pos = 0;
+tl_job_best_price = -1;
+tl_job_best_row = -1;
+tl_job_any_price = -1;
+tl_job_any_row = -1;
+tl_job_time = 0;
+tl_job_frames = 0;
+tl_bld_active = false;
+tl_bld_again = false;
+tl_bld_seen_data = -1;
+tl_bld_seen_obj = -1;
+tl_bld_index = -1;
+tl_bld_table = -1;
+tl_bld_tdm = -4;
+tl_bld_lockeys = [];
+tl_bld_npcs = [];
+tl_bld_tkeys = [];
+tl_bld_rows = [];
+tl_bld_li = 0;
+tl_bld_ni = 0;
+tl_bld_ti = 0;
+tl_bld_count = 0;
+tl_bld_npc_count = 0;
+tl_bld_time = 0;
+tl_bld_frames = 0;
+tl_debug_timing = false;
+tl_restock_timer = 300;
+tl_restock_stamp = -1;
+tl_restock_primed = false;
+
+if (file_exists("trader_lookup.ini"))
+{
+    ini_open("trader_lookup.ini");
+    tl_zoom = clamp(ini_read_real("ui", "zoom", 1), 0.5, 3);
+    tl_only_comm = ini_read_real("ui", "only_commodity_buyers", 1);
+    tl_view = ini_read_real("ui", "view", 0);
+    tl_hotkey = ini_read_real("ui", "hotkey", 117);
+    tl_restock_notice = ini_read_real("ui", "restock_notice", 1);
+    tl_debug_timing = ini_read_real("debug", "timing", 0) != 0;
+    ini_close();
+}
+
+ini_open("trader_lookup.ini");
+
+if (ini_read_string("ui", "restock_notice", "") == "")
+    ini_write_real("ui", "restock_notice", tl_restock_notice);
+
+if (ini_read_string("debug", "timing", "") == "")
+    ini_write_real("debug", "timing", 0);
+
+ini_close();

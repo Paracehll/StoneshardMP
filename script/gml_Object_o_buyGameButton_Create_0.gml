@@ -1,0 +1,15 @@
+event_inherited();
+enter = false;
+text = ds_list_find_value(global.button_hover, 72);
+textWidth = scr_stringGetWidth(text, global.f_digits);
+steamLogoSprite = 7119;
+steamLogoWidth = sprite_get_width(steamLogoSprite);
+steamLogoHeight = sprite_get_height(steamLogoSprite);
+textOffsetX = 3;
+textOffsetY = 4;
+width = max(textWidth + textOffsetX, steamLogoWidth);
+height = textOffsetY + steamLogoHeight;
+image_xscale = width;
+image_yscale = height;
+scr_guiInteractiveEventUpdate(id, 15);
+scr_guiInteractiveStateUpdate(id, 0, 1, 4);

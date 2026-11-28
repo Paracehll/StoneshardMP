@@ -1,0 +1,15 @@
+var _caravanSizeArray = scr_caravanPositionGetSize();
+var _caravanOffsetArray = scr_caravanPositionGetOffset(global.playerGridX, global.playerGridY);
+caravanMap = scr_preset_get_map("r_prce_CaravanRemains", global.presets_map_encounter);
+caravanWidth = _caravanSizeArray[0];
+caravanHeight = _caravanSizeArray[1];
+caravanOffsetX = _caravanOffsetArray[0];
+caravanOffsetY = _caravanOffsetArray[1];
+caravanX = scr_round_cell((room_width - caravanWidth) / 2) + caravanOffsetX;
+caravanY = scr_round_cell((room_height - caravanHeight) / 2) + caravanOffsetY;
+biomeKey = scr_globaltile_get("Biome", global.playerGridX, global.playerGridY, "");
+biomeKey = "_" + ((biomeKey == "Pine") ? "Middle" : biomeKey);
+hasForest = scr_glmap_hasForest(global.playerGridX, global.playerGridY);
+areaInstancesList = __dsDebuggerListCreate();
+biomeInstancesList = __dsDebuggerListCreate();
+event_user(0);

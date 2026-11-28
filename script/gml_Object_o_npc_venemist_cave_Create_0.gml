@@ -1,0 +1,41 @@
+event_inherited();
+town = "Brynn";
+town_faction = "Brynn";
+id_name = "venemist_cave";
+occupation = "occultist2";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+scr_create_skill_map("Fire_Barrage");
+scr_create_skill_map("Flame_Wave");
+scr_create_skill_map("Aether_Shield");
+scr_create_skill_map("Astral_Phantasm");
+scr_create_skill_map("Curse");
+scr_create_skill_map("Seal_of_Cleansing");
+scr_create_skill_map("Seal_of_Power");
+is_quest = true;
+time_period_night = do_animation;
+time_period_evening = do_animation;
+myfloor = "S1";
+myfloor_counter = "S1";
+scr_set_hl();
+ai_script = scr_enemy_choose_state_npc_prey;
+idle_state = false;
+dialog_id = "npc_venemist_disenchanted";
+name = ds_list_find_value(global.npc_constant_name, 103);
+state = "work";
+chat = false;
+can_trade_array = [0, 0, 0, 0];
+avatar = 6008;
+
+with (npc_target)
+    npc_sprite = 16095;
+
+retreat_voice_tag = "";
+voice_tag_crimeAlarm = "";
+voice_tag_crimeTheft = "";
+voice_tag_crimeBrawl = "";
+voice_tag_crimeGeneric = "";
+voice_tag_crimeKill = "";
+rumors = false;
+npc_no_turn_tag = "";
+corpse_sprite = 15556;

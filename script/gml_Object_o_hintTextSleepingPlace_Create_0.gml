@@ -1,0 +1,10 @@
+event_inherited();
+icon = 14600;
+iconWidth = sprite_get_width(icon);
+iconHeight = sprite_get_height(icon);
+iconOffsetX = sprite_get_xoffset(icon);
+iconOffsetY = sprite_get_yoffset(icon);
+iconSpace = 2;
+text = ds_map_find_value(global.hints_text, "save2");
+textWidth = 0;
+maxTextWidth = 0;

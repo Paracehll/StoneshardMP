@@ -1,0 +1,18 @@
+event_inherited();
+surfacePremultAlpha = true;
+surfaceScale = 1;
+drawScale = 1;
+startGridX = 0;
+endGridX = 0;
+startGridY = 0;
+endGridY = 0;
+number = "N/A";
+uDestTexture = shader_get_sampler_index(shd_globalmap_paper, "uDestTexture");
+uMaskTexture = shader_get_sampler_index(shd_globalmap_paper, "uMaskTexture");
+uThreshold = shader_get_uniform(shd_globalmap_paper, "uThreshold");
+noiseOffsetX = irandom_range(0, sprite_get_width(s_mainMenuSmokeNoise));
+noiseOffsetY = irandom_range(0, sprite_get_height(s_mainMenuSmokeNoise));
+paperThreshold = 0;
+paperThresholdMax = 0;
+paperTilesNewArray = -1;
+scr_guiPositionPrecisionUpdate(id, 10);

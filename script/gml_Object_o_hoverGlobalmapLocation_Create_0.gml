@@ -1,0 +1,12 @@
+event_inherited();
+title = "N/A";
+titleHeight = 0;
+featuresText = "N/A";
+featuresTextMap = __dsDebuggerMapCreate();
+featuresHeight = 0;
+description = "N/A";
+descriptionColor = make_colour_rgb(149, 121, 106);
+descriptionTextMap = __dsDebuggerMapCreate();
+descriptionHeight = 0;
+cartPathTextDataArray = -1;
+cartPathTextDataHeight = 0;

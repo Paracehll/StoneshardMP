@@ -1,0 +1,11 @@
+event_inherited();
+isBatchBreaker = true;
+image_alpha = 0;
+uWetTexture = shader_get_sampler_index(shd_wet, "uWetTexture");
+uSpriteUVS = shader_get_uniform(shd_wet, "uSpriteUVS");
+uWetUVS = shader_get_uniform(shd_wet, "uWetUVS");
+uWetOffset = shader_get_uniform(shd_wet, "uWetOffset");
+uTexelRatio = shader_get_uniform(shd_wet, "uTexelRatio");
+wetOffset = random_range(0, 1);
+wetOffsetX = floor(sprite_get_width(s_wet) * wetOffset);
+wetOffsetY = floor(sprite_get_height(s_wet) * wetOffset);

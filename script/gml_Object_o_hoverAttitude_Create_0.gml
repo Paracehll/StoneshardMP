@@ -1,0 +1,14 @@
+event_inherited();
+minWidth = 160 * surfaceScale;
+title = "N/A";
+titleColor = 16777215;
+titleHeight = 0;
+attributesHeight = 0;
+actions = "N/A";
+actionsHeight = 0;
+conditions = "N/A";
+conditionsTextMap = __dsDebuggerMapCreate();
+conditionsHeight = 0;
+description = "N/A";
+descriptionTextMap = __dsDebuggerMapCreate();
+descriptionHeight = 0;

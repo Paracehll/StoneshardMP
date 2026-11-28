@@ -1,0 +1,13 @@
+event_inherited();
+stack = 0;
+stage = 1;
+image_speed = 0;
+duration = 1;
+have_stages = true;
+scr_buff_atr();
+max_duration = 10;
+draw_duration = false;
+have_duration = false;
+nearest_boulder_count = 0;
+change_mp = true;
+max_stage = 3;

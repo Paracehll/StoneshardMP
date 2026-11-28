@@ -1,0 +1,12 @@
+event_inherited();
+image_speed = 0;
+image_index = 1;
+key = "N/A";
+objectIndex = -1;
+name = "N/A";
+avatar = 9502;
+occupation = "N/A";
+perksContainer = scr_guiCreateContainer(id, 85, depth, 0, 0, 1);
+scr_guiLayoutOffsetUpdate(perksContainer, 7, 61);
+scr_guiContainerChildrenSpaceUpdate(perksContainer, 7);
+scr_guiSizeUpdate(id, sprite_width, sprite_height);

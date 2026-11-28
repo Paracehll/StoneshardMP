@@ -1,0 +1,11 @@
+event_inherited();
+easingFillingPercent = 0;
+easingFillingPercentSpeed = 0;
+easingFillingSound = -1;
+easingScale = 0;
+easingScaleSpeed = 4;
+easingScaleSpriteIndexEnd = 9502;
+easingScaleSound = -1;
+easingStatePercent = 0;
+easingState = -1;
+easingFinished = false;

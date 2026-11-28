@@ -1,0 +1,10 @@
+event_inherited();
+scr_param("Rock Eater Worker");
+scr_create_skill_map("Tunnel_Through");
+scr_create_skill_map("Predigest");
+scr_create_skill_map("Regurgitate");
+scr_create_skill_map("Protect_the_Hive");
+ds_list_add(sound_animation_list, 546);
+sound_out = 343;
+netSize = "medium";
+netOffset = [-4, -1];

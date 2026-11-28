@@ -1,0 +1,9 @@
+owner = -4;
+hear_value = 1;
+is_noise_hearing = false;
+noise_x = 0;
+noise_y = 0;
+noise_duration = 0;
+noise_source = -4;
+faction_key = "Neutral";
+subfaction_key = faction_key;

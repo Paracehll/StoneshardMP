@@ -1,0 +1,14 @@
+event_inherited();
+id_name = "mannshire_shepherdess";
+avatar = 7307;
+name = ds_list_find_value(global.npc_constant_name, 18);
+town = "Mannshire";
+occupation = "shepherd";
+scr_buying_loot_category("alcohol", "beverage", "jewelry", "food");
+scr_npc_gold_init(25, 50);
+Selling_Prices = 1.15;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+idle_state = false;
+can_trade_array = [1, 1, 0, 0];
+ai_script = scr_enemy_choose_state;

@@ -1,0 +1,10 @@
+event_inherited();
+scr_consum_atr(27);
+drop_gui_sound = 1137;
+pickup_sound = 1138;
+skill = 6414;
+durability_change = true;
+draw_charges = false;
+duration = 10;
+duration_change = 1;
+can_merge = true;

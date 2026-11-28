@@ -1,0 +1,10 @@
+event_inherited();
+charge = 3;
+drop_gui_sound = 1093;
+pickup_sound = 1092;
+max_charge = charge;
+sec_charge = charge;
+max_charge = charge;
+scr_consum_atr(157);
+can_change = false;
+have_pieces = true;

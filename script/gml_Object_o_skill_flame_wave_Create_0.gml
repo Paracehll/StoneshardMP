@@ -1,0 +1,11 @@
+event_inherited();
+cast_speech = "flame_wave";
+xx = 0;
+button = "4";
+skill = "Flame_Wave";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"));
+scr_skill_atr(21);
+startcast_sprite_tag = "s_hellbreathcast_";
+main_spell = 5490;
+damage_type = "Fire_Damage";
+click_snd = 1983;

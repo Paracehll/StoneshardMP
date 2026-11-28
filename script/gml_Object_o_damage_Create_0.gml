@@ -1,0 +1,15 @@
+depth = -11015;
+white_col = shader_get_uniform(sh_whiteblend, "u_alpha");
+frame = choose(0, 1);
+image_xscale = 0;
+image_alpha = 1;
+damage = "miss";
+direction = random_range(95, 80);
+gravity_direction = 270;
+speed = 1.2 + random(0.6);
+crit_effect = false;
+col_dmg = 16777215;
+ksize = 0.5;
+scale = 1;
+tag = "attack";
+alarm[0] = 1;

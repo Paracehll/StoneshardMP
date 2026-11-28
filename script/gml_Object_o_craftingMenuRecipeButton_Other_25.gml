@@ -1,0 +1,10 @@
+name = ds_map_find_value_ext(global.consum_name, idName, idName);
+image_xscale = 97;
+textWidth = image_xscale - iconSize - (spaceX * 3);
+textHeight = scr_stringGetHeightExt(name, textWidth);
+image_yscale = textHeight + (spaceY * 2);
+iconOffsetX = spaceX;
+iconOffsetY = (spaceY + (global.f_dmg_height / 2)) - (iconSize / 2);
+textOffsetX = iconOffsetX + iconSize + spaceX;
+textOffsetY = spaceY;
+scr_guiSizeUpdate(id, image_xscale, image_yscale);

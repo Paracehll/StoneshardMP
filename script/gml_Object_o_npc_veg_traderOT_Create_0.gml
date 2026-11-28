@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H2");
+idle_state = false;
+scr_npc_gold_init(150, 350);
+Restock_Time = 24;
+Selling_Prices += 0.05;
+occupation = "vegetable_trader";
+sex = "female";
+avatar = 15409;
+trade_tags = "common uncommon raw";
+name = ds_list_find_value(global.npc_constant_name, 80);
+voice_tag = "npc_vegetable_trader";

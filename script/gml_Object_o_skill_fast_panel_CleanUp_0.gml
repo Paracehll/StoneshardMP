@@ -1,0 +1,1 @@
+slot = __dsDebuggerListDestroy(slot);

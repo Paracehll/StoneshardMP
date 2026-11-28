@@ -1,0 +1,12 @@
+event_inherited();
+image_speed = 0;
+image_alpha = 0.025;
+loyalty = 0;
+loyaltyTiersDataArray = [];
+loyaltyTiersDataArrayLength = 0;
+loyaltyText = "N/A";
+loyaltyTextOffsetX = sprite_width / 2;
+loyaltyTextOffsetY = sprite_height / 2;
+hoverID = -4;
+scr_guiInteractiveStateUpdate(id, 0, 1);
+scr_guiInteractiveEventUpdate(id, 15);

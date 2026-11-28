@@ -1,0 +1,18 @@
+event_inherited();
+name = ds_list_find_value(global.npc_constant_name, 15);
+have_news = false;
+target = -4;
+occupation = "emissar";
+scr_buying_loot_category("jewelry");
+scr_npc_gold_init(150, 250);
+sex = "male";
+var first = sex;
+var last = "_01";
+avatar = 7613;
+scr_set_hl();
+jailed_spr = __asset_get_index(sprite_get_name(sprite_index) + "_jailed");
+id_name = "osbrook_emmisar";
+myfloor = "T2";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T2", "T2", "T2", "T2");
+dialog_id = "osbrook_emissar";

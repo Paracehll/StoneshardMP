@@ -1,0 +1,18 @@
+event_inherited();
+startcast_sprite_tag = "s_planarexchange_cast_";
+skill = "Planar_Exchange";
+scr_skill_atr(1);
+filter = scr_planar_exchange_filter;
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Arcanistic_Power"), ds_map_find_value(global.attribute, "WIL"), ds_map_find_value(global.attribute, "Bonus_Range"));
+ignore_interact = true;
+click_snd = 384;
+use_count = 2;
+max_use = 2;
+target_group = 3804;
+target_array = [];
+mark_array = [];
+self_cast = true;
+ignore_giant = true;
+is_noise = false;
+is_missile = true;
+ignore_stationary = true;

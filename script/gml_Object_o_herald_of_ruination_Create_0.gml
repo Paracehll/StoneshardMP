@@ -1,0 +1,11 @@
+event_inherited();
+scr_damage_init();
+is_execute = false;
+cast_frame = 6;
+speed = 0;
+image_speed = 0.1;
+image_xscale = 0;
+destroy_on_cast_frame = false;
+alarm[0] = 30;
+scr_set_lt();
+category = "weapon";

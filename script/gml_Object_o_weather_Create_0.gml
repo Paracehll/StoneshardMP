@@ -1,0 +1,9 @@
+depth = -10025;
+particlesObject = -4;
+particlesPhase = 100;
+particlesPeak = 200;
+gain = 0;
+windSign = 1;
+windMultiplier = 1;
+windSpeed = 0;
+thunderEmit = audio_emitter_create();

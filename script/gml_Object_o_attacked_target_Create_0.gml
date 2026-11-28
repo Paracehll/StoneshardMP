@@ -1,0 +1,12 @@
+scr_spriteTransformInit();
+scr_unitRenderInit();
+scr_onUnitEffectsInit();
+depth = -y + 18;
+mask_index = s_gray;
+isGround = 1;
+size = "tiny";
+grid_x = x div 26;
+grid_y = y div 26;
+can_broke = false;
+ds_grid_set(o_controller.posgrid, x div 26, y div 26, id);
+alarm[0] = 5 * room_speed;

@@ -1,0 +1,11 @@
+depth = -11200;
+var _resolutionData = scr_cameraResolutionGet();
+screenshot = -4;
+screenshotRedraw = true;
+screenshotScale = 4;
+screenshotWidth = 100 * screenshotScale;
+screenshotHeight = 48 * screenshotScale;
+appSurfaceScale = 1 / _resolutionData[2];
+appSurfaceX = (screenshotWidth - (_resolutionData[0] * appSurfaceScale)) / 2;
+appSurfaceY = (screenshotHeight - (_resolutionData[1] * appSurfaceScale)) / 2;
+saveDirPath = "N/A";

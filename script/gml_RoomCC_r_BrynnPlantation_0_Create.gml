@@ -1,0 +1,5 @@
+final_generation = true;
+rgba[0] = 0.05;
+rgba[1] = 0.09;
+rgba[2] = 0.24;
+rgba[3] = 0;

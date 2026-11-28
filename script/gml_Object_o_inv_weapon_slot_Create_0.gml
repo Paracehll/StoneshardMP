@@ -1,0 +1,17 @@
+event_inherited();
+owner = o_inventory.id;
+slot = "hand";
+children = -4;
+ammunitionType = "";
+equipped_number = 1;
+is_lock = false;
+wound_block = false;
+is_cursed = false;
+wound = -4;
+sound_is_play = false;
+bgs = 5414;
+subframe_index = 2;
+subframe_alpha = 0;
+effects_objects_ids_array = [];
+effects_sprites_ids_array = [];
+image_alpha = 0;

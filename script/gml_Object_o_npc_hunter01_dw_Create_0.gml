@@ -1,0 +1,16 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+occupation = "hunter";
+scr_buying_loot_category("alcohol", "medicine", "food", "beverage", "tool", "jewelry", "valuable", "ammo");
+scr_npc_gold_init(10, 200);
+Selling_Prices = 1.4;
+chat = true;
+avatar = 553;
+ammoCount = 100;
+scr_enemy_range_define();
+reload = true;

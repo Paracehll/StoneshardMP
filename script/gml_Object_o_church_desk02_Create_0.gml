@@ -1,0 +1,11 @@
+event_inherited();
+scr_material_wood();
+particles = array_create(0);
+scr_particle_init(22, random_range(3, 5), 3781);
+scr_particle_init(25, random_range(1, 3), 3781);
+inside_particles = 5742;
+size = "small";
+hp = 55;
+max_hp = hp;
+name = ds_list_find_value(global.inv_text, 73);
+depth = -y + 18;

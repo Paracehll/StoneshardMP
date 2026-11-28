@@ -1,0 +1,11 @@
+event_inherited();
+type = ds_list_find_value(global.buff_type_text, 5);
+type_col = make_colour_rgb(158, 27, 49);
+stack = 0;
+buff_snd = -4;
+buff_type = 5964;
+stability = true;
+phase = 1;
+actionsLogInjury = true;
+actionsLogDrop = false;
+have_duration = false;

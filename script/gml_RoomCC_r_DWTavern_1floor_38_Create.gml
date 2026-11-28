@@ -1,0 +1,15 @@
+target_array = [242429, 242429, 242429, 242429];
+id_name = "dwguard02";
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+idle_state = false;
+myfloor_counter = "H1";
+myfloor = "H1";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "H1", "H1");
+idle_state = false;
+var first = "3";
+var last = "_01";
+scr_npc_guard_choose_sprite(first, last, "s_guard");

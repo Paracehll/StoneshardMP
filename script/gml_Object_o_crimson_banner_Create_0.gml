@@ -1,0 +1,16 @@
+event_inherited();
+part_obj = 3781;
+scr_set_lt();
+scr_spriteTransformInit();
+image_index = 0;
+image_speed = 1;
+aura = __dsDebuggerListCreate();
+broke_part_number = 6;
+particles[0] = 22;
+HP = 12;
+max_hp = HP;
+particles[1] = particles[0];
+blood_part_spr = particles[0];
+name = "crate";
+scr_create_aura_zone(id, 2);
+event_user(10);

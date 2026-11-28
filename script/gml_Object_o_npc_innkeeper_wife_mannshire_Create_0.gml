@@ -1,0 +1,18 @@
+event_inherited();
+sex = "female";
+name = ds_list_find_value(global.npc_constant_name, 28);
+scr_npc_gold_init(50, 150);
+Selling_Prices = 1.15;
+can_trade_array = [1, 1, 0, 1];
+id_name = "mannshire_innkeeper_wife";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T3", "T1");
+myfloor = "T1";
+avatar = 7439;
+town = "Mannshire";
+occupation = "hostess";
+sex = "female";
+ds_map_add(questions_close_map, "aboutmannshire_tavern_pc", true);
+time_period_evening = do_sleep;
+time_period_night = do_animation;
+dialog_id = "mannshire_innkeeper";

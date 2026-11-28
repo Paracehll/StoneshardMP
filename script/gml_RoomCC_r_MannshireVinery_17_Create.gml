@@ -1,0 +1,1 @@
+fogBehaviourEnabled = false;

@@ -1,0 +1,15 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "H1", "H2");
+myfloor_counter = "H1";
+myfloor = "H1";
+occupation = "bouncer";
+ai_script = scr_enemy_choose_state;
+idle_state = false;
+chat = false;
+can_trade_array = [0, 0, 0, 0];
+scr_create_skill_map("Onslaught");
+scr_create_skill_map("Armor_Break");
+scr_create_skill_map("Knockout");
+scr_create_skill_map("Power_Kick");
+scr_create_skill_passive(6458);

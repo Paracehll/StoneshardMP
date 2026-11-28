@@ -1,0 +1,13 @@
+event_inherited();
+othersContainer = -4;
+paramsContainer = -4;
+event = -4;
+paramsWidth = 0;
+paramsContainerOffsetLeft = 0;
+textsList = __dsDebuggerListCreate();
+valuesList = __dsDebuggerListCreate();
+colorsList = __dsDebuggerListCreate();
+paramsList = __dsDebuggerListCreate();
+descriptionsList = __dsDebuggerListCreate();
+redColor = make_color_rgb(158, 27, 49);
+greenColor = make_color_rgb(114, 222, 142);

@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+switching = false;
+time_period_morning = do_animation_random_index;
+time_period_day = do_animation_random_index;
+time_period_evening = do_animation_random_index;
+time_period_night = do_animation_random_index;
+chat = false;
+can_trade_array = [0, 0, 0, 0];

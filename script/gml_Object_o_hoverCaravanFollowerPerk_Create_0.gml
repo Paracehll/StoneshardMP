@@ -1,0 +1,15 @@
+event_inherited();
+minWidth = 180 * surfaceScale;
+title = "N/A";
+titleHeight = 0;
+type = "N/A";
+typeColor = 16777215;
+typeHeight = 0;
+modifiersArray = -1;
+modifiersHeight = 0;
+effects = "N/A";
+effectsHeight = 0;
+effectsTextMap = __dsDebuggerMapCreate();
+openText = "N/A";
+openTextHeight = 0;
+openTextMap = __dsDebuggerMapCreate();

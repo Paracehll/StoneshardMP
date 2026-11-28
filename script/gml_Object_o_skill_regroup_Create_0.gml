@@ -1,0 +1,10 @@
+event_inherited();
+skill = "Regroup";
+info = ds_list_find_value(global.skill_info_text, 15);
+scr_skill_atr(26);
+startcast_sprite_tag = "s_regroup_";
+click_snd = 2085;
+target_group = 3805;
+delete_on_line = true;
+filter = scr_path_filter;
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Vitality"));

@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+target = -4;
+name = ds_list_find_value(global.npc_constant_name, 19);
+scr_buying_loot_category("valuable", "jewelry");
+occupation = "cheese_trader";
+sex = "female";
+scr_npc_gold_init(150, 350);
+Selling_Prices += 0.1;
+chat = true;
+rumors = true;
+voice_tag = "npc_cheese_trader";

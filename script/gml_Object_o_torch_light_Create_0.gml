@@ -1,0 +1,18 @@
+event_inherited();
+depth = -10050;
+image_xscale = 2.5;
+image_yscale = image_xscale;
+xshift = 2;
+lightSprite = 2073;
+k_size = 0.2;
+alpha = 0.55;
+lumalpha = 0.8;
+blend = make_color_rgb(246, 165, 80);
+light_scale_x = 0.7;
+light_scale_y = light_scale_x;
+light_radius = 6;
+light_pyrophobia_force = true;
+highlight_has = true;
+highlight_visible = true;
+highlight_offset_x = 1;
+highlight_offset_y = -2;

@@ -1,0 +1,11 @@
+event_inherited();
+spr = 1462;
+spr2 = 1495;
+stack = 1;
+base_duration = 4;
+duration = base_duration;
+delay = duration;
+scr_buff_atr();
+attack_count = 0;
+buff_snd = 2049;
+effect_id = -4;

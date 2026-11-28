@@ -1,0 +1,13 @@
+event_inherited();
+xx = 0;
+button = "4";
+skill = "Ball_Lightning";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Electromantic_Power"));
+scr_skill_atr(7);
+startcast_sprite_tag = "s_balllighting_cast_";
+ignore_interact = true;
+damage_type = "Shock_Damage";
+click_snd = 262;
+cast_speech = "fire_barrage";
+loop_sound = 525;
+filter = scr_water_full_collision_barrier_filter;

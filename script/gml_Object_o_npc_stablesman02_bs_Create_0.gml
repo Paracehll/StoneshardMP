@@ -1,0 +1,11 @@
+event_inherited();
+idle_state = false;
+target = -4;
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+Selling_Prices += 0.05;
+occupation = "stableman";
+scr_npc_gold_init(150, 500);
+id_name = "stablesman02_bs";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+ai_script = scr_enemy_choose_state;

@@ -1,0 +1,11 @@
+event_inherited();
+enemyTag = "Decayed Soldier 2HAxe";
+scr_param(enemyTag);
+loot_script = scr_loot_zombie2HAxeDecayed;
+is_two_hand_drop = true;
+shadow_spr = 1981;
+scr_create_skill_map("Wide_Cut");
+scr_create_skill_map("Dismember");
+scr_create_skill_map("Strangling_Grasp");
+scr_create_skill_passive(6196);
+scr_create_skill_passive(8277);

@@ -1,0 +1,11 @@
+event_inherited();
+shadow_spr_shift = [-1, -1];
+__dsDebuggerListClear(idle_animation);
+ds_list_add(idle_animation, 8167, 8168);
+__dsDebuggerListClear(loot_list_add);
+netSize = "medium";
+netOffset = [-7, -8];
+netWaterDeepOffset = [-2, 4];
+netWaterDeepDrawLimit = 22;
+waterwaveShallowOffset = [2, 14];
+waterwaveDeepOffset = [4, 15];

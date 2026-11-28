@@ -1,0 +1,13 @@
+event_inherited();
+alert_snd = choose(1857, 1858, 1859);
+__dsDebuggerListClear(emo_sound);
+__dsDebuggerListClear(weapon_impact);
+ds_list_add(emo_sound, 1332, 1333, 1335);
+emo_death_sound = choose(1337, 1338);
+skill_corpse = -4;
+can_speak = false;
+ds_list_add(cought_list, 1248, 1249, 1250, 1251);
+footsteps_sprite = 13862;
+hide_type = "o_loot_hide_ghoul";
+ds_list_add(loot_list_add, "o_loot_ghoul_heart", 0);
+interruption_voice_tag = "interruptionGhoul";

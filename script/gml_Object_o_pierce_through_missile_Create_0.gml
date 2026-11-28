@@ -1,0 +1,10 @@
+event_inherited();
+first_move = true;
+nearest_target = -4;
+turn_change = false;
+category = "weapon";
+throw_count = 2;
+target_array = [];
+target_is_different = false;
+is_crossbow = false;
+arrow_id_array = [];

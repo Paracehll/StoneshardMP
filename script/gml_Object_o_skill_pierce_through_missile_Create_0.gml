@@ -1,0 +1,13 @@
+event_inherited();
+skill = "Pierce_Through_Missile";
+info = ds_list_find_value(global.skill_info_text, 8);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"), ds_map_find_value(global.attribute, "PRC"));
+scr_skill_atr(151);
+startcast_sprite_tag = "s_piercethroughcast_";
+filter = scr_barrier_filter;
+ignore_interact = true;
+click_snd = 1224;
+use_count = 2;
+max_use = 2;
+target_array = [];
+mark_array = [];

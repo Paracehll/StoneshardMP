@@ -1,0 +1,14 @@
+event_inherited();
+array_push(interactiveMarksArray, 6249, 858, 3195);
+scr_guiInteractiveStateUpdate(id, 2);
+scr_guiInteractiveEventUpdate(id, 15);
+caravanGridX = ds_map_find_value_ext(global.caravanDataMap, "gridX", -1);
+caravanGridY = ds_map_find_value_ext(global.caravanDataMap, "gridY", -1);
+caravanAstarGridX = (caravanGridX * 3) + 1;
+caravanAstarGridY = (caravanGridY * 3) + 1;
+caravanTargetAstarGridX = -1;
+caravanTargetAstarGridY = -1;
+caravanPath = new ctr_CartPathCaravan();
+caravanPath.updateModifiers(scr_caravanSettingsGetTimeModifier(), scr_caravanSettingsGetPriceModifier());
+caravanPathDraw = true;
+caravanFodder = -1;

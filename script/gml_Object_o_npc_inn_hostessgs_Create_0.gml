@@ -1,0 +1,15 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T2", "T2", "T1", "T1");
+town = "Brynn";
+scr_buying_loot_category("alcohol", "beverage", "food", "jewelry", "valuable", "junk");
+scr_npc_gold_init(150, 250);
+Restock_Time = 24;
+Selling_Prices += 0.25;
+occupation = "hostess_GS";
+sex = "female";
+trade_tags = "aldor elven common uncommon rare";
+rumors = false;
+name = ds_list_find_value(global.npc_constant_name, 110);
+dialog_id = "brynn_golden_grain_innkeeper";
+can_trade_array = [0, 0, 1, 1];

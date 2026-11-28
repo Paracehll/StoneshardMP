@@ -1,0 +1,12 @@
+event_inherited();
+scr_consum_atr(29);
+duration = 75;
+duration_change = 1;
+slot = "hand";
+skill = 6419;
+char_sprite = 3357;
+can_equip = true;
+is_tactical_gear = true;
+durability_change = true;
+drop_gui_sound = 1137;
+pickup_sound = 1138;

@@ -1,0 +1,1 @@
+scr_draw_text_doublecolor(global.cameraWidth / 2, global.cameraHeight / 2, "You are playing with a modded version.\nPlease do not report bugs to main developers.\nOnly report bugs to modding team.", "", 16777215, make_color_rgb(155, 27, 49), 1, 1, 0.7, global.f_digits, 0, 16777215, "");

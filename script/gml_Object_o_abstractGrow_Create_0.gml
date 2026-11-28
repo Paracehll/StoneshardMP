@@ -1,0 +1,16 @@
+event_inherited();
+alarm[0] = -1;
+is_weapon = false;
+draw_shadow = false;
+charge = 1;
+inv_object = 5147;
+number = 0;
+event_user(2);
+update_depth = false;
+depthshift = -y + 20;
+image_speed = 0;
+image_index = irandom(image_number - 1);
+alarm[11] = 15;
+scr_consum_get_id_name();
+name = ds_map_find_value(global.consum_name, idName);
+is_generation = true;

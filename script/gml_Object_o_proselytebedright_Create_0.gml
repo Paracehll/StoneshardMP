@@ -1,0 +1,6 @@
+event_inherited();
+image_speed = 0;
+scr_material_wood();
+HP = 80;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 43);

@@ -1,0 +1,18 @@
+event_inherited();
+
+if (fillSurfaceBirds)
+{
+    scr_biome_content_gen(random_range(0.2, 0.4), 7871, 0);
+    scr_biome_content_gen(random_range(0.2, 0.4), 3259, 0);
+    scr_biome_content_gen(random_range(0.2, 0.4), 3413, 0);
+    scr_biome_content_gen(random_range(0.2, 0.4), 1714, 0);
+    
+    with (o_oaklog_0)
+    {
+        repeat (irandom(2))
+            scr_enemy_create(x + irandom(choose(26, 0, -26)), y + irandom(choose(26, 0, -26)), choose(7871, 708, 3447, 1714));
+    }
+    
+    with (o_coast_marker)
+        event_user(1);
+}

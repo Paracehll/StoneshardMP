@@ -1,0 +1,18 @@
+event_inherited();
+name = ds_list_find_value(global.npc_constant_name, 17);
+id_name = "mannshire_vinetrader";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H2");
+is_fair_greeting = true;
+town = "Mannshire";
+target = -4;
+scr_buying_loot_category("jewelry", "valuable");
+occupation = "wine_trader";
+sex = "female";
+scr_npc_gold_init(75, 300);
+Selling_Prices = 1.15;
+avatar = 7398;
+scr_set_hl();
+voice_tag = "npc_wine_trader";
+idle_animation_array = [7389, 7391];
+work_spr = 7393;

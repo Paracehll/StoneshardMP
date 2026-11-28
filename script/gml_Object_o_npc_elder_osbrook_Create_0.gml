@@ -1,0 +1,12 @@
+event_inherited();
+name = ds_list_find_value(global.npc_constant_name, 1);
+name_index = 1;
+scr_set_hl();
+avatar = 7140;
+contract = -4;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H2", "H2", "T1", "H2");
+myfloor = "H2";
+tavern_sprite = 7135;
+spr_work = 7136;
+dialog_id = "osbrook_elder";

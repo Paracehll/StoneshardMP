@@ -1,0 +1,1 @@
+outsideRoom = true;

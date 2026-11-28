@@ -1,0 +1,1 @@
+anchorTargetShifts = __dsDebuggerMapDestroy(anchorTargetShifts);

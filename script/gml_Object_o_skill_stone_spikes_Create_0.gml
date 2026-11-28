@@ -1,0 +1,14 @@
+event_inherited();
+cast_speech = "stone_spikes";
+xx = 0;
+button = "4";
+skill = "Stone_Spikes";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Geomantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(90);
+ignore_interact = true;
+damage_type = "";
+target_group = 5473;
+startcast_sprite_tag = "s_rocky_spikescast_";
+click_snd = 2025;
+cast_snd = 2041;
+filter = scr_barrier_filter;

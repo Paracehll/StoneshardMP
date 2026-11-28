@@ -1,0 +1,1 @@
+descID = "guard_sergeant";

@@ -1,0 +1,18 @@
+event_inherited();
+depth = -12005;
+image_alpha = 0;
+stateEvent = -4;
+title = "N/A";
+titleColor = make_colour_rgb(149, 121, 106);
+map = -4;
+quest = false;
+newest = false;
+mapNext = -4;
+questNext = false;
+newestNext = false;
+hasNext = false;
+infoText = -4;
+offsetLeft = 40;
+offsetTop = 50;
+scr_guiLayoutOffsetUpdate(id, offsetLeft, offsetTop);
+targetsContainer = scr_guiCreateContainer(id, 85, depth, 0, 12, 2);

@@ -1,0 +1,12 @@
+event_inherited();
+depth = -12010;
+image_alpha = 0;
+maxAlpha = 1;
+text = "N/A";
+textColor = 16777215;
+textOffsetY = 0;
+surface = -4;
+surfaceWidth = 0;
+surfaceHeight = 0;
+surfaceX = 0;
+surfaceY = 0;

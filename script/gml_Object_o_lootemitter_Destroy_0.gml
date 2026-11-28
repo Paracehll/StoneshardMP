@@ -1,0 +1,1 @@
+list = __dsDebuggerListDestroy(list);

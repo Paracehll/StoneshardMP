@@ -1,0 +1,10 @@
+multiplier = 0;
+event_inherited();
+noiseSurface = -4;
+surface = -4;
+noiseX = 0;
+noiseY = 0;
+noiseSpeed = 0.7;
+noiseAngle = 40;
+noiseSize = 500;
+event_user(0);

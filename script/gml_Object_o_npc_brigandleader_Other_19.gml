@@ -1,0 +1,2 @@
+event_inherited();
+scr_selling_loot_object(5277, irandom_range(2, 3), 5282, irandom_range(2, 3), 5279, irandom_range(1, 2), 5284, irandom_range(1, 2), 5278, irandom_range(1, 2), 5283, irandom_range(1, 2), 3451, irandom_range(0, 2), 5370, irandom_range(2, 4), 8009, irandom_range(2, 4), 5238, irandom_range(1, 2), 5231, irandom_range(2, 3), 5228, irandom_range(1, 2), 5226, 1, 5236, irandom_range(2, 4), choose(6959, 9040, 8571), irandom_range(0, 1), 5232, 1, 2199, 1, 1403, 1, 5234, 1);

@@ -1,0 +1,6 @@
+event_inherited();
+charge = 1;
+drop_gui_sound = 57;
+pickup_sound = 59;
+draw_charges = false;
+scr_consum_atr(3);

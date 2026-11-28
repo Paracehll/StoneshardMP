@@ -1,0 +1,1 @@
+effectList = __dsDebuggerListDestroy(effectList);

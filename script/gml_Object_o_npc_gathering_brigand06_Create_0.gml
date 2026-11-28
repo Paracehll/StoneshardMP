@@ -1,0 +1,11 @@
+event_inherited();
+idle_state = false;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+time_period_evening = do_animation;
+scr_create_skill_map("Mighty_Swing");
+scr_create_skill_map("Unstoppable_Force");
+scr_create_skill_map("Skull_Crusher");
+scr_create_skill_passive(6573);
+scr_enemy_create_invisible_consum(6185, 40, choose(1, 2));
+scr_enemy_create_invisible_consum(6186, 20, choose(1, 2));

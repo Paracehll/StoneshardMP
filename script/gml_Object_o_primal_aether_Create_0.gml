@@ -1,0 +1,17 @@
+event_inherited();
+scr_damage_init();
+scr_light_off();
+is_execute = false;
+cast_frame = 2;
+skill_duration = 2;
+speed = 0;
+image_xscale = 1;
+destroy_on_cast_frame = false;
+alarm[10] = 1;
+category = "";
+depth = -y;
+target_array = [];
+image_speed = 0;
+visible = false;
+alarm[3] = 45;
+class = "spell";

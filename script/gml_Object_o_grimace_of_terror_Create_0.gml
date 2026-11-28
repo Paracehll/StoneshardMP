@@ -1,0 +1,12 @@
+event_inherited();
+scr_damage_init();
+image_alpha = 0;
+image_yscale = 0;
+image_speed = 1;
+image_index = random(image_number);
+speed = random_range(0, 1);
+scr_set_lt();
+play_impact = true;
+count_of_bolts = 1;
+is_created = false;
+target = -4;

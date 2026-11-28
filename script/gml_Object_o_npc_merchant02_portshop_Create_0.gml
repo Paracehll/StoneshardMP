@@ -1,0 +1,18 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "T1", "T1");
+myfloor = "H1";
+name = ds_list_find_value(global.npc_constant_name, 164);
+occupation = "landwaiter";
+scr_buying_loot_category("alcohol", "beverage", "jewelry", "food", "valuable");
+scr_npc_gold_init(1000, 2000);
+Selling_Prices = 1.3;
+Buying_Prices -= 0.05;
+Valuable_BP += 0.05;
+Restock_Time = 120;
+Equipment_Tier_Min = 2;
+Equipment_Tier_Max_Base = 2;
+chat = false;
+rumors = false;
+trade_tags = "elven fjall skadia nistra";
+dialog_id = "npc_generic";

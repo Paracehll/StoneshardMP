@@ -1,0 +1,11 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogMissile, "spike", "spike");
+is_missile = true;
+scr_light_off();
+scr_set_lt();
+image_speed = 0.5;
+speed = 10;
+scr_damage_init();
+Piercing_Damage = 14;
+Poison_Damage = 6;
+can_reflect = false;

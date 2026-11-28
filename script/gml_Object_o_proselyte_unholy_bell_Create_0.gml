@@ -1,0 +1,14 @@
+event_inherited();
+Body_Parts_Exist = false;
+scr_param("Unholy Bell");
+critDeathAnimationFraction = "";
+can_speak = false;
+corpse_type = 3781;
+option = 1;
+is_life = false;
+shadow_spr = 9502;
+ds_list_add(lock_turn, 1);
+ds_list_add(lock_attack, 1);
+scr_create_skill_map("Unholy_Anthems");
+scr_create_skill_map("For_Whom_the_Bell_Tolls");
+scr_create_skill_passive(930);

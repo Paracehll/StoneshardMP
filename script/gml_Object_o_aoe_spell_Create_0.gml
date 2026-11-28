@@ -1,0 +1,11 @@
+event_inherited();
+scr_damage_init();
+name = "";
+owner = 5376;
+destroy_on_cast_frame = false;
+is_crit = false;
+Magic_Power = 100;
+alarm[0] = 5;
+category = "";
+is_hit = false;
+is_missile = false;

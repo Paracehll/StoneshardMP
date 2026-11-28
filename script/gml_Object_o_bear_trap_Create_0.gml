@@ -1,0 +1,12 @@
+event_inherited();
+duration = 3;
+interactiveAfterDisarm = true;
+depth = -y + 18;
+dmg = 30;
+debuff_chance = 100;
+debuff_duration = irandom_range(6, 10);
+disarm_chance = 50;
+is_broken = false;
+sound_dmg = 1197;
+name = ds_list_find_value(global.inv_text, 26);
+gain_XP = 15;

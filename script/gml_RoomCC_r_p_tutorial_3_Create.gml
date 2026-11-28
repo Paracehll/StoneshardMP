@@ -1,0 +1,1 @@
+chanceBeOpened = 100;

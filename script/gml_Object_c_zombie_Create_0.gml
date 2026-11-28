@@ -1,0 +1,10 @@
+event_inherited();
+corpse_image_index = 0;
+alert_snd = choose(1892, 1893, 1894, 1895);
+death_sound = choose(1434, 1435, 1437);
+emo_death_sound = -4;
+__dsDebuggerListClear(emo_sound);
+isLootDropped = false;
+ds_list_add(emo_sound, 1612, 1613, 1614, 1615);
+is_two_hand_drop = false;
+loot_script = -4;

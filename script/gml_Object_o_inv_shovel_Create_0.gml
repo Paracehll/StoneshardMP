@@ -1,0 +1,12 @@
+event_inherited();
+scr_consum_atr(33);
+drop_gui_sound = 1004;
+pickup_sound = 1001;
+duration = 100;
+duration_change = 1;
+slot = "hand";
+hands = 2;
+character_sprite_hands = 2;
+char_sprite = 2340;
+can_equip = true;
+durability_change = true;

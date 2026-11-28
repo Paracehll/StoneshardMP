@@ -1,0 +1,12 @@
+event_inherited();
+click_snd = -4;
+pre_click_snd = -4;
+enter_snd = -4;
+active = false;
+action_key = 0;
+action_key_index = 0;
+value = 999999;
+valueIsMouse = false;
+valuePrevious = 999999;
+valuePreviousIsMouse = false;
+scr_guiInteractiveStateUpdate(id, 22);

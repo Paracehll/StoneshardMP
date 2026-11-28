@@ -1,0 +1,11 @@
+event_inherited();
+enemyTag = "Decayed Soldier 2HMace";
+scr_param(enemyTag);
+loot_script = scr_loot_zombie2HMaceDecayed;
+is_two_hand_drop = true;
+shadow_spr = 1981;
+scr_create_skill_map("Mighty_Swing");
+scr_create_skill_map("Unstoppable_Force");
+scr_create_skill_map("Strangling_Grasp");
+scr_create_skill_passive(6196);
+scr_create_skill_passive(8277);

@@ -1,0 +1,10 @@
+event_inherited();
+var _resolutionDataArray = scr_cameraResolutionGet();
+var _width = _resolutionDataArray[0] / _resolutionDataArray[2];
+var _height = _resolutionDataArray[1] / _resolutionDataArray[2];
+var _extraSize = 50;
+scr_guiLayoutOffsetUpdate(id, -_extraSize, -_extraSize);
+image_xscale = _width + (_extraSize * 2);
+image_yscale = _height + (_extraSize * 2);
+image_alpha = 0.7;
+image_blend = c_black;

@@ -1,0 +1,10 @@
+event_inherited();
+idle_undead_speech = "idleUndead";
+movement_voice_tag = "moveUndead";
+suspicious_voice_tag = "alarmUndead";
+hostile_voice_tag = "hostileUndead";
+attack_voice_tag = "attackUndead";
+skill_voice_tag = "";
+dead_voice_tag = "deathUndead";
+injury_voice_tag = "injuryUndead";
+interruption_voice_tag = "interruptionUndead";

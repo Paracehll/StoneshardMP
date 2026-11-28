@@ -1,0 +1,2 @@
+heroismStageUpdate();
+heroismTextRefresh();

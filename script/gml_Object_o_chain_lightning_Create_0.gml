@@ -1,0 +1,16 @@
+event_inherited();
+scr_damage_init();
+image_alpha = 1;
+image_yscale = 1;
+image_speed = 1;
+speed = 7;
+play_impact = true;
+count_of_bolts = 0;
+is_created = false;
+alarm[2] = room_speed * 5;
+_image_index = 0;
+can_reflect = true;
+sprite_mid = 10792;
+sprite_end = 16040;
+scr_set_lt();
+scr_set_lt_event(11);

@@ -1,0 +1,16 @@
+event_inherited();
+click_snd = -4;
+pre_click_snd = -4;
+enter_snd = 1172;
+textColor = make_colour_rgb(149, 121, 106);
+selected = false;
+checkboxSprite = 6729;
+checkboxSpriteWidth = sprite_get_width(s_checkbox);
+checkboxSpriteHeight = sprite_get_height(s_checkbox);
+textWidth = 0;
+textOffsetX = 5;
+drawHover = false;
+simpleHoverText = "N/A";
+simpleHoverColor = make_colour_rgb(149, 121, 106);
+hoverID = -4;
+hoverPlacementsArray = [0, 1, 0, 0];

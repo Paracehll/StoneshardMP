@@ -1,0 +1,10 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogMissile, "slime", "slime");
+is_missile = true;
+scr_light_off();
+scr_set_lt();
+image_speed = 0.5;
+speed = 10;
+scr_damage_init();
+Poison_Damage = 16;
+can_reflect = false;

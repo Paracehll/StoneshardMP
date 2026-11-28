@@ -1,0 +1,11 @@
+contentWidth = (drawAreaWidth - (contentSpaceX * 2)) * surfaceScale;
+headersHeight = 0;
+spacesHeight = 0;
+headersHeight += headerHeight;
+tiersNamesArrayLength = array_length(tiersNamesArray);
+tiersNamesHeight = tiersNamesArrayLength * fontDmgHeight;
+spacesHeight += spaceHeight;
+headersHeight += headerHeight;
+description = scr_stringInsertLineBreaks(description, contentWidth, global.f_dmg, textScale);
+descriptionHeight = scr_stringGetHeightExt(description, contentWidth, global.f_dmg, textScale);
+contentHeight = tiersNamesHeight + descriptionHeight + headersHeight + spacesHeight;

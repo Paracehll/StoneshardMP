@@ -1,0 +1,14 @@
+event_inherited();
+id_name = "mannshire_milkman";
+town = "Mannshire";
+is_fair_greeting = true;
+target = -4;
+name = ds_list_find_value(global.npc_constant_name, 19);
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+occupation = "cheese_trader";
+sex = "female";
+scr_npc_gold_init(75, 200);
+Selling_Prices = 1.15;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+avatar = 7410;

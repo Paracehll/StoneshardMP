@@ -1,0 +1,14 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "H1", "H1");
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+occupation = "commoner";
+name = ds_list_find_value(global.npc_constant_name, 115);
+scr_selling_loot_object(choose(5200, 5208, 1403, 5213, 3119), irandom_range(0, 1));
+scr_buying_loot_category("jewelry", "valuable");
+trade_tags = "aldor common";
+chat = true;
+avatar = 15074;

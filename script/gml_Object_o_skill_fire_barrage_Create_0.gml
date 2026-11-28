@@ -1,0 +1,13 @@
+event_inherited();
+cast_speech = "fire_barrage";
+xx = 0;
+button = "4";
+skill = "Fire_Barrage";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Spell_Hit_Chance"), ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(7);
+startcast_sprite_tag = "s_barragecast_";
+ignore_interact = true;
+damage_type = "Fire_Damage";
+click_snd = 1983;
+filter = scr_barrier_filter;
+is_missile = true;

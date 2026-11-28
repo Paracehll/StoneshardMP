@@ -1,0 +1,12 @@
+event_inherited();
+targ = -4;
+__dsDebuggerListClear(idle_animation);
+ds_list_add(idle_animation, 8294);
+__dsDebuggerListClear(loot_list_add);
+hide_type = "o_loot_hide_saiga";
+netSize = "medium";
+netOffset = [-3, -4];
+netWaterDeepOffset = [-5, 4];
+netWaterDeepDrawLimit = 22;
+waterwaveShallowOffset = [4, 4];
+waterwaveDeepOffset = [-1, 5];

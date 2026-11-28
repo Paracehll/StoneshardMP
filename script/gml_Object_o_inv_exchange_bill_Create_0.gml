@@ -1,0 +1,10 @@
+event_inherited();
+stack = 10000;
+stack_limit = 10000;
+drop_gui_sound = 2399;
+pickup_sound = 2534;
+scr_consum_atr(60);
+price = 0;
+base_price = 0;
+Material = "paper";
+Weight = "Light";

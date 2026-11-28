@@ -1,0 +1,9 @@
+image_alpha = 0;
+image_angle = irandom(360);
+image_xscale = irandom_range(2, 5);
+image_yscale = image_xscale;
+angleShift = random_range(0.05, 0.15);
+alphaMax = random_range(0.15, 0.2);
+lifeTime = 0;
+lifeTimeMax = irandom_range(100, 175);
+lifeTimePeak = lifeTimeMax / 2;

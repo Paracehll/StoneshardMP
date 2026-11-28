@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+time_period_night = time_period_evening;
+scr_selling_loot_category(choose("dish", "beverage", "alcohol"), irandom_range(2, 4));
+scr_npc_gold_init(25, 75);
+Restock_Time = 24;
+Selling_Prices += 0.1;
+trade_tags = "aldor common uncommon";
+occupation = "maid_SI";
+sex = "female";
+avatar = 6960;
+name = ds_list_find_value(global.npc_constant_name, 73);

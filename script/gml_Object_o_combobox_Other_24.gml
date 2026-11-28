@@ -1,0 +1,2 @@
+__dsDebuggerListClear(optionsNamesList);
+__dsDebuggerListClear(optionsValuesList);

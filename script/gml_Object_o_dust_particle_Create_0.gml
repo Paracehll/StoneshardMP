@@ -1,0 +1,9 @@
+image_blend = make_color_rgb(86, 74, 59);
+image_speed = 0;
+image_index = random(image_number);
+image_xscale = random_range(0.5, 1.1);
+image_yscale = image_xscale;
+image_angle = random(360);
+image_alpha = 0.7;
+gravity = 0.05;
+gravity_direction = 90;

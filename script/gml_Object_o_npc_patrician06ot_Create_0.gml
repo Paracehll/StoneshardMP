@@ -1,0 +1,11 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+is_single_animation = true;
+time_period_day = do_peasant_work;
+time_period_morning = do_peasant_work;
+time_period_evening = do_peasant_work;
+occupation = "patrician";
+avatar = 3243;
+chat = true;
+can_trade_array = [0, 0, 0, 0];

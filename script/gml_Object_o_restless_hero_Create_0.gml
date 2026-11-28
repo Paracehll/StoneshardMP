@@ -1,0 +1,17 @@
+event_inherited();
+is_hero = true;
+enemyTag = "Restless Hero";
+scr_param(enemyTag);
+is_two_hand_drop = true;
+scr_create_skill_map("Final_Stand");
+scr_create_skill_map("Strangling_Grasp");
+scr_create_skill_map("Dismember");
+scr_create_skill_map("Wide_Cut");
+scr_create_skill_map("Reign_in_Blood");
+scr_create_skill_passive(6196);
+scr_create_skill_passive(8277);
+scr_create_skill_passive(3564);
+scr_create_skill_passive(6592);
+scr_create_skill_passive(6646);
+shadow_spr = 1981;
+loot_script = scr_loot_zombieSoldierHalberdNH;

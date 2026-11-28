@@ -1,0 +1,45 @@
+event_inherited();
+depth_add = 18;
+idle_spr = spr;
+name = ds_list_find_value(global.npc_constant_name, 38);
+id_name = "npc_trapper";
+occupation = "trapper";
+avatar = 7150;
+village_xy = [0, 0];
+show_town = false;
+idle_state = false;
+scr_buying_loot_category("alcohol", "medicine", "beverage", "jewelry", "food", "tool", "valuable", "bag", "trap");
+Alcohol_BP += 0.1;
+Medicine_BP += 0.1;
+Trade_Hovers = true;
+scr_npc_gold_init(150);
+can_trade_array = [1, 1, 1, 1];
+change_stock = false;
+scr_create_skill_map("Cut_Through");
+scr_create_skill_map("Crippling_Lunge");
+scr_create_skill_map("Execution");
+scr_create_skill_map("Seize_the_Initiative");
+scr_create_skill_passive(6449);
+scr_create_skill_passive(6446);
+scr_create_skill_passive(6442);
+scr_create_skill_passive(6580);
+sprite_index = s_trapper01;
+
+with (npc_target)
+    npc_sprite = 7147;
+
+ai_script = scr_enemy_choose_state;
+corpse_sprite = 2176;
+ko_sprite = 566;
+skill_branch_array = [global.bows_tier1, global.athletics_tier1];
+dialog_id = "npc_trapper";
+retreat_voice_tag = "";
+voice_tag_crimeAlarm = "";
+voice_tag_crimeTheft = "";
+voice_tag_crimeBrawl = "";
+voice_tag_crimeGeneric = "";
+voice_tag_crimeKill = "";
+npc_no_turn_tag = "";
+ds_list_delete(rumor_block_list, 0);
+Trade_Hovers = true;
+skill_branch_array = [global.athletics_tier1, global.bows_tier1];

@@ -1,0 +1,16 @@
+update = false;
+deactivatedInstancesList = __dsDebuggerListCreate();
+deactivatedInstancesListSize = 0;
+hiddenInstancesList = __dsDebuggerListCreate();
+hiddenInstancesListSize = 0;
+cameraOffsetSize = 104;
+cameraOffsetSizeHalf = 52;
+previousCameraX = -10000;
+previousCameraY = -10000;
+borderLeft = 0;
+borderRight = 0;
+borderTop = 0;
+borderBottom = 0;
+alarmDelay = room_speed / 2;
+checkCullableExists = true;
+alarm[0] = alarmDelay;

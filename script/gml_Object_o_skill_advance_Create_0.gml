@@ -1,0 +1,11 @@
+event_inherited();
+startcast_sprite_tag = "s_advancecast_";
+skill = "Advance";
+info = ds_list_find_value(global.skill_info_text, 3);
+main_spell = 5577;
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"), ds_map_find_value(global.attribute, "PRC"));
+scr_skill_atr(81);
+filter = scr_line_filter;
+delete_on_line = true;
+target_group = 3805;
+click_snd = 1984;

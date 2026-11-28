@@ -1,0 +1,11 @@
+event_inherited();
+duration = 1;
+Damage = 0;
+scr_buff_atr("o_db_curse", "o_db_curse");
+buff_snd = -4;
+max_duration = 36;
+stage = 1;
+previousStage = stage;
+max_stage = 4;
+stack = 1;
+have_stages = true;

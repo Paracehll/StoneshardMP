@@ -1,0 +1,12 @@
+event_inherited();
+scr_buff_atr();
+stack = 1;
+buff_snd = 1221;
+Weapon_Damage = 0;
+Bleeding_Chance = 0;
+mark = -4;
+stage = 1;
+max_stage = 4;
+have_stages = true;
+max_duration = 15;
+previousStage = 1;

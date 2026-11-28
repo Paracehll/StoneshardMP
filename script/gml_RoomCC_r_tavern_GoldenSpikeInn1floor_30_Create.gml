@@ -1,0 +1,11 @@
+target_array = [193758, 193758, 193761, 193761];
+myfloor_counter = "T1";
+var first = "1";
+var last = "_01";
+scr_npc_guard_choose_sprite(first, last, "s_cguard");
+spr_work = 14001;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "T1");
+time_period_evening = do_animation;
+time_period_night = do_animation;
+idle_state = false;

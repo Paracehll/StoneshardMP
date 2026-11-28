@@ -1,0 +1,70 @@
+bs_open = false;
+bs_focus = false;
+bs_search = "";
+bs_prev_console = false;
+bs_zoom = 1;
+bs_hotkey = 118;
+bs_hotkey_name = "";
+bs_show_empty = false;
+bs_family = 0;
+bs_pending_family = -1;
+bs_sel = -1;
+bs_pending_sel = -1;
+bs_variant = 0;
+bs_pending_variant = -1;
+bs_pending_empty = -1;
+bs_list_scroll = 0;
+bs_list_rows = 10;
+bs_detail_scroll = 0;
+bs_list = [];
+bs_list_sig = "";
+bs_detail = [];
+bs_detail_sig = "";
+bs_built = false;
+bs_entries = [];
+bs_fam_names = ["", "", "", "", "", ""];
+bs_lang = -1;
+bs_fam_total = array_create(6, 0);
+bs_fam_unl = array_create(6, 0);
+bs_e_unl = [];
+bs_e_kills = [];
+bs_unlocked = 0;
+bs_count_ver = -1;
+bs_static = -1;
+bs_cols = -1;
+bs_track = -1;
+bs_rowof = -1;
+bs_objkey = -1;
+bs_kills = ds_map_create();
+bs_prior = ds_map_create();
+bs_import_seed = -1;
+bs_e_prior = [];
+bs_skills = ds_map_create();
+bs_pics = -1;
+bs_sprdata = -1;
+bs_skill_cache = -1;
+bs_skrow = -1;
+bs_skicons = -1;
+bs_skvals = -1;
+bs_sk_kd = -1;
+bs_sk_range = -1;
+bs_tip_sig = "";
+bs_tip_lines = [];
+bs_seed = -1;
+bs_dirty = false;
+bs_save_timer = 0;
+bs_data_ver = 0;
+bs_scan_timer = 60;
+bs_last_room = -1;
+
+if (file_exists("bestiary.ini"))
+{
+    ini_open("bestiary.ini");
+    bs_zoom = clamp(ini_read_real("ui", "zoom", 1), 0.6, 2.5);
+    bs_hotkey = ini_read_real("ui", "hotkey", 118);
+    bs_show_empty = ini_read_real("ui", "show_empty", 0) != 0;
+    ini_close();
+}
+
+if (!(bs_hotkey >= 112 && bs_hotkey <= 123))
+    bs_hotkey = 118;

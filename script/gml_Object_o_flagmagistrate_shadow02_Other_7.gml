@@ -1,0 +1,1 @@
+sprite_index = s_brynn_01_flagmagistrate02_shadow;

@@ -1,0 +1,17 @@
+event_inherited();
+active = false;
+optionIndex = -1;
+bgColor = make_colour_rgb(17, 16, 26);
+borderColor = make_colour_rgb(67, 66, 77);
+image_xscale = 125;
+image_yscale = 15;
+scr_guiSizeUpdate(id, image_xscale, image_yscale);
+buttonWidth = image_xscale - 4;
+buttonHeight = image_yscale - 4;
+text = "N/A";
+textOffsetX = 75;
+textOffsetY = (image_yscale - scr_stringGetHeight(" ")) / 2;
+optionsNamesList = __dsDebuggerListCreate();
+optionsValuesList = __dsDebuggerListCreate();
+optionsContainer = -4;
+clickMask = -4;

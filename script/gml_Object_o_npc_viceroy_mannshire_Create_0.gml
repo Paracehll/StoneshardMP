@@ -1,0 +1,18 @@
+event_inherited();
+have_news = false;
+target = -4;
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+occupation = "governor";
+scr_npc_gold_init(100, 250);
+sex = "male";
+town = "Mannshire";
+name = ds_list_find_value(global.npc_constant_name, 34);
+avatar = 7327;
+id_name = "mannshire_viceroy";
+myfloor = "H2";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H2", "H2", "H2", "H2");
+ai_script = scr_enemy_choose_state;
+skill_branch_array = [global.swords2h_tier1, global.combat_tier1];
+dialog_id = "mannshire_weber";
+rumors = false;

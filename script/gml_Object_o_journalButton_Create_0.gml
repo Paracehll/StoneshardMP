@@ -1,0 +1,11 @@
+event_inherited();
+enter = false;
+active = false;
+disabled = false;
+text = "N/A";
+key = "N/A";
+activeColor = 16777215;
+defaultColor = make_color_rgb(157, 121, 105);
+disabledColor = make_color_rgb(74, 72, 86);
+image_alpha = 0.3;
+image_blend = make_colour_rgb(80, 80, 87);

@@ -1,0 +1,10 @@
+target_tag = "T1";
+npc_sprite = 10761;
+instantly = true;
+is_teleport = true;
+start_x = x + 26;
+depth_add = -30;
+ds_list_add(work_sound_list, 408, 1328);
+set_sound_distance = 8;
+animation_speech_key = "npc_surgeon";
+alarm_speech_count = 300;

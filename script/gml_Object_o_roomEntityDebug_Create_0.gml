@@ -1,0 +1,3 @@
+debugState = -2;
+debugArray = [scr_locationRoomEntityMobsInstanceGet, "mob", scr_locationRoomEntityNpcInstanceGet, "npc", scr_locationRoomEntityCorpsesInstanceGet, "corpse", scr_locationRoomEntityLootInstanceGet, "loot", scr_locationRoomEntityDoorsInstanceGet, "door", scr_locationRoomEntityTransitionsInstanceGet, "trans", scr_locationRoomEntityStuffInstanceGet, "stuff", scr_locationRoomEntityContainersInstanceGet, "container", scr_locationRoomEntityMarksInstanceGet, "mark", scr_locationRoomEntityTriggersInstanceGet, "trigger", scr_locationRoomEntitySightsInstanceGet, "sight", scr_locationRoomEntityInsectsInstanceGet, "insect"];
+debugArrayLength = array_length(debugArray);

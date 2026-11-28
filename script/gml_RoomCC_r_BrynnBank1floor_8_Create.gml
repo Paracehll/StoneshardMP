@@ -1,0 +1,13 @@
+id_name = "brynn_guard_bank02";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T1");
+time_period_night = time_period_day;
+target_array = [206082, 206082, 206082, 206082];
+myfloor_counter = "T1";
+myfloor = "T1";
+var first = "1";
+var last = "_02";
+scr_npc_guard_choose_sprite(first, last, "s_cguard");
+spr_work = 14284;
+idle_state = false;
+paramID = "Brynn Guard Sword";

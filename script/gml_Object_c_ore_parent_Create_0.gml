@@ -1,0 +1,13 @@
+event_inherited();
+scr_spriteTransformInit();
+depth = -y + 10;
+state = 0;
+is_execute = false;
+highsign = -4;
+can_broke = false;
+hp = 45;
+spriteArray = [11942, 16136];
+oreType = 4321;
+oreCount = 1;
+event_user(10);
+scr_cursorInteractionSpritePickaxe();

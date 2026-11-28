@@ -1,0 +1,13 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogAOE, "sigil_withering", "sigil_withering");
+alpha = 0;
+scr_set_lt();
+blend = make_color_rgb(205, 0, 101);
+duration = 9;
+loop_start = 6;
+loop_end = 6;
+animation_destroy = true;
+restore_owner = true;
+tile_grid_weight = 10;
+scr_light_grid_set(grid_x, grid_y, 0);
+is_spotlight = false;

@@ -1,0 +1,11 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H2");
+myfloor = "H1";
+time_period_morning = do_peasant_work;
+time_period_day = do_peasant_work;
+time_period_evening = do_animation;
+time_period_night = do_sleep;
+id_name = "peasantfemale_random";
+idle_state = false;
+sprite_index = s_peasantfemale_22;

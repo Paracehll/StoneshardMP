@@ -1,0 +1,2 @@
+myfloor_counter = "T3";
+target_array = [123187, 123187, 123187, 123188];

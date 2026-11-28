@@ -1,0 +1,16 @@
+event_inherited();
+transform = 0;
+rotation_y = 1;
+rotation_x = 1;
+diss = random(7) / 10;
+index = random(sprite_get_number(s_bloodpart_slime_onfloor));
+image_speed = 0;
+image_index = random(image_number);
+speed = 3 + random(9);
+image_xscale = 1 - (random(7) / 10);
+image_yscale = image_xscale;
+gravity = 1.5;
+gravity_direction = 270;
+direction = random_range(25, 40);
+border = (ystart + random_range(5, 20)) - (direction / 10);
+is_animation_end = false;

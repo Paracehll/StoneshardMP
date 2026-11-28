@@ -1,0 +1,12 @@
+event_inherited();
+surfacePremultAlpha = true;
+surfaceScale = 1;
+drawScale = 1;
+startGridX = 0;
+endGridX = 0;
+startGridY = 0;
+endGridY = 0;
+number = "N/A";
+key = "N/A";
+uSaturationAmount = shader_get_uniform(shd_saturation, "uAmount");
+scr_guiPositionPrecisionUpdate(id, 10);

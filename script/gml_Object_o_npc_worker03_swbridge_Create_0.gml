@@ -1,0 +1,12 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+time_period_night = do_animation;
+occupation = "worker";
+name = ds_list_find_value(global.npc_constant_name, 134);
+can_repair = true;
+Repair_Prices_Base = 1.3;
+Selling_Prices = 1.6;
+Material_Spec[0] = "wood";
+chat = true;
+can_trade_array = [1, 1, 1, 1];

@@ -1,0 +1,9 @@
+permanent_deactive = false;
+is_activate = true;
+text = ds_list_find_value(global.prologue_text, 24);
+event = 0;
+parametr = room;
+image_speed = 0;
+click_snd = 1181;
+enter_snd = -4;
+pre_click_snd = -4;

@@ -1,0 +1,13 @@
+event_inherited();
+scr_material_metal();
+particles = array_create(0);
+scr_particle_init(22, random_range(3, 5), 3781);
+scr_particle_init(16, random_range(2, 4), 3781);
+scr_particle_init(58, random_range(3, 4), 3781);
+inside_particles = 5406;
+size = "medium";
+HP = 200;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 40);
+depth = -y + 18;
+image_speed = 0;

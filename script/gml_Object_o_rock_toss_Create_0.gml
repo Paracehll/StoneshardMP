@@ -1,0 +1,10 @@
+event_inherited();
+image_speed = 0.5;
+speed = 10;
+block_player = false;
+point_x = x;
+point_y = y;
+class = "skill";
+target_x = x;
+target_y = y;
+target_exists = true;

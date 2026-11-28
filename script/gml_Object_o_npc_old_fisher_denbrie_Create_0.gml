@@ -1,0 +1,12 @@
+event_inherited();
+occupation = "fisherman";
+sex = "male";
+chat = true;
+name = ds_list_find_value(global.npc_constant_name, 129);
+can_trade_array = [1, 1, 1, 1];
+scr_buying_loot_category("alcohol", "medicine", "jewelry", "valuable");
+scr_npc_gold_init(25, 75);
+Selling_Prices = 1.35;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+idle_state = false;

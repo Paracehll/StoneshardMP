@@ -1,0 +1,10 @@
+event_inherited();
+enemyTag = "Zombie Soldier Halberd";
+scr_param(enemyTag);
+loot_script = scr_loot_zombieHalberdNH;
+is_two_hand_drop = true;
+shadow_spr = 9849;
+shadow_spr_shift = [0, -1];
+scr_create_skill_map("Piercing_Lunge");
+scr_create_skill_map("Strangling_Grasp");
+scr_create_skill_passive(6196);

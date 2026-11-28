@@ -1,0 +1,18 @@
+event_inherited();
+xx = 0;
+is_disposable = false;
+button = "";
+Special_Bonus_Range = 0;
+skill = "Fire_Barrage";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"));
+is_missile = true;
+scr_skill_atr(7);
+spell = 5293;
+can_scale_range = true;
+ignore_interact = true;
+damage_type = "Fire_Damage";
+MPcost = 0;
+base_range = 0;
+lock_movement = false;
+filter = scr_barrier_filter;
+skill_is_invisible = true;

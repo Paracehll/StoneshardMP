@@ -1,0 +1,16 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T1");
+time_period_night = time_period_evening;
+occupation = "guard_SI";
+avatar = 13123;
+ai_script = scr_enemy_choose_state;
+ko_sprite = 3390;
+scr_buying_loot_category("alcohol", "beverage", "medicine", "jewelry", "valuable");
+trade_tags = "aldor common";
+chat = false;
+scr_create_skill_map("Cleave");
+scr_create_skill_map("Advance");
+scr_create_skill_map("Raise_Shield");
+scr_create_skill_map("Ram");
+scr_create_skill_map("Seize_the_Initiative");

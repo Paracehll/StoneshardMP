@@ -1,0 +1,18 @@
+event_inherited();
+scr_light_off();
+image_speed = 1;
+depth = -y;
+y_shift = -52;
+is_execute = false;
+damage = 1;
+spell = 5383;
+cast_frame = image_number - 2;
+point = -4;
+owner = 5376;
+is_flying = true;
+is_crit = false;
+alarm[0] = 1;
+can_reflect = false;
+is_visisble_lock = false;
+check_tp = false;
+always_visible = false;

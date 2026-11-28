@@ -1,0 +1,13 @@
+event_inherited();
+slot = "hand";
+scr_consum_atr(28);
+drop_gui_sound = 1137;
+pickup_sound = 1138;
+can_equip = true;
+skill = 6412;
+draw_charges = false;
+duration = 20;
+duration_change = 1;
+char_sprite = 16137;
+sprite_set_offset(char_sprite, sprite_get_xoffset(__asset_get_index(scr_atr("BodySprite"))), sprite_get_yoffset(__asset_get_index(scr_atr("BodySprite"))));
+durability_change = true;

@@ -1,0 +1,10 @@
+event_inherited();
+charge = 6;
+drop_gui_sound = 1100;
+pickup_sound = 1103;
+max_charge = charge;
+sec_charge = charge;
+skill = 149;
+dishes_object = 2975;
+scr_consum_atr(1);
+bar_color = 16687190;

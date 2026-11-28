@@ -1,0 +1,2 @@
+scr_normalizeTileObject();
+upgradeKeysArray = [];

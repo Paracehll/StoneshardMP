@@ -3,6 +3,19 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **Damage and healing text from other players is shown** at the entity it belongs to - a player, a creature or a
+  breakable object - in the game's own style and colour. A hit sent to another game shows one number there, not one
+  from each game. Protocol 49, so every player needs this version.
+- **Fixed: a client took no damage from the owner's projectiles, spells and thrown items** when they weren't ordinary
+  attacks. The owner now sends what the hit took off the player's stand-in to the player's own game, where their real
+  character or summon takes it with its own health, armour and dodge.
+- **Units can be inspected while waiting in a shared round.** Looking at one with Shift-click, and the Explore option
+  on its right-click menu, now work when it isn't your turn; talking, trading and attacking still wait for that turn.
+- **Fixed: a skill cooldown shown over an enemy's copy could stay at the count it was made with.** The owner's remaining
+  turns are now sent with each unit in the roster and put on the copy, so its icons count down as the owner's do.
+
 ## 0.6.0
 
 - **Fixed: the game could still stop at a trader's stall** ("Variable Index [1] out of range [0]", in

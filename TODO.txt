@@ -1,0 +1,29 @@
+To Do
+1. 與其他玩家交換位置
+2. 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
+
+Error
+1. client 撿起物品時，Host 報錯
+
+---------------------------
+StoneForge - stoneshardmp error
+---------------------------
+stoneshardmp threw in gml_Object_o_stoneshardmp__player_Step_0 (after):
+
+
+System.NullReferenceException: Object reference not set to an instance of an object.
+
+   at StoneForge.Game.Call( fn, String name, IntPtr self, IntPtr other, GmValue[] args)
+
+   at StoneForge.Units.At(Grids grids, Cell cell)
+
+   at StoneForge.Units.Move(Instance unit, Cell cell, Grids grids, Nullable`1 poly, Boolean snap)
+
+   at StoneshardMP.Features.Players.PlayerManager.Step(Instance self)
+
+   at StoneForge.Hooks.<>c__DisplayClass67_1.<CodeAfterCore>b__0()
+
+   at StoneForge.Hooks.Invoke(String mod, String where, Func`1 handler, Object source)
+
+
+The game goes on. Later errors from this go to dotnet\bridge.log only. Ctrl+C copies this message.

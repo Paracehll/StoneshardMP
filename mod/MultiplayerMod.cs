@@ -26,6 +26,7 @@ using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Loot;
 using StoneshardMP.Features.Map;
 using StoneshardMP.Features.Menu;
@@ -92,6 +93,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private QuestSync _quests = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
+    private FrameLogSync _frameLog = null!;
 
     public void Load(ModContext context)
     {
@@ -110,8 +112,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // The action log: each frame's lines go to the others in the same place.
+        _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld);
         // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
+            () => _join.InSharedWorld);
         _crimes = new CrimeSync(context, _session, _areaUnits, _ownership, () => _join.InSharedWorld);
         _talk = new TalkSync(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
         // One completed action is one world turn for everyone: a client's moves turn the host's world, the host's own
@@ -281,6 +286,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _quests.Clear();
         _contracts.Clear();
         _situations.Clear();
+        _frameLog.Clear();
     }
 
     public void Tick(double deltaTime)
@@ -323,6 +329,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "quests", _quests.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);
+            Profiler.Measure(_context, "frame log", _frameLog.Tick);
             Profiler.Measure(_context, "players", _players.Tick);
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);

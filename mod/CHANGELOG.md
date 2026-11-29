@@ -5,10 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **Fixed: the game's action log on clients was missing normal events.** The owner now sends the real lines its game made
-  for a skill or spell used on a player - a fireball's cast and hit, an enemy's `橫掃` rather than the plain `擊打` a
-  replayed attack would report - and the client shows those instead of the replay's own line. Protocol 50, so every
-  player needs this version.
+- **Fixed: the game's action log on clients was incomplete.** The mod now shares every action-log line a game makes
+  during a frame with the other players in the same place ("Share Frame Logging"), instead of only the lines attached
+  to a few attack packets. A client sees the owner's real skill and spell lines - a fireball's cast and hit, an
+  enemy's `橫掃` rather than the plain `擊打` a replayed attack would report - and lines no longer echo or duplicate.
+  Protocol 51, so every player needs this version.
 - **Fixed: clients still took no damage from arrows, thrown items and area attacks.** The game skips a player's stand-in
   in the checks that decide what a shot or a spell can hit, so no damage ever reached the code that sends it to the
   player's own game. Stand-ins now read as damageable and sit on their cells as ordinary enemies, so those hits land on

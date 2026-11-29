@@ -63,6 +63,19 @@ public sealed class CombatSync
 {
     // (How near a kill a player gets its share of the XP, in tiles - the game's own reach for its player.)
     private const int KillXpReach = 20;
+    // (The game's action-log lines are joined in the packets; a line of its own can contain a separator, but not this.)
+    private const char LogSeparator = '\n';
+    private const int MaxSharedLogs = 8;
+
+    // An attack on a stand-in, waiting for the call to finish so its real log lines can go with it.
+    private sealed class PendingAttack
+    {
+        public required int Slot { get; init; }
+        public required long SummonId { get; init; }
+        public required long UnitId { get; init; }
+        public required string LogAtStart { get; init; }
+        public List<string> Logs { get; } = new();
+    }
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -86,7 +99,7 @@ public sealed class CombatSync
     private readonly Stack<(Instance Target, long HostId, double Health, bool Ours)?> _damages = new();
     // Owner: plain damage dealt to a player's or summon's stand-in here - its health before, whose stand-in, and the sync
     // id of one of our units it came from. Nested hits are possible (a hit's own effects), so this is a stack like theirs.
-    private readonly Stack<(Instance Target, double Health, int Slot, long SummonId, long UnitId)?> _standInHits = new();
+    private readonly Stack<(Instance Target, double Health, int Slot, long SummonId, long UnitId, string Logs)?> _standInHits = new();
     private int _ourActions;
     // Follower: inside our Planar Exchange's swap (o_planar_exchange's alarm 0) - what it moves traded places.
     private int _swapping;
@@ -100,6 +113,15 @@ public sealed class CombatSync
     // hit applied here, so don't send that one on or show the other game's copy of it as well.
     private readonly Dictionary<long, long> _recentRemoteHits = new();
     private long _remotePlayerHitUntil;
+    // Owner: the attack on a player's stand-in that a hook has just begun, paired with _attacks above (null otherwise),
+    // and action-log lines made for a stand-in before their hit/attack packet is sent (a skill's name, a spell's cast
+    // and hit). Keyed by player slot and summon id (-1 for the character), so a line waits for the hit it belongs to.
+    private readonly Stack<PendingAttack?> _pendingAttacks = new();
+    private readonly Dictionary<(int Slot, long SummonId), List<string>> _queuedLogs = new();
+    // The action-log line seen before an object event, and the last line we've already shared: the game keeps its final
+    // formatted text in global.actionsLogLast, so a new one can be picked up without touching its UI directly.
+    private readonly Stack<((int Slot, long SummonId)? Target, string Before)> _logFrames = new();
+    private string _lastActionLog = "";
 
     public CombatSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
         Func<bool> inSharedWorld)
@@ -112,21 +134,26 @@ public sealed class CombatSync
         _inSharedWorld = inSharedWorld;
         Scripts.scr_attack.Before(context, call =>
         {
-            if (AttackOnPlayer(call))
+            if (AttackOnPlayer(call, out PendingAttack? pending))
             {
                 _attacks.Push(null);
+                _pendingAttacks.Push(pending);
                 Begin(false);
                 return true;
             }
             _attacks.Push(Started(call));
+            _pendingAttacks.Push(null);
             Begin(IsOurPlayer(call.Self));
             return false;
         });
         Scripts.scr_attack.After(context, _ =>
         {
+            PendingAttack? pending = _pendingAttacks.Count > 0 ? _pendingAttacks.Pop() : null;
             End();
             if (_attacks.Count > 0 && _attacks.Pop() is { } attack)
                 Finished(attack);
+            if (pending is not null)
+                SendAttack(pending);
         });
         // (A knockback our player owns: what it does is ours.)
         Scripts.scr_knockback.Before(context, call =>
@@ -194,6 +221,23 @@ public sealed class CombatSync
             Destroyed(self);
             return false;
         });
+        // (The real action-log lines our game makes when one of our units uses a skill or spell on a player's stand-in.
+        // The target is read before the event: o_skill's event 15 clears it at the end, and a spell can pick another.)
+        void CaptureSkillLog(string code) => context.OnCode(code,
+            before: (self, _) =>
+            {
+                _logFrames.Push((StandInKey(self.Get("target")), CurrentActionLog()));
+                return false;
+            },
+            after: (_, _) =>
+            {
+                ((int Slot, long SummonId)? Target, string Before) frame = _logFrames.Count > 0 ? _logFrames.Pop() : (null, "");
+                string log = NewActionLog(frame.Before);
+                if (frame.Target is { } target)
+                    QueueLog(target.Slot, target.SummonId, log);
+            });
+        CaptureSkillLog("gml_Object_o_skill_Other_15");
+        CaptureSkillLog("gml_Object_o_enemy_Other_11");
         // (A follower's own actions on the owner's units: where they put them, and the effects they put on them.)
         Scripts.scr_change_coordinat.After(context, CoordinatesChanged);
         Scripts.scr_effect_create.After(context, EffectCreated);
@@ -267,6 +311,10 @@ public sealed class CombatSync
         _standInHits.Clear();
         _recentRemoteHits.Clear();
         _remotePlayerHitUntil = 0;
+        _pendingAttacks.Clear();
+        _queuedLogs.Clear();
+        _logFrames.Clear();
+        _lastActionLog = "";
         _showingHealthChange = false;
     }
 
@@ -321,10 +369,13 @@ public sealed class CombatSync
     // no scr_attack is called (AttackOnPlayer only sees attacks). Their stand-in is in the "Player" faction and has a
     // mp_slot; a summon's stand-in carries its summon's id as well. The damage is the game's final figure, worked out
     // against the stand-in, so it's that figure the player's own game takes.
-    private (Instance, double, int, long, long)? StandInHitStarted(ScriptCall call)
+    private (Instance, double, int, long, long, string)? StandInHitStarted(ScriptCall call)
     {
         if (!Owning || !Gm.InGame || !_inSharedWorld() || call.Args.Length < 2)
             return null;
+        // Take the new line here whatever the target: an unrelated hit must not leave an old line to be mistaken for its
+        // own when the next stand-in is hit.
+        string current = NewActionLog();
         Instance target = Instance.Of(call.Args[0]);
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return null;
@@ -335,7 +386,13 @@ public sealed class CombatSync
         long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
         if (AttackerId(call.Self) is not { } unitId)
             return null;
-        return (target, target.Get("HP").AsReal, slot.AsInt, summonId, unitId);
+        // A spell's own log (its cast, or a missile's hit) is made just before scr_simple_damage applies the damage;
+        // an earlier skill's line, if any, has been waiting for this hit since the caster's event.
+        var logs = new List<string>();
+        QueueTake(slot.AsInt, summonId, logs);
+        if (current.Length > 0)
+            logs.Add(current);
+        return (target, target.Get("HP").AsReal, slot.AsInt, summonId, unitId, JoinLogs(logs));
     }
 
     // Which of our units dealt it: what called the damage, or what owns it (an arrow's shooter, a shell's caster, a
@@ -359,14 +416,19 @@ public sealed class CombatSync
 
     // Owner: what the hit took off the stand-in goes to its player. The game may have put its effects on the stand-in;
     // they stay in this game, and the stand-in's health comes from its player's state every step anyway.
-    private void SentToPlayer((Instance Target, double Health, int Slot, long SummonId, long UnitId) hit)
+    private void SentToPlayer((Instance Target, double Health, int Slot, long SummonId, long UnitId, string Logs) hit)
     {
         if (!hit.Target.Exists || !_session.Players.Any(p => p.Slot == hit.Slot))
             return;
         double damage = hit.Health - hit.Target.Get("HP").AsReal;
         if (damage <= 0)
+        {
+            // The spell still happened here even if the stand-in took none: its real log belongs to the player too.
+            if (hit.Logs.Length > 0)
+                _session.Send(new PlayerHitPacket(hit.UnitId, 0, hit.SummonId, hit.Logs), hit.Slot);
             return;
-        _session.Send(new PlayerHitPacket(hit.UnitId, (float)damage, hit.SummonId), hit.Slot);
+        }
+        _session.Send(new PlayerHitPacket(hit.UnitId, (float)damage, hit.SummonId, hit.Logs), hit.Slot);
         string on = hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "";
         _context.Log($"{_session.Players.First(p => p.Slot == hit.Slot).Name} took {damage} damage from our unit {hit.UnitId}{on}");
     }
@@ -465,8 +527,9 @@ public sealed class CombatSync
 
     // Owner: one of our units attacking a player's stand-in - not resolved here (the stand-in has none of their stats):
     // sent to their game, and the unit's turn goes on as the attack would have taken it.
-    private bool AttackOnPlayer(ScriptCall call)
+    private bool AttackOnPlayer(ScriptCall call, out PendingAttack? pending)
     {
+        pending = null;
         if (!Owning || call.Args.Length < 1)
             return false;
         Instance target = Instance.Of(call.Args[0]);
@@ -482,12 +545,31 @@ public sealed class CombatSync
         GmValue slot = target.Get("mp_slot");
         if (slot.IsUndefined || _areaUnits.SyncIdOf(attacker) is not { } unitId)
             return true;
-        // (A summon's stand-in: its caster's game has the real one.)
-        if (target.Get("mp_summon") is { Kind: GmKind.Real } summon)
-            _session.Send(new SummonAttackedPacket(unitId, (long)summon.AsReal), slot.AsInt);
-        else
-            _session.Send(new EnemyAttackPacket(unitId), slot.AsInt);
+        GmValue summon = target.Get("mp_summon");
+        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
+        pending = new PendingAttack
+        {
+            Slot = slot.AsInt,
+            SummonId = summonId,
+            UnitId = unitId,
+            LogAtStart = CurrentActionLog()
+        };
+        QueueTake(pending.Slot, pending.SummonId, pending.Logs);
         return true;
+    }
+
+    // The attack call has finished: send the real lines our game made for it (a skill's name, its result), on the packet
+    // the client uses to replay the attack.
+    private void SendAttack(PendingAttack attack)
+    {
+        string current = NewActionLog(attack.LogAtStart);
+        if (current.Length > 0)
+            attack.Logs.Add(current);
+        string logs = JoinLogs(attack.Logs);
+        if (attack.SummonId >= 0)
+            _session.Send(new SummonAttackedPacket(attack.UnitId, attack.SummonId, logs), attack.Slot);
+        else
+            _session.Send(new EnemyAttackPacket(attack.UnitId, logs), attack.Slot);
     }
 
     // Follower: one of the owner's units attacks us - our copy of it attacks our character, as a forced attack (its turn
@@ -503,7 +585,18 @@ public sealed class CombatSync
             return;
         }
         _hostsAttack++;
-        try { StoneForge.Combat.Attack(unit, player, forced: true); }
+        try
+        {
+            if (attack.Logs.Length == 0)
+                StoneForge.Combat.Attack(unit, player, forced: true);
+            else
+            {
+                // The replay makes the game's plain "attack" line here; ours is the skill the owner actually used, sent
+                // with it, so drop the replay's line before showing that one.
+                ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, player, forced: true));
+                ShowActionLogs(attack.Logs);
+            }
+        }
         finally { _hostsAttack--; }
     }
 
@@ -516,7 +609,16 @@ public sealed class CombatSync
         if (unit.IsNone || !summon.Exists || !SummonSync.IsOurs(summon))
             return;
         _hostsAttack++;
-        try { StoneForge.Combat.Attack(unit, summon, forced: true); }
+        try
+        {
+            if (attack.Logs.Length == 0)
+                StoneForge.Combat.Attack(unit, summon, forced: true);
+            else
+            {
+                ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, summon, forced: true));
+                ShowActionLogs(attack.Logs);
+            }
+        }
         finally { _hostsAttack--; }
     }
 
@@ -525,21 +627,32 @@ public sealed class CombatSync
     // takes it, as the stand-in would have if it had our health and armour. Not sent back: we're not the owner's unit.
     private void ReceivePlayerHit(RemotePlayer from, PlayerHitPacket hit)
     {
-        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame || hit.Damage <= 0)
+        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame)
             return;
         Instance unit = _areaUnits.LocalOf(hit.UnitId);
         Instance target = hit.SummonId >= 0 ? Instance.FromId((int)hit.SummonId) : OurPlayer.Instance;
-        if (unit.IsNone || target.IsNone || !target.Exists || target.Get("HP").AsReal <= 0
+        if (unit.IsNone || target.IsNone || !target.Exists
             || (hit.SummonId >= 0 && !SummonSync.IsOurs(target)))
             return;
-        // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
-        target["last_attacker"] = unit;
-        _remotePlayerHitUntil = Environment.TickCount64 + 1500;
-        _hostsAttack++;
-        try { StoneForge.Combat.Hit(target, hit.Damage, unit); }
-        finally { _hostsAttack--; }
-        _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
-            + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
+        // A dodged or blocked spell has no damage still to apply, but its cast and miss are part of the log.
+        if (hit.Damage > 0 && target.Get("HP").AsReal > 0)
+        {
+            // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
+            target["last_attacker"] = unit;
+            _remotePlayerHitUntil = Environment.TickCount64 + 1500;
+            _hostsAttack++;
+            try
+            {
+                if (hit.Logs.Length == 0)
+                    StoneForge.Combat.Hit(target, hit.Damage, unit);
+                else
+                    ReplayWithoutLog(() => StoneForge.Combat.Hit(target, hit.Damage, unit));
+                _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
+                    + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
+            }
+            finally { _hostsAttack--; }
+        }
+        ShowActionLogs(hit.Logs);
     }
 
     // ---- what else a follower's actions do to the owner's units ----
@@ -716,6 +829,127 @@ public sealed class CombatSync
             _hitBy[effect.UnitId] = hitters = new();
         hitters.Add(from.Slot);
         _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on unit {effect.UnitId}{(effect.Refresh ? " (a refresh)" : "")}");
+    }
+
+    // ---- the game's action log ----
+
+    // The game keeps its last formatted action-log line here. Reading it (rather than the rendered UI) keeps the line's
+    // own colour tags, so a client can put the owner's line in its log unchanged.
+    private static string CurrentActionLog()
+    {
+        if (!Gm.InGame)
+            return "";
+        GmValue last = Game.Global["actionsLogLast"];
+        return last.IsUndefined ? "" : last.AsString;
+    }
+
+    // A line made since a snapshot (or since the last one we took); the same line twice is one line, as the game combines
+    // them, and an old line must never be sent as if it belonged to this hit.
+    private string NewActionLog(string since = "")
+    {
+        string now = CurrentActionLog();
+        if (now.Length == 0 || now == _lastActionLog || now == since)
+            return "";
+        _lastActionLog = now;
+        return now;
+    }
+
+    // Which remote player a skill's or spell's target is (a summon goes to its caster's game too).
+    private (int Slot, long SummonId)? StandInKey(GmValue value)
+    {
+        if (!Owning || !Gm.InGame || !_inSharedWorld())
+            return null;
+        Instance target = Instance.Of(value);
+        if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
+            return null;
+        GmValue slot = target.Get("mp_slot");
+        if (slot.IsUndefined || slot.AsInt == _session.Slot || !_session.Players.Any(p => p.Slot == slot.AsInt))
+            return null;
+        GmValue summon = target.Get("mp_summon");
+        return (slot.AsInt, summon.IsUndefined ? -1 : (long)summon.AsReal);
+    }
+
+    private void QueueLog(int slot, long summonId, string log)
+    {
+        if (log.Length == 0)
+            return;
+        var key = (slot, summonId);
+        if (!_queuedLogs.TryGetValue(key, out var logs))
+            _queuedLogs[key] = logs = new();
+        if (logs.Count >= MaxSharedLogs)
+            logs.RemoveAt(0);
+        logs.Add(log);
+    }
+
+    private void QueueTake(int slot, long summonId, List<string> into)
+    {
+        if (_queuedLogs.Remove((slot, summonId), out var logs))
+            into.AddRange(logs);
+    }
+
+    private static string JoinLogs(IEnumerable<string> logs)
+        => string.Join(LogSeparator.ToString(), logs.Where(log => !string.IsNullOrEmpty(log)).Distinct().Take(MaxSharedLogs));
+
+    // Show the owner's real lines on the client, in the game's own log: the replay of its attack would only say "attack".
+    private static void ShowActionLogs(string logs)
+    {
+        if (!Gm.InGame || logs.Length == 0)
+            return;
+        foreach (string log in logs.Split(LogSeparator, StringSplitOptions.RemoveEmptyEntries).Take(MaxSharedLogs))
+            Game.CallScript("scr_actionsLogUpdate", default, log);
+    }
+
+    // The client's own replay may make a line of its own - usually the plain "attack" where the owner used a skill. Put a
+    // marker in the log, throw away everything the replay added after it, then put the globals back: the real lines are
+    // shown afterwards, and no [xN] or combining state is inherited from the discarded ones.
+    private static void ReplayWithoutLog(Action replay)
+    {
+        if (!Gm.InGame)
+        {
+            replay();
+            return;
+        }
+        GmValue combine = Game.Global["actionsLogCombine"];
+        GmValue last = Game.Global["actionsLogLast"];
+        GmValue number = Game.Global["actionsLogLastNumber"];
+        bool hadCombine = !combine.IsUndefined;
+        if (hadCombine)
+            Game.Global["actionsLogCombine"] = false;
+        int marker = -1;
+        try
+        {
+            Game.CallScript("scr_actionsLogUpdate", default, "__stonemod_mp_replay_marker");
+            marker = ActionLogMessages() is { } messages ? messages.Count - 1 : -1;
+            replay();
+        }
+        finally
+        {
+            if (marker >= 0 && ActionLogMessages() is { } messages)
+            {
+                for (int i = messages.Count - 1; i > marker; i--)
+                    Game.CallScript("scr_actionsLogDeleteMessage", default, i);
+                if (marker < messages.Count)
+                    Game.CallScript("scr_actionsLogDeleteMessage", default, marker);
+            }
+            if (hadCombine)
+                Game.Global["actionsLogCombine"] = combine;
+            if (!last.IsUndefined)
+                Game.Global["actionsLogLast"] = last;
+            if (!number.IsUndefined)
+                Game.Global["actionsLogLastNumber"] = number;
+        }
+    }
+
+    private static DsList? ActionLogMessages()
+    {
+        int obj = Gm.AssetGetIndex("o_actionsLog");
+        if (obj < 0)
+            return null;
+        Instance log = Instances.All(obj).FirstOrDefault();
+        if (log.IsNone || !log.Exists)
+            return null;
+        DsList? messages = log.Get("messagesList").AsDsList;
+        return messages is { Exists: true } ? messages : null;
     }
 
     // ---- health change text ----

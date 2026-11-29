@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the game's action log on clients was missing normal events.** The owner now sends the real lines its game made
+  for a skill or spell used on a player - a fireball's cast and hit, an enemy's `橫掃` rather than the plain `擊打` a
+  replayed attack would report - and the client shows those instead of the replay's own line. Protocol 50, so every
+  player needs this version.
 - **Fixed: clients still took no damage from arrows, thrown items and area attacks.** The game skips a player's stand-in
   in the checks that decide what a shot or a spell can hit, so no damage ever reached the code that sends it to the
   player's own game. Stand-ins now read as damageable and sit on their cells as ordinary enemies, so those hits land on

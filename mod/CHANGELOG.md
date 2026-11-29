@@ -11,8 +11,9 @@ releases them: the release workflow titles that section with the version, sets i
 - **Fixed: a client took no damage from the owner's projectiles, spells and thrown items** when they weren't ordinary
   attacks. The owner now sends what the hit took off the player's stand-in to the player's own game, where their real
   character or summon takes it with its own health, armour and dodge.
-- **Units can be inspected while waiting in a shared round.** Looking at one with Shift-click, and the Explore option
-  on its right-click menu, now work when it isn't your turn; talking, trading and attacking still wait for that turn.
+- **Units and other players can be inspected while waiting in a shared round.** Looking at one with Shift-click, and
+  the Explore option on its right-click menu, now work when it isn't your turn; talking, trading, following and
+  attacking still wait for that turn.
 - **Fixed: a skill cooldown shown over an enemy's copy could stay at the count it was made with.** The owner's remaining
   turns are now sent with each unit in the roster and put on the copy, so its icons count down as the owner's do.
 

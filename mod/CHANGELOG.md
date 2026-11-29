@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: clients still took no damage from arrows, thrown items and area attacks.** The game skips a player's stand-in
+  in the checks that decide what a shot or a spell can hit, so no damage ever reached the code that sends it to the
+  player's own game. Stand-ins now read as damageable and sit on their cells as ordinary enemies, so those hits land on
+  the real character with its own health and gear. They stay unclickable.
 - **Damage and healing text from other players is shown** at the entity it belongs to - a player, a creature or a
   breakable object - in the game's own style and colour. A hit sent to another game shows one number there, not one
   from each game. Protocol 49, so every player needs this version.

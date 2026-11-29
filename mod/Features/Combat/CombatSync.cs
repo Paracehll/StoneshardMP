@@ -46,6 +46,8 @@ namespace StoneshardMP.Features.Combat;
 // - What the owner's units do to a follower without an attack - a magic shell, an arrow, a thrown item, a skill - never
 //   calls scr_attack: it lands on the follower's stand-in as plain damage (scr_simple_damage), and the stand-in has none
 //   of their health or gear. It goes to their game as a hit on their real character (or summon), which takes it there.
+//   The stand-in reads as breakable and sits on its cell as an ordinary enemy (the game's checks skip anything else),
+//   so those hits get there at all - while its click event is skipped, not something our player can click and attack.
 // - The floating damage and healing text (scr_damage_info) is shared too: it's only the game's own text at the entity
 //   it belongs to, never damage or another action. A text made by a hit we just applied in another game stays there, so
 //   one hit shows one number, not the sender's and the receiver's.
@@ -223,6 +225,18 @@ public sealed class CombatSync
             _refreshing = Math.Max(0, _refreshing - 1);
             EffectRefreshed(call);
         });
+        // (A stand-in is an ordinary enemy on its cell so the game's projectile and area lookups find it. Put the old
+        // Unbreakable flag back for just its click events - the game's own early exits, including Shift-click
+        // inspection, then run as they always did - and let PlayerManager clear it on the next step.)
+        void Unclickable(string script) => context.OnCode(script, before: (self, _) =>
+        {
+            if (Gm.InGame && _inSharedWorld() && IsStandIn(self))
+                self["Unbreakable"] = true;
+            return false;
+        });
+        Unclickable("gml_Object_o_enemy_Mouse_4");
+        Unclickable("gml_Object_o_enemy_Mouse_5");
+        Unclickable($"gml_Object_{_players.ObjectName}_Mouse_5");
         session.On<UnitMovedPacket>(ReceiveMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
         session.On<UnitHitPacket>(ReceiveHit);
@@ -299,6 +313,10 @@ public sealed class CombatSync
             target["HP"] = health;
     }
 
+    // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
+    private bool IsStandIn(Instance unit)
+        => !unit.IsNone && unit.Exists && unit.Get("object_index").AsInt == _players.ObjectIndex;
+
     // Owner: plain damage to one of our players' stand-ins - the path a projectile, a spell or a thrown item takes, where
     // no scr_attack is called (AttackOnPlayer only sees attacks). Their stand-in is in the "Player" faction and has a
     // mp_slot; a summon's stand-in carries its summon's id as well. The damage is the game's final figure, worked out
@@ -311,10 +329,10 @@ public sealed class CombatSync
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return null;
         GmValue slot = target.Get("mp_slot");
-        if (slot.Kind != GmKind.Real || slot.AsInt == _session.Slot)
+        if (slot.IsUndefined || slot.AsInt == _session.Slot)
             return null;
         GmValue summon = target.Get("mp_summon");
-        long summonId = summon.Kind == GmKind.Real ? (long)summon.AsReal : -1;
+        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
         if (AttackerId(call.Self) is not { } unitId)
             return null;
         return (target, target.Get("HP").AsReal, slot.AsInt, summonId, unitId);

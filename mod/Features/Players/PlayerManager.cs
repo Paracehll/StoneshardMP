@@ -209,6 +209,10 @@ public sealed class PlayerManager
     // steady walk however the states come - and at once for jumps.
     internal void Step(Instance self)
     {
+        // CombatSync puts Unbreakable back for a stand-in's click events, so clicking it still does nothing; clear it
+        // again for the game's damage lookups, which skip Unbreakable enemies (scr_tile_get_instance).
+        if (self.Get("Unbreakable").AsBool)
+            self["Unbreakable"] = false;
         if (IsSummon(self))
         {
             SummonStep?.Invoke(self);

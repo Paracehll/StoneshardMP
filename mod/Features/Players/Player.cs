@@ -26,7 +26,10 @@ public sealed class Player : GameObject
         Units.SetRecord(self, "Caravan Dummy");
         // o_enemy supplies the normal unit fields, collision and target shape. Keep this proxy passive - no AI, no
         // saves, no dialogue - and with enough local HP that nothing here can destroy it: its player's own game resolves
-        // what's done to them (CombatSync).
+        // what's done to them (CombatSync). It must still read as breakable (game's words: scr_can_be_broken) and be a
+        // normal enemy on its cell, or an arrow, a thrown item or an area spell skips it before damage is even worked
+        // out (scr_tile_get_instance passes Unbreakable enemies by). CombatSync skips its click event instead, so it
+        // stays unclickable without hiding it from the game's damage lookups.
         self["ai_is_on"] = false;
         self["is_neutral"] = true;
         // Enemies hostile to the player go for it as they would the player: it's in the game's "Player" faction list
@@ -39,8 +42,8 @@ public sealed class Player : GameObject
         self["roomEntityIsSavable"] = false;
         self["name"] = "Player";
         self["desc"] = "Another player.";
-        self["Unbreakable"] = true;
-        self["can_broke"] = false;
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
         self["corpse_type"] = -4;

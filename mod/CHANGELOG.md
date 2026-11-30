@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the host could crash after dropping an item.** Ground loot is no longer serialized before its item data is
+  ready, and a drop skipped for that reason is tried again on a later pass instead of being marked as sent. Paper-map
+  updates from another player also no longer run the local map button's synchronous room/save work during a drop.
+- **Fixed: a client picking up an item could make the host report a `NullReferenceException` in `PlayerManager.Step`.**
+  A player's stand-in now moves through the occupancy grids when its cell changes, with a periodic settle for a cell
+  that was occupied before, rather than needlessly snapping and reading its old cell every frame.
 - **Fixed: the game's action log on clients was incomplete.** The mod now shares every action-log line a game makes
   during a frame with the other players in the same place ("Share Frame Logging"), instead of only the lines attached
   to a few attack packets. A client sees the owner's real skill and spell lines - a fireball's cast and hit, an

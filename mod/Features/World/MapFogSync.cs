@@ -155,7 +155,9 @@ public sealed class MapFogSync
         try
         {
             using GmArray array = GmArray.From(tiles.ToArray());
-            Game.CallScript("scr_globalmapPaperUpdateArray", default, array, true);
+            // Not the map button's user event: another player's tiles must not open or recenter our map. That event also
+            // did room/save work synchronously here, and could reach a drop whose item data wasn't ready to be read.
+            Game.CallScript("scr_globalmapPaperUpdateArray", default, array, false);
         }
         finally { _applying = false; }
         _context.Log($"{from.Name}'s paper map: {tiles.Count / 2} tile(s) charted here");

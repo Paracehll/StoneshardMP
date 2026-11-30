@@ -30,6 +30,9 @@ public sealed class PlayerManager
         // The light on their stand-in (an on-unit light effect), and which light it is (PlayerLight).
         public Instance LightEffect;
         public PlayerLight Light;
+        // Its frames since the cell was last settled, and which stand-in that was (Step).
+        public int Steps;
+        public Instance Settled;
     }
 
     // (A player's object goes when nothing's been heard of where they are for this long.)
@@ -44,6 +47,8 @@ public sealed class PlayerManager
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
+    // A stand-in's cell is also settled now and then, for one whose target was occupied before.
+    private const int SettleEvery = 30;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
@@ -221,6 +226,13 @@ public sealed class PlayerManager
         if (ViewOf(self) is not { Player.State: { } state } view)
             return;
         long now = Environment.TickCount64;
+        Instance stand = self.Persist();
+        bool settle = ++view.Steps >= SettleEvery || !stand.Equals(view.Settled);
+        if (settle)
+        {
+            view.Steps = 0;
+            view.Settled = stand;
+        }
         if (!ReferenceEquals(state, view.Sampled))
         {
             view.Sampled = state;
@@ -238,12 +250,17 @@ public sealed class PlayerManager
         // its own): our player, or an area unit, may be there for a moment - taking it would overwrite that unit in the
         // position grid, and the game crashes on it. It catches up once the cell's free. Snapped there, never walked: a
         // walking unit clears the cell it leaves as it starts, whoever's come onto it since (it's drawn from VisX / VisY).
-        if (Units.CanTake(self, state.Cell))
-            Units.Move(self, state.Cell, snap: true);
-        // Running the place, and one of our units is on the cell they're on: they were there first (their game moved
-        // them, then told us; our turn moved the unit there meanwhile) - it steps aside, and our next roster tells them.
-        else if (OwnsArea())
-            MakeWay(state.Cell);
+        // Only across cells, or now and then for one it couldn't take before. An action such as a client's pickup passes
+        // a turn without moving them; needlessly moving the stand-in again read its old cell while that turn was under way.
+        if (settle || Units.CellOf(self) != state.Cell)
+        {
+            if (Units.CanTake(self, state.Cell))
+                Units.Move(self, state.Cell, snap: true);
+            // Running the place, and one of our units is on the cell they're on: they were there first (their game moved
+            // them, then told us; our turn moved the unit there meanwhile) - it steps aside, and our next roster tells them.
+            else if (OwnsArea())
+                MakeWay(state.Cell);
+        }
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).
         Instance me = self.Persist();

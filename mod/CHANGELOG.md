@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a player who left could remain in the room, sometimes as several copies.** An off-screen stand-in is culled,
+  not gone, so it no longer causes a replacement to be made. Leaving now removes every copy of that player's stand-in,
+  including culled ones, from the room and the game's unit lists. Summon stand-ins use the same lifetime and removal
+  rules.
 - **Arrows, bolts, sling shots and thrown nets are seen flying in every player's game.** A shot was drawn only in the
   shooter's game: the others saw the damage land with nothing arriving. The projectile in flight is now shared like
   other effects - a harmless copy drawn from the shooter's, which hits no one there (the damage each game takes was

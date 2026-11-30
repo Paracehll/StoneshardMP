@@ -190,9 +190,13 @@ public sealed class PlayerManager
                 _views[player.Slot] = view = new View { Player = player };
             var state = player.State;
             bool here = mine != null && state != null && state.Place == mine.Place && now - player.StateAt < StaleMs;
-            bool exists = !view.Unit.IsNone && view.Unit.Exists;
+            // Off-screen stand-ins can be culled, not gone: Exists is false for those too, and making another then left
+            // the culled one behind. There is one stand-in per player until it has really left the world.
+            bool exists = !view.Unit.IsNone && !view.Unit.IsGone;
             if (here && !exists && _object.Index >= 0)
             {
+                // Clear any duplicate left by an earlier culled stand-in before making its replacement.
+                RemoveProxies(player.Slot);
                 // A dummy unit starts centred in the remote player's occupied cell. Its own x/y then remain the
                 // unit position; VisX/VisY below stay independent, for the player's smooth drawn movement.
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
@@ -204,7 +208,7 @@ public sealed class PlayerManager
                 // Taken out quietly (legacy: scr_mp_unit_remove): out of the grids and the turn list, the effects on it
                 // with it, and no Destroy event. Left in the turn list, the units' turn - held in a round - reads a
                 // unit that's gone, and the game crashes.
-                Units.Remove(view.Unit);
+                RemoveProxies(player.Slot);
                 view.Unit = default;
             }
         }
@@ -393,13 +397,33 @@ public sealed class PlayerManager
 
     private void Forget(int slot)
     {
-        if (!_views.Remove(slot, out var view))
+        _views.Remove(slot, out var view);
+        view?.Sprites?.Dispose();
+        if (Game.Running)
+            RemoveProxies(slot);
+    }
+
+    // Every stand-in for a leaving player, including duplicates stranded off screen. Summons use the same object but
+    // belong to SummonSync, which removes them from its own list when their caster leaves.
+    private void RemoveProxies(int slot)
+    {
+        foreach (Instance unit in Instances.All(_object, includeCulled: true))
+        {
+            if (IsSummon(unit) || unit.Get("mp_slot") is not { Kind: GmKind.Real } value || value.AsInt != slot)
+                continue;
+            RemoveProxy(unit);
+        }
+    }
+
+    // Units.Remove ignores a deactivated unit. Bring a culled stand-in back first so it also leaves the grids, turns,
+    // factions and effects, without running the inherited Destroy event. SummonSync uses this for its stand-ins too.
+    internal static void RemoveProxy(Instance unit)
+    {
+        if (unit.IsNone || unit.IsGone)
             return;
-        if (!Game.Running)
-            return;
-        if (!view.Unit.IsNone && view.Unit.Exists)
-            Units.Remove(view.Unit);
-        view.Sprites?.Dispose();
+        if (unit.IsCulled)
+            Game.CallBuiltin("instance_activate_object", unit);
+        Units.Remove(unit);
     }
 
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>

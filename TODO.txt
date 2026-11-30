@@ -1,7 +1,7 @@
 To Do
 1. (Done) 與其他玩家交換位置 -> 右鍵選單 Swap，沿用遊戲內 scr_change_coordinat 交換位置的程式
 2. (Fixed) 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
-3. 拋射物沒有渲染，只有結果(傷害)有傳遞
+3. (Done) 拋射物沒有渲染，只有結果(傷害)有傳遞 -> 箭/弩箭/投石/投網 (o_arrow: scr_throw，投石索的 o_inv_ammo_stone/metal/bullet 也是 o_arrow) 由 EffectManager 串流飛行；投擲物品/炸彈本來就由 LootSync 沿弧線飛行
 
 Error
 1. client 撿起物品時，host 報錯

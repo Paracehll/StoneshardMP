@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Arrows, bolts, sling shots and thrown nets are seen flying in every player's game.** A shot was drawn only in the
+  shooter's game: the others saw the damage land with nothing arriving. The projectile in flight is now shared like
+  other effects - a harmless copy drawn from the shooter's, which hits no one there (the damage each game takes was
+  already its own).
 - **Players can swap places from the right-click menu.** "Swap" on another player's character - the game's own option
   for a character in the way - trades your cell with theirs when you stand beside them: you take the cell they're on,
   they take the one you've left, and it costs a turn where turns are counted. Protocol 52, so every player needs this

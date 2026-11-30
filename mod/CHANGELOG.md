@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Players can swap places from the right-click menu.** "Swap" on another player's character - the game's own option
+  for a character in the way - trades your cell with theirs when you stand beside them: you take the cell they're on,
+  they take the one you've left, and it costs a turn where turns are counted. Protocol 52, so every player needs this
+  version.
 - **Fixed: the host could crash after dropping an item.** Ground loot is no longer serialized before its item data is
   ready, and a drop skipped for that reason is tried again on a later pass instead of being marked as sent. Paper-map
   updates from another player also no longer run the local map button's synchronous room/save work during a drop.

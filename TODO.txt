@@ -1,5 +1,6 @@
 Feat (改善遊玩體驗)
 (Done) 與其他玩家交換位置 -> 右鍵選單 Swap，沿用遊戲內 scr_change_coordinat 交換位置的程式
+2. (Done) 語言選項完全自動化 -> 移除 Language 設定選項，自動讀取遊戲語言 (scr_bs_lang) 並套用至選單 (Follow/Stop following/Swap Position)，fallback->en
 
 - 添加遊戲內設置(Setting->Mods->Multiplayer(新增此項目))，提供動態設定
   - 調整 Nameplate 顯示、大小、顏色、透明
@@ -12,6 +13,7 @@ Feat (改善遊玩體驗)
 Fix (輕微影響遊玩)
 (Done) 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
 (Done) 拋射物沒有渲染，只有結果(傷害)有傳遞 -> 箭/弩箭/投石/投網 (o_arrow: scr_throw，投石索的 o_inv_ammo_stone/metal/bullet 也是 o_arrow) 由 EffectManager 串流飛行；投擲物品/炸彈本來就由 LootSync 沿弧線飛行
+(Done) 添加翻譯映射表，將 "Follow(跟隨)"、"Swap Position(交換位置)" 加入
 
 - 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 - 其他生物體(例如敵人發現玩家時的吼叫)的聲音沒有同步

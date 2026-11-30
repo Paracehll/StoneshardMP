@@ -5,10 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Language selection is now fully automatic.** The mod no longer has a "Language" setting - it reads the game's current language directly and uses that for menu text (Follow, Stop following, Swap Position). No user action needed.
 - **Fixed: a player who left could remain in the room, sometimes as several copies.** An off-screen stand-in is culled,
   not gone, so it no longer causes a replacement to be made. Leaving now removes every copy of that player's stand-in,
   including culled ones, from the room and the game's unit lists. Summon stand-ins use the same lifetime and removal
   rules.
+- **Context menu options are now localised.** "Follow"/"Stop following" and "Swap Position" on another player's
+  right-click menu show in the player's language (Chinese: 跟隨/停止跟隨, 交換位置). The game's own "Swap" text
+  comes from global.context_menu so it always matches the selected language.
 - **Arrows, bolts, sling shots and thrown nets are seen flying in every player's game.** A shot was drawn only in the
   shooter's game: the others saw the damage land with nothing arriving. The projectile in flight is now shared like
   other effects - a harmless copy drawn from the shooter's, which hits no one there (the damage each game takes was

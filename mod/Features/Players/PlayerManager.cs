@@ -55,6 +55,10 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<bool> _nameplateEnabled;
+    private readonly Func<double> _nameplateSize;
+    private readonly Func<int> _nameplateColor;
+    private readonly Func<double> _nameplateAlpha;
     private readonly Player _object;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
@@ -65,12 +69,17 @@ public sealed class PlayerManager
     private string _sentProfile = "";
     private bool _wasInGame;
 
-    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld)
+    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
+        Func<bool> nameplateEnabled, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
+        _nameplateEnabled = nameplateEnabled;
+        _nameplateSize = nameplateSize;
+        _nameplateColor = nameplateColor;
+        _nameplateAlpha = nameplateAlpha;
         _object = new Player(this);
         context.Objects.Add(_object);
         session.On<StatePacket>( (from, r) =>
@@ -336,8 +345,17 @@ public sealed class PlayerManager
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
         // Their name over them, in the world's font, with a shadow.
-        if (_showNames())
-            StoneForge.Draw.PlainText(view.VisX, view.VisY - 36, view.Player.Name, Aqua, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom);
+        if (_showNames() && _nameplateEnabled())
+        {
+            double size = _nameplateSize();
+            int color = _nameplateColor();
+            double alpha = _nameplateAlpha();
+            // Scale the Y offset based on size
+            double yOffset = 36 * size;
+            // Combine color and alpha into ARGB (PlainText doesn't support alpha/scale separately)
+            int argb = (color & 0x00FFFFFF) | ((int)Math.Round(alpha * 255) << 24);
+            StoneForge.Draw.PlainText(view.VisX, view.VisY - yOffset, view.Player.Name, argb, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom, true);
+        }
         // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
         if (TalkingTo?.Invoke(view.Player.Slot) is { } npc)
         {

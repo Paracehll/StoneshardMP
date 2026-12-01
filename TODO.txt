@@ -59,7 +59,7 @@ Object name: 'GmArray'.
 
 
 
-- 修復: client 使用蟲洞報錯
+- 修復: client 使用蟲洞將單位回傳時報錯
 
 StoneForge threw in script boundary:
 
@@ -79,7 +79,7 @@ Object name: 'GmArray'.
 
 
 
-- 修復: client 使用蟲洞，將敵人拉回，踩到火上時報錯
+- 修復: client 使用蟲洞，將敵人回傳，踩到火上時報錯
 
 
 Stoneshard crashed: an access violation reading 0x7465675f6d at StoneShard.exe+0x69751.

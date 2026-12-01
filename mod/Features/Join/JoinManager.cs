@@ -819,7 +819,10 @@ public sealed class JoinManager
     {
         // (On our way back to the menu: no save kept of the host's world here either.)
         if (_leave || _reloading)
+        {
+            EndSavePreview();
             return true;
+        }
         if (_session.Mode != Session.SessionMode.Client || !ClientPlaying)
             return false;
         // (The save data's sections the game's live ones, so what goes is where we are.)
@@ -838,6 +841,30 @@ public sealed class JoinManager
             _context.Log("Saved: our character went to the host (no save kept here)");
         else
             _context.Log($"Character sent to the host: {JoinSave.Where(character)} - we're in {JoinSave.PlayerWhere()}");
+        EndSavePreview();
         return true;
+    }
+
+    // What the write we skipped would have finished. The game's smooth saves (the autosave's, sleep's, the exit's)
+    // make their screenshot saver before the save runs, and the write hands it the save's folder
+    // (scr_slotUpdate -> scr_slotSaveUpdate -> scr_slotSaveScreenshotSave): its next Draw saves the preview and
+    // destroys itself. We keep no save, so nothing hands it over - it stays for good, and while it exists the game
+    // takes it for a save in progress and stops its cursor update (scr_cursorInteractionSpriteUpdate): no hover, no
+    // left-click, right-click menus only. The autosave's room change is none (scr_smoothSaveAuto stays in the room),
+    // so nothing else clears it. Ended here as the write would have, nothing to preview: its surface freed, the
+    // instance gone.
+    private void EndSavePreview()
+    {
+        var savers = Instances.All(GameObjectId.o_screenshotSaver);
+        if (savers.Count == 0)
+            return;
+        foreach (Instance saver in savers)
+        {
+            GmValue surface = saver.Get("screenshot");
+            if (surface.Kind == GmKind.Real && surface.AsReal >= 0 && Game.CallBuiltin("surface_exists", surface).AsBool)
+                Game.CallBuiltin("surface_free", surface);
+            saver.Destroy();
+        }
+        _context.Log("No save kept here: ended the save's preview shot (its saver would have stopped the hover for good)");
     }
 }

@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: after the game's autosave, a client could no longer hover objects or left-click them - right-click menus
+  were the only way to interact.** The game's smooth saves (the autosave's among them) make a screenshot saver
+  before the save runs, and the write (scr_slotUpdate) is what ends it: it hands the saver the save's folder, the
+  saver takes the preview and destroys itself. A client keeps no save, so the mod skips that write - and the saver
+  was left standing for good, taken by the game for a save in progress: its cursor update stopped, and with it every
+  hover and left-click (the autosave stays in the room, so nothing else cleared the saver). The mod now ends the
+  saver itself when it skips the write - its surface freed, the instance gone.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

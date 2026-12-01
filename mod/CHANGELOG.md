@@ -5,6 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
+  now checks the cell they land on: another player already standing there was there first, and the newcomer
+  steps aside onto the free cell nearest theirs (the game's own swap move, as a character in the way) instead
+  of the two sharing a cell - two units on one cell is what the game's position grid can't carry.
+- **Fixed: a `System.ObjectDisposedException` at the script boundary ("This game array or struct was
+  disposed"), which the same crossing - and a wormhole's pull - could bring up.** The targeting hooks handed
+  the game back a target array they had already let go of; they now only rebuild the result when a player was
+  actually filtered out of it, and never let go of an array that goes back to the game.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

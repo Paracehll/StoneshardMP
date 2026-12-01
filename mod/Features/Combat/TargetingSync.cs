@@ -106,6 +106,12 @@ public sealed class TargetingSync
     }
 
     /// <summary>
+    /// Whether a result item names one of ours - a player (ours or a stand-in) or a player's summon.
+    /// </summary>
+    private bool IsMpUnit(GmValue item) => item.Kind == GmKind.Real && item.AsReal > 0
+        && (IsMpPlayer(Instance.Of(item.AsReal)) || IsMpSummon(Instance.Of(item.AsReal)));
+
+    /// <summary>
     /// Checks if an instance is a player's summon (has mp_summon).
     /// </summary>
     private bool IsMpSummon(Instance unit)
@@ -125,41 +131,24 @@ public sealed class TargetingSync
         // The result could be an array of targets or a single target
         if (call.Result.Kind == GmKind.Array)
         {
-            using GmArray? array = call.Result.AsArray;
-            if (array is null)
+            // (The game's own array, as the call returned it: read, never let go of here - it goes back to the game
+            // as the call's result, and a let-go-of one stopped the game at the script boundary, "This game array
+            // or struct was disposed", wherever one of these came back an array with a player around: crossing a
+            // map onto another player's cell, a wormhole's pull.)
+            if (call.Result.AsArray is not { } array)
                 return;
-
-            var filtered = new List<GmValue>();
-
+            var kept = new List<GmValue>();
+            bool filtered = false;
             foreach (var item in array)
             {
-                if (item.Kind == GmKind.Real)
-                {
-                    int targetId = (int)item.AsReal;
-                    if (targetId > 0)
-                    {
-                        Instance target = Instance.Of(targetId);
-                        if (!IsMpPlayer(target) && !IsMpSummon(target))
-                        {
-                            filtered.Add(item);
-                        }
-                    }
-                    else
-                    {
-                        // Keep non-positive ids (e.g. -4 "no instance") as-is
-                        filtered.Add(item);
-                    }
-                }
+                if (IsMpUnit(item))
+                    filtered = true;
                 else
-                {
-                    // Keep non-instance values as-is
-                    filtered.Add(item);
-                }
+                    kept.Add(item);     // (Non-instance values and non-positive ids, e.g. -4 "no instance", as they are.)
             }
-
-            // Replace the array with filtered version
-            using GmArray newArray = GmArray.From(filtered.ToArray());
-            call.Result = newArray;
+            // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
+            if (filtered)
+                call.Result = GmArray.From(kept);
         }
         else if (call.Result.Kind == GmKind.Real)
         {

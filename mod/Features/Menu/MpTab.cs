@@ -9,8 +9,11 @@ namespace StoneshardMP.Features.Menu;
 // bottom in the menu's right container - no second window. Each option is a ModSetting from MpSettings, and its
 // label, tooltip, value, range and the control it belongs to (a checkbox for a toggle, a slider for a range, a
 // text box for a name or a typed number, a dropdown for a choice) all come from the setting itself: a row is
-// built for it and writes straight back to it, so no value is kept a second time. The page sits where the
-// menu's container is, and scrolls itself as the game's pages do, with its own scrollbar.
+// built for it and writes straight back to it, so no value is kept a second time.
+//
+// The page sits over the menu's container and scrolls itself, with its scrollbar on the strip where the menu
+// draws its own (the menu paints that track from its Draw event, whatever is in the container), so the page
+// looks as the game's pages do and the menu's scrollbar logic is left alone.
 public sealed class MpTab : UIScrollArea
 {
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
@@ -22,8 +25,9 @@ public sealed class MpTab : UIScrollArea
         ("Logs", new[] { "showOtherPlayersLogs" }),
     };
 
-    // The game menu's page column, and where a control starts after its label.
-    private const double PageWidth = 310, PageHeight = 247, ControlX = 118, ControlWidth = 155;
+    // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control
+    // starts after its label.
+    private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155;
 
     private readonly MpSettings _settings;
 
@@ -33,8 +37,7 @@ public sealed class MpTab : UIScrollArea
         Spacing = 8;
     }
 
-    // Rebuilt each time the tab opens, so the controls show the settings as they are now. While it shows, the
-    // game's scrollbar is put away: nothing of the game's is left in its container for it to scroll.
+    // Rebuilt each time the tab opens, so the controls show the settings as they are now.
     public void Rebuild()
     {
         Clear();
@@ -45,47 +48,34 @@ public sealed class MpTab : UIScrollArea
                 if (_settings.Get<ModSetting>(key) is { Visible: true } setting)
                     AddSetting(setting);
         }
-        GameScrollbar(false);
     }
 
-    // The game's scrollbar comes back for its own tabs (they scroll their pages with it).
-    public void RestoreGameScrollbar() => GameScrollbar(true);
-
-    // Sits in the menu's right container, whatever the resolution: the menu keeps the container's place in
-    // camera coordinates (its GUI lives in instance variables, not in x and y), and the game draws its GUI one
-    // gameframe border and one letterbox in from the window's corner - which is where this screen's (0, 0) is.
+    // Sits in the menu's right container, whatever the resolution. The container's place is read the game's own
+    // way (scr_guiScreenInstanceX/Y: an instance's x is its whole layout through the menu, and the menu is
+    // laid out centred - the container's rightContainerX on its own is only its place inside the menu). That is
+    // a camera position; the game draws its GUI one gameframe border and one letterbox in from the window's
+    // corner, which is where this screen's (0, 0) is - the same terms the game's own guiMouse adds.
     protected override void OnUpdate(double deltaTime)
     {
         base.OnUpdate(deltaTime);
-        var menu = Menu();
-        if (!menu.Exists)
+        var page = Container();
+        if (!page.Exists)
             return;
         double unit = Draw.Scale;
-        X = menu.Get("rightContainerX").AsReal + Game.Global["gameframe_offset_left"].AsReal
-            + Game.Global["window_offset_x"].AsReal / unit;
-        Y = menu.Get("rightContainerY").AsReal + Game.Global["gameframe_offset_top"].AsReal
-            + Game.Global["window_offset_y"].AsReal / unit;
-        Width = menu.Get("rightContainerWidth").AsReal;
-        Height = menu.Get("rightContainerHeight").AsReal;
+        X = Game.CallScript("scr_guiScreenInstanceX", default, page).AsReal
+            + Game.Global["gameframe_offset_left"].AsReal + Game.Global["window_offset_x"].AsReal / unit;
+        Y = Game.CallScript("scr_guiScreenInstanceY", default, page).AsReal
+            + Game.Global["gameframe_offset_top"].AsReal + Game.Global["window_offset_y"].AsReal / unit;
     }
 
-    private static Instance Menu()
+    // The menu's page container.
+    private static Instance Container()
     {
         int index = Gm.AssetGetIndex("o_settings_menu");
-        return index < 0 ? default : Game.CallBuiltin("instance_find", index, 0).AsInstance;
-    }
-
-    // Showing and hiding the game's scrollbar its own way (scr_guiVisibleUpdate keeps the GUI's own visibility
-    // as well as `visible`, which is what the game writes back): the container is the track and holds the
-    // sliding thumb; the arrows are the menu's.
-    private static void GameScrollbar(bool show)
-    {
-        var menu = Menu();
-        if (!menu.Exists)
-            return;
-        Game.CallScript("scr_guiVisibleUpdate", default, menu.Get("scrollbarContainer").AsInstance, show);
-        Game.CallScript("scr_guiVisibleUpdate", default, menu.Get("scrollbarUP").AsInstance, show);
-        Game.CallScript("scr_guiVisibleUpdate", default, menu.Get("scrollbarDOWN").AsInstance, show);
+        if (index < 0)
+            return default;
+        var menu = Game.CallBuiltin("instance_find", index, 0).AsInstance;
+        return menu.Exists ? menu.Get("rightContainer").AsInstance : default;
     }
 
     // Every kind of setting gets the control its class describes. Adding a setting of another kind means adding

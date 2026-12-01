@@ -23,13 +23,11 @@ public sealed class SettingsMenuIntegration
         context.Objects.Add(_tab);
 
         // The page lives on a screen of its own, shown while the menu is open on the MP tab; rebuilt each time
-        // it appears, so the controls show the settings as they are now. The game's scrollbar comes back when
-        // the page goes, for the tabs that scroll with it.
+        // it appears, so the controls show the settings as they are now.
         var page = new MpTab(settings);
         var screen = context.UI.When(TabOpen);
         screen.Add(page);
         screen.Shown += page.Rebuild;
-        screen.Hidden += page.RestoreGameScrollbar;
 
         context.OnCode("gml_Object_o_settings_menu_Create_0", after: (menu, _) => AddTab(menu));
     }

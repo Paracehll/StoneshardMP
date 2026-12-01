@@ -61,7 +61,7 @@ public sealed class TargetingSync
                 return;
             // This returns a bool, so we need to check if the target (arg0) is a player
             // and if so, force the result to false
-            if (call.Args.Length >= 1 && (call.Args[0].Kind == GmKind.Real || call.Args[0].Kind == GmKind.Int))
+            if (call.Args.Length >= 1 && call.Args[0].Kind == GmKind.Real)
             {
                 int targetId = (int)call.Args[0].AsReal;
                 if (targetId > 0)
@@ -118,7 +118,7 @@ public sealed class TargetingSync
 
     /// <summary>
     /// Filters player targets from the result of targeting functions.
-    /// Handles both single target (int/real) and array of targets.
+    /// Handles both single target (real) and array of targets.
     /// </summary>
     private void FilterPlayerTargetsFromResult(ScriptCall call)
     {
@@ -133,7 +133,7 @@ public sealed class TargetingSync
 
             foreach (var item in array)
             {
-                if (item.Kind == GmKind.Real || item.Kind == GmKind.Int)
+                if (item.Kind == GmKind.Real)
                 {
                     int targetId = (int)item.AsReal;
                     if (targetId > 0)
@@ -143,6 +143,11 @@ public sealed class TargetingSync
                         {
                             filtered.Add(item);
                         }
+                    }
+                    else
+                    {
+                        // Keep non-positive ids (e.g. -4 "no instance") as-is
+                        filtered.Add(item);
                     }
                 }
                 else
@@ -156,7 +161,7 @@ public sealed class TargetingSync
             using GmArray newArray = GmArray.From(filtered.ToArray());
             call.Result = newArray;
         }
-        else if (call.Result.Kind == GmKind.Real || call.Result.Kind == GmKind.Int)
+        else if (call.Result.Kind == GmKind.Real)
         {
             int targetId = (int)call.Result.AsReal;
             if (targetId > 0)

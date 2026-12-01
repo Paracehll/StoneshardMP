@@ -5,13 +5,8 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **MP tab now uses the game's standard settings controls**, matching UI+ style: sliders show their current value alongside the max (like UI+'s speed sliders), checkboxes, and text fields. The mod's C# code syncs values; no custom control classes needed.
-- **Fixed: slider knob now appears correctly**. The slider was built but its knob wasn't positioned (appeared under the bar, and bar read "0 0"). Now the slider's position is set directly from the mod's side (the knob at the correct position, the bar showing the current value at its left and the max at its right).
-- **Fixed: checkboxes are now properly built**. The `show Other players' logs` checkbox now appears and toggles correctly.
-- **The MP tab ends with an empty spacer row** (`Spacing`), as the game's own settings pages do.
-- **MP tab has a textbox for player name**. Click to edit (focus), Enter to commit, Escape or click elsewhere to cancel.
-- **MP tab has a textbox for nameplate color**. Shows hex value like `0xFFFF00`; editing commits if valid hex.
-- **Multiplayer settings now appear in the game's Settings menu (Esc → Settings → MP tab).** The mod's settings (nameplates, logs, etc.) are now accessible directly from the game's Settings menu, alongside the vanilla tabs (General, Graphics, Audio...), in addition to the Mods window page.
+- **Changed: the MP tab's settings are now built from the mod's setting definitions.** Clicking the MP tab shows the options top to bottom in the Settings menu itself, with no extra window or sub-tab. Each option gets the control its setting declares - a checkbox for a toggle, a slider for a range, a text box for a name or a typed number - and its label, value, range and formatting all come from the setting object, so changes save as they are made and the page stays correct when an option is added or changed. The page scrolls itself, with its scrollbar on the strip where the menu paints its own, and the menu's scrollbar logic is left untouched; text fields use the game's own text input (click to focus, Enter to submit), and a nameplate colour can still be entered as `0xRRGGBB`.
+- **Multiplayer settings are reachable from the game's Settings menu (Esc -> Settings -> MP tab).** The MP tab shows the mod's settings alongside the vanilla tabs (General, Graphics, Audio...), in addition to the Mods window page.
 - **Language selection is now fully automatic.** The mod no longer has a "Language" setting - it reads the game's current language directly and uses that for menu text (Follow, Stop following, Swap Position). No user action needed.
 - **Fixed: a player who left could remain in the room, sometimes as several copies.** An off-screen stand-in is culled,
   not gone, so it no longer causes a replacement to be made. Leaving now removes every copy of that player's stand-in,

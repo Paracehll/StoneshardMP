@@ -19,10 +19,24 @@ public sealed class MpTab : UIScrollArea
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
     private static readonly (string Title, string[] Keys)[] Sections =
     {
-        ("Multiplayer", new[] { "name", "showNames", "partyFrames" }),
-        ("Hosting", new[] { "port", "maxPlayers" }),
-        ("Nameplates", new[] { "nameplateEnabled", "nameplateSize", "nameplateColor", "nameplateAlpha" }),
-        ("Logs", new[] { "showOtherPlayersLogs" }),
+        ("Multiplayer", new[] { 
+            "name", 
+            "showNames", 
+            "partyFrames" 
+        }),
+        ("Hosting", new[] { 
+            "port", 
+            "maxPlayers" 
+        }),
+        ("Nameplates", new[] { 
+            "nameplateEnabled", 
+            "nameplateSize", 
+            "nameplateColor", 
+            "nameplateAlpha" 
+        }),
+        ("Logs", new[] { 
+            "showOtherPlayersLogs" 
+        }),
     };
 
     // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control

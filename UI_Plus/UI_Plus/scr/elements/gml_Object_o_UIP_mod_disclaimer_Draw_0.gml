@@ -1,0 +1,1 @@
+scr_draw_text_doublecolor((global.cameraWidth / 2), (global.cameraHeight / 2), "You are playing a modded version of Stoneshard. Please", " do not report any bugs to the developers", 16777215, make_colour_rgb(158, 27, 49), 1, 1, 0.7, global.f_digits, 0, 16777215, ". You can report bugs only to the modding team.")

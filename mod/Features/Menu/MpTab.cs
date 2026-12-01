@@ -56,7 +56,8 @@ public sealed class MpTab : UIScrollArea
         Spacing = 8;
     }
 
-    // Rebuilt each time the tab opens, so the controls show the settings as they are now.
+    // Rebuilt each time the tab opens, so the controls show the settings as they are now, in the language the
+    // game is on (labels and tooltips by the setting's key, straight from the Localization folder).
     public void Rebuild()
     {
         Clear();
@@ -101,8 +102,8 @@ public sealed class MpTab : UIScrollArea
     // one case here; nothing else on the page needs to know its key or its value.
     private void AddSetting(ModSetting setting)
     {
-        string label = Label(setting);
-        string? tooltip = TooltipText(setting);
+        string label = _texts.Get(setting.Key);
+        string? tooltip = _texts.Get(setting.Key + ".tooltip");
         switch (setting)
         {
             case ToggleSetting toggle:
@@ -156,22 +157,6 @@ public sealed class MpTab : UIScrollArea
         var row = Add(new UIGroup(0, 0, ContentWidth - 5, 18) { Tooltip = tooltip });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
-    }
-
-    // The setting's label in the player's language when the Localization folder has one (the key not found
-    // comes back as itself), else the label the setting declares.
-    private string Label(ModSetting setting)
-    {
-        string label = _texts.Get(setting.Key);
-        return label == setting.Key ? setting.Label : label;
-    }
-
-    // The setting's tooltip the same way, by the key plus ".tooltip".
-    private string? TooltipText(ModSetting setting)
-    {
-        string key = setting.Key + ".tooltip";
-        string tooltip = _texts.Get(key);
-        return tooltip == key ? setting.Tooltip : tooltip;
     }
 
     // A colour is the one whole number the player enters in hex; the rest are decimal.

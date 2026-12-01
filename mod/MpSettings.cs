@@ -78,8 +78,4 @@ public sealed class MpSettings
         _byKey.TryGetValue(key, out var value);
         return value as T;
     }
-
-    /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>
-    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</returns>
-    public static string TGet(string key) => Translation.Get(key);
 }

@@ -47,10 +47,12 @@ public sealed class MpTab : UIScrollArea
     private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155;
 
     private readonly MpSettings _settings;
+    private readonly ModLocalization _texts;
 
-    public MpTab(MpSettings settings) : base(0, 0, PageWidth, PageHeight)
+    public MpTab(MpSettings settings, ModLocalization texts) : base(0, 0, PageWidth, PageHeight)
     {
         _settings = settings;
+        _texts = texts;
         Spacing = 8;
     }
 
@@ -60,7 +62,7 @@ public sealed class MpTab : UIScrollArea
         Clear();
         foreach (var (title, keys) in Sections)
         {
-            AddHeader(Translation.Get(title));
+            AddHeader(_texts.Get(title));
             foreach (string key in keys)
                 if (_settings.Get<ModSetting>(key) is { Visible: true } setting)
                     AddSetting(setting);
@@ -155,10 +157,11 @@ public sealed class MpTab : UIScrollArea
         return row;
     }
 
-    // The setting's label in the player's language when we have one, else the label it declares.
-    private static string Label(ModSetting setting)
+    // The setting's label in the player's language when the Localization folder has one (the key not found
+    // comes back as itself), else the label the setting declares.
+    private string Label(ModSetting setting)
     {
-        string label = Translation.Get(setting.Key);
+        string label = _texts.Get(setting.Key);
         return label == setting.Key ? setting.Label : label;
     }
 

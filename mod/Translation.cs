@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using StoneForge;
 
-namespace StoneshardMP.Features.Players;
+namespace StoneshardMP;
 
 // Translation helper: loads a key + one column per language code from the CSV, its header naming them
 // (key,en,zh-cn today; more columns are picked up as they are added).
@@ -13,7 +13,7 @@ namespace StoneshardMP.Features.Players;
 public static class Translation
 {
     private const int SwapIndex = 65;      // "Swap" in global.context_menu
-    private const string CsvPath = "Features/Players/Translations.csv";
+    private const string CsvPath = "Translations.csv";
 
     // Game's global.language (1-12) -> CSV language code. The CSV header says which columns it has.
     private static readonly Dictionary<int, string> LanguageCodes = new()

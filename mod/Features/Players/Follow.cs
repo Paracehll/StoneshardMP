@@ -46,8 +46,8 @@ public sealed class Follow
             if (menu.Target.Get("object_index").AsInt != _players.ObjectIndex || menu.Target.Get("mp_slot") is not { Kind: GmKind.Real } slot)
                 return;
             string name = NameOf(slot.AsInt);
-            string followText = MpSettings.GetMenuText("Follow");
-            string stopText = MpSettings.GetMenuText("Stop following");
+            string followText = Translation.Get("Follow");
+            string stopText = Translation.Get("Stop following");
             if (_following == slot.AsInt)
                 menu.Add(stopText, _ => Set(null), index: 0, hover: $"Stop walking after {name}");
             else

@@ -24,16 +24,19 @@ public sealed class MpTab : UIScrollArea
             "showNames", 
             "partyFrames" 
         }),
+
         ("Hosting", new[] { 
             "port", 
             "maxPlayers" 
         }),
+
         ("Nameplates", new[] { 
             "nameplateEnabled", 
             "nameplateSize", 
             "nameplateColor", 
             "nameplateAlpha" 
         }),
+        
         ("Logs", new[] { 
             "showOtherPlayersLogs" 
         }),

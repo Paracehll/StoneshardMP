@@ -43,7 +43,7 @@ public sealed class SwapSync
             if (CanSwap(slot) is null)
                 return;
             menu.Add(Key, _ => Swap(slot), hover: $"Trade places with {NameOf(slot)}");
-            menu.SetText(Key, MpSettings.GetMenuText("Swap Position"));
+            menu.SetText(Key, Translation.Get("Swap Position"));
         });
         session.On<SwapPacket>(Receive);
     }

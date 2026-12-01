@@ -6,7 +6,8 @@ using StoneForge;
 
 namespace StoneshardMP.Features.Players;
 
-// Translation helper: loads key,en,ru,zh-cn,zh-tw,de,es,fr,it,pt,pl,tr,ja,ko from CSV.
+// Translation helper: loads a key + one column per language code from the CSV, its header naming them
+// (key,en,zh-cn today; more columns are picked up as they are added).
 // Game's own "Swap" text comes from global.context_menu[65].
 // Fallback chain: current language -> English -> key.
 public static class Translation
@@ -14,23 +15,24 @@ public static class Translation
     private const int SwapIndex = 65;      // "Swap" in global.context_menu
     private const string CsvPath = "Features/Players/Translations.csv";
 
-    // Language ID -> (name, CSV column index). Game uses numeric IDs 1-12.
-    private static readonly Dictionary<int, (string Name, int Col)> LangMap = new()
+    // Game's global.language (1-12) -> CSV language code. The CSV header says which columns it has.
+    private static readonly Dictionary<int, string> LanguageCodes = new()
     {
-        [1] = ("Russian", 2),
-        [2] = ("English", 3),
-        [3] = ("Chinese", 4),
-        [4] = ("German", 5),
-        [5] = ("Spanish", 6),
-        [6] = ("French", 7),
-        [7] = ("Italian", 8),
-        [8] = ("Portuguese", 9),
-        [9] = ("Polish", 10),
-        [10] = ("Turkish", 11),
-        [11] = ("Korean", 12),
-        [12] = ("Japanese", 13),
+        [1] = "ru",
+        [2] = "en",
+        [3] = "zh-cn",
+        [4] = "de",
+        [5] = "es",
+        [6] = "fr",
+        [7] = "it",
+        [8] = "pt",
+        [9] = "pl",
+        [10] = "tr",
+        [11] = "ko",
+        [12] = "ja",
     };
 
+    private static readonly Dictionary<string, int> Columns = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, string[]> Table = new();
     private static bool _loaded;
     private static ModContext? _context;
@@ -58,21 +60,38 @@ public static class Translation
             if (!File.Exists(fullPath))
                 return;
 
+            bool headerRead = false;
             foreach (string line in File.ReadAllLines(fullPath))
             {
                 if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#"))
                     continue;
                 string[] parts = line.Split(',');
-                if (parts.Length >= 3)
+                if (parts.Length < 2)
+                    continue;
+
+                // The first row may name the columns (key,en,zh-cn): remember where each language is.
+                if (!headerRead)
                 {
-                    string key = parts[0].Trim();
-                    var values = parts.Skip(1).Select(p => p.Trim()).ToArray();
-                    if (key.Length > 0 && values.Length > 0)
-                        Table[key] = values;
+                    headerRead = true;
+                    if (parts[0].Trim().Equals("key", StringComparison.OrdinalIgnoreCase))
+                    {
+                        for (int i = 1; i < parts.Length; i++)
+                        {
+                            string code = parts[i].Trim();
+                            if (code.Length > 0)
+                                Columns[code] = i - 1;
+                        }
+                        continue;
+                    }
                 }
+
+                string key = parts[0].Trim();
+                var values = parts.Skip(1).Select(p => p.Trim()).ToArray();
+                if (key.Length > 0 && values.Length > 0)
+                    Table[key] = values;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             // Log via context if available; table stays empty, fallbacks apply.
         }
@@ -80,45 +99,43 @@ public static class Translation
 
     /// <summary>Get the localized text for a menu key.
     /// - "Swap": reads from global.context_menu[65] (game's own localization).
-    /// - Others: looks up in CSV table by current game language ID, falls back to English, then key.</summary>
+    /// - Others: looks up in CSV table by current game language, falls back to English, then key.</summary>
     public static string Get(string key)
     {
         if (key == "Swap")
         {
-            if (Game.Global["context_menu"].AsDsList is { Count: > 65 } texts)
-                return texts[65].AsString;
+            if (Game.Global["context_menu"].AsDsList is { Count: > SwapIndex } texts)
+                return texts[SwapIndex].AsString;
             return key;
         }
 
         EnsureLoaded();
-        if (Table.TryGetValue(key, out var values))
-        {
-            int langId = Game.Global["language"].AsInt;
-            if (LangMap.TryGetValue(langId, out var lang))
-            {
-                int col = lang.Col - 1; // CSV columns are 0-based in array
-                if (col >= 0 && col < values.Length && values[col].Length > 0)
-                    return values[col];
-            }
-            // Fallback to English (column 3 = index 1)
-            if (values.Length > 1 && values[1].Length > 0)
-                return values[1];
-            if (values.Length > 0 && values[0].Length > 0)
-                return values[0];
-        }
+        if (!Table.TryGetValue(key, out var values))
+            return key;
+
+        int langId = Game.Global["language"].AsInt;
+        if (LanguageCodes.TryGetValue(langId, out string? code)
+            && Columns.TryGetValue(code, out int col)
+            && col >= 0 && col < values.Length && values[col].Length > 0)
+            return values[col];
+
+        // English, or the first column (the file may predate the header convention), then the key itself.
+        if (Columns.TryGetValue("en", out int enCol)
+            && enCol >= 0 && enCol < values.Length && values[enCol].Length > 0)
+            return values[enCol];
+        if (values.Length > 0 && values[0].Length > 0)
+            return values[0];
         return key;
     }
 
     /// <summary>Get the current effective language code with fallback to English.</summary>
     public static string GetCurrentLanguageCode()
-    {
-        int langId = Game.Global["language"].AsInt;
-        if (LangMap.TryGetValue(langId, out var lang))
-            return lang.Name.ToLowerInvariant();
-        return "en";
-    }
+        => LanguageCodes.TryGetValue(Game.Global["language"].AsInt, out string? code) ? code : "en";
 
-    /// <summary>Get all supported language codes for UI (derived from LangMap).</summary>
+    /// <summary>Get the language codes the CSV actually has a column for.</summary>
     public static string[] GetSupportedLanguages()
-        => LangMap.Values.Select(l => l.Name.ToLowerInvariant()).Distinct().ToArray();
+    {
+        EnsureLoaded();
+        return Columns.Keys.Select(c => c.ToLowerInvariant()).Distinct().ToArray();
+    }
 }

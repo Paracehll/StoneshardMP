@@ -1,10 +1,16 @@
 Feat (改善遊玩體驗)
 (Done) 與其他玩家交換位置 -> 右鍵選單 Swap，沿用遊戲內 scr_change_coordinat 交換位置的程式
-2. (Done) 語言選項完全自動化 -> 移除 Language 設定選項，自動讀取遊戲語言 (scr_bs_lang) 並套用至選單 (Follow/Stop following/Swap Position)，fallback->en
 
 - 添加遊戲內設置(Setting->Mods->Multiplayer(新增此項目))，提供動態設定
   - 調整 Nameplate 顯示、大小、顏色、透明
   - 調整 遊戲內logging 的顯示(是否顯示其他玩家的) 
+
+- 修復 MP setting: 
+  1. slider 沒有反映數值(current、max 皆為 0)，且 slider 的 拖動項 在 slider bar 下方
+  2. Tab 結尾添加空換行控制項 -> Spacing(page, depth, height);
+  3. 添加 Dropdown Box 控制項 -> MpDropdown.cs -> Dropdown(...);
+  4. 添加 Textbox 控制項 -> MpTextbox.cs -> Textbox(...);
+  5. Mp Settings 內漏掉 Nameplate 顏色 (使用 Textbox )
 
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
 

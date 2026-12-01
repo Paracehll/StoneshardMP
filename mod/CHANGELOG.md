@@ -5,6 +5,7 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Multiplayer settings now appear in the game's Settings menu (Esc → Settings → MP tab).** The mod's settings (nameplates, logs, etc.) are now accessible directly from the game's Settings menu, alongside the vanilla tabs (General, Graphics, Audio...), in addition to the Mods window page.
 - **Language selection is now fully automatic.** The mod no longer has a "Language" setting - it reads the game's current language directly and uses that for menu text (Follow, Stop following, Swap Position). No user action needed.
 - **Fixed: a player who left could remain in the room, sometimes as several copies.** An off-screen stand-in is culled,
   not gone, so it no longer causes a replacement to be made. Leaving now removes every copy of that player's stand-in,

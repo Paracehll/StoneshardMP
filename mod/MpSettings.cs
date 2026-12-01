@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
 
 namespace StoneshardMP;
 
@@ -55,6 +54,6 @@ public sealed class MpSettings
     }
 
     /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>
-    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</    /// </returns>
+    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</returns>
     public static string GetMenuText(string key) => Translation.Get(key);
 }

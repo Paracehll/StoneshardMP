@@ -39,7 +39,8 @@ Error (嚴重影響遊玩)
 (Done) 多重玩家實例錯誤，client離開後沒有清除
 (Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
 
-- 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
+(Done) 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態 -> 遊戲的 autosave(scr_smoothSaveAuto)存檔前會先建立 o_screenshotSaver，正常由寫檔(scr_slotUpdate->scr_slotSaveScreenshotSave)交給它存檔資料夾後自我刪除；client 不保留存檔所以 scr_slotUpdate 被 mod 跳過，saver 永遠刪不掉，遊戲視同「存檔進行中」停用游標更新(scr_cursorInteractionSpriteUpdate)導致無法 hover/左鍵。ClientSave 跳過寫檔時改為直接結束 saver(釋放 surface 並刪除實例，EndSavePreview)
+(Done) 修復: 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
 
 (Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家排到最近空格子上(或是將物體推擠開)
          -> PlayerManager.StepAside: 進入地點後短時間內若目的地格子有其他玩家, 新進來的玩家以 scr_change_coordinat 排到最近空格

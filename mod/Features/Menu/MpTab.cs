@@ -102,17 +102,18 @@ public sealed class MpTab : UIScrollArea
     private void AddSetting(ModSetting setting)
     {
         string label = Label(setting);
+        string? tooltip = TooltipText(setting);
         switch (setting)
         {
             case ToggleSetting toggle:
             {
-                var box = AddCheckbox(label, toggle.Value, toggle.Tooltip);
+                var box = AddCheckbox(label, toggle.Value, tooltip);
                 box.Changed += value => toggle.Value = value;
                 break;
             }
             case SliderSetting slider:
             {
-                var control = Row(label, slider.Tooltip).Add(new UISlider(ControlX, 1, slider.Min, slider.Max,
+                var control = Row(label, tooltip).Add(new UISlider(ControlX, 1, slider.Min, slider.Max,
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
@@ -120,14 +121,14 @@ public sealed class MpTab : UIScrollArea
             }
             case TextSetting text:
             {
-                var control = Row(label, text.Tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
                 { MaxLength = text.MaxLength });
                 control.Submitted += value => text.Value = value;
                 break;
             }
             case NumberSetting number:
             {
-                var control = Row(label, number.Tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
                 { MaxLength = 12, Accepts = character => char.IsDigit(character)
                     || (IsColour(number) && "xXabcdefABCDEF#".Contains(character)) });
                 control.Submitted += value =>
@@ -141,7 +142,7 @@ public sealed class MpTab : UIScrollArea
             }
             case ChoiceSetting choice:
             {
-                var control = Row(label, choice.Tooltip).Add(
+                var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
                 control.Changed += index => choice.Value = index;
                 break;
@@ -163,6 +164,14 @@ public sealed class MpTab : UIScrollArea
     {
         string label = _texts.Get(setting.Key);
         return label == setting.Key ? setting.Label : label;
+    }
+
+    // The setting's tooltip the same way, by the key plus ".tooltip".
+    private string? TooltipText(ModSetting setting)
+    {
+        string key = setting.Key + ".tooltip";
+        string tooltip = _texts.Get(key);
+        return tooltip == key ? setting.Tooltip : tooltip;
     }
 
     // A colour is the one whole number the player enters in hex; the rest are decimal.

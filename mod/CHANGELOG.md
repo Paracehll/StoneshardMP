@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: damage and healing numbers from another player's hits without an attack now show in every game.** A
+  fireball, an arrow, a spell splash or a thrown item that a client's character landed showed its number only in
+  the caster's game: the game applying the hit from the packet takes health off without making a floating text of
+  its own (only a replayed attack does), yet it dropped the sender's shared text for 1.5 seconds after applying -
+  believing its own had been made. That window is gone: every health-change text a game broadcasts is shown by
+  every other game in the same place, whatever kind of hit it was, on a unit, a player or a breakable object.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

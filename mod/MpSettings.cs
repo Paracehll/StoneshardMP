@@ -21,8 +21,8 @@ public sealed class MpSettings
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
 
-    // Nameplate settings
-    public ToggleSetting NameplateEnabled { get; }
+    // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
+    public ChoiceSetting NameplateEnabled { get; }
     public SliderSetting NameplateSize { get; }
     public NumberSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
@@ -48,8 +48,13 @@ public sealed class MpSettings
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
-        // Nameplate settings group
-        NameplateEnabled = settings.Toggle("nameplateEnabled", texts.Get("nameplateEnabled"), true, texts.Get("nameplateEnabled.tooltip"));
+        // Nameplate settings group. The choice's options are this folder's localization texts, as its other
+        // settings' labels are (the Mods window shows them as declared), in NameplateMode's order: 2 (Always)
+        // is the old toggle's default - on. (ChoiceSetting saves by the option's text, so a language change
+        // gives way to the default again.)
+        NameplateEnabled = settings.Choice("nameplateEnabled", texts.Get("nameplateEnabled"),
+            new[] { texts.Get("nameplateMode.off"), texts.Get("nameplateMode.hover"), texts.Get("nameplateMode.always") },
+            defaultIndex: 2, texts.Get("nameplateEnabled.tooltip"));
         NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
         NameplateSize.Format = value => $"{value:0.0}x";
         NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));

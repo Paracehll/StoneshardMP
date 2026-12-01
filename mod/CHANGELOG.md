@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
+  player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
+  show" is the old toggle's on, and is the default. The dropdown's options show in the player's language
+  (ChoiceSetting saves by the option's text, so a language change gives way to the default again).
 - **Changed: the MP tab's settings are now built from the mod's setting definitions.** Clicking the MP tab shows the options top to bottom in the Settings menu itself, with no extra window or sub-tab. Each option gets the control its setting declares - a checkbox for a toggle, a slider for a range, a text box for a name or a typed number - and its label, value, range and formatting all come from the setting object, so changes save as they are made and the page stays correct when an option is added or changed. The page scrolls itself, with its scrollbar on the strip where the menu paints its own, and the menu's scrollbar logic is left untouched; text fields use the game's own text input (click to focus, Enter to submit), and a nameplate colour can still be entered as `0xRRGGBB`.
 - **Multiplayer settings are reachable from the game's Settings menu (Esc -> Settings -> MP tab).** The MP tab shows the mod's settings alongside the vanilla tabs (General, Graphics, Audio...), in addition to the Mods window page.
 - **Language selection is now fully automatic.** The mod no longer has a "Language" setting - it reads the game's current language directly and uses that for menu text (Follow, Stop following, Swap Position). No user action needed.

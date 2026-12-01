@@ -48,6 +48,9 @@ releases them: the release workflow titles that section with the version, sets i
   attacking still wait for that turn.
 - **Fixed: a skill cooldown shown over an enemy's copy could stay at the count it was made with.** The owner's remaining
   turns are now sent with each unit in the roster and put on the copy, so its icons count down as the owner's do.
+- **Sounds made by another player are now heard from their character** - a shout, a bow or sling drawn while aiming
+  (its loop, until the shot is let go), the shot itself, and the other positional sounds of their character and
+  what they own. Before, only the game that made a sound played it. Protocol 53, so every player needs this version.
 
 ## 0.6.0
 

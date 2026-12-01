@@ -22,9 +22,11 @@ Fix (輕微影響遊玩)
 (Done) 拋射物沒有渲染，只有結果(傷害)有傳遞 -> 箭/弩箭/投石/投網 (o_arrow: scr_throw，投石索的 o_inv_ammo_stone/metal/bullet 也是 o_arrow) 由 EffectManager 串流飛行；投擲物品/炸彈本來就由 LootSync 沿弧線飛行
 (Done) 添加翻譯映射表，將 "Follow(跟隨)"、"Swap Position(交換位置)" 加入
 (Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
+- 部分動畫沒有同步到 例如 client 射出的火球沒有在物體上產生小爆炸(命中地板反而有小爆炸)
 
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
 (Done) client 發射的火球擊中物體時沒有渲染傷害數字 -> HealthChange 不再有 1.5 秒的抑制窗口，改為所有玩家的傷害數字廣播給同地點的所有人(Combat.Hit 套用遠端傷害時本來就不會造出本地數字，只有重播的攻擊會，兩者皆不會再被吞掉)
+- 修復: 敵人攻擊 client 時，在 host 端沒有播放音效。同時，client 也不會播放閃避音效
 
 - 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示該玩家的圖示
 - 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能Pathfinder的同種問號)，並添加上面的視野遮蔽)、完全(其他玩家的視野範圍也算) 
@@ -63,6 +65,7 @@ Object name: 'GmArray'.
 
 
 (Done) 修復: client 使用蟲洞報錯 (與過地圖重疊同一原因: TargetingSync Dispose 後回傳 GmArray -> script boundary ObjectDisposedException)
+- New: 蟲洞將離開地圖的生物傳回時，創建了一個幽靈物體，不會移動+沒有回合，但是該格被占據，且會被拋射物攻擊到
 
 StoneForge threw in script boundary:
 
@@ -154,3 +157,61 @@ Native stack:
 
   StoneForge.Bridge.dll+0x6912
 
+
+- 錯誤: 長矛手嘗試同時戳擊兩個玩家(host+client)時
+___________________________________________
+############################################################################################
+ERROR in
+action number 1
+of Other Event: User Defined 3
+for object o_skill_attack_mode_shot:
+
+Unable to find instance for object index -4
+
+********************************************
+YYToolkit is loaded. Relevant information has been logged to YYToolkit.log in the game directory.
+Please provide the entire log file to aid in debugging.
+********************************************
+
+at gml_Object_o_skill_attack_mode_shot_Other_13
+############################################################################################
+gml_Object_o_skill_attack_mode_shot_Other_13 (line -1)
+gml_Script_scr_skill_prepare_to_use (line -1)
+gml_Object_o_skill_Other_11
+gml_Object_o_skill_Other_24 (line -1)
+gml_Object_o_skill_attack_mode_shot_Other_24 (line -1)
+gml_Script_scr_guiInteractiveEventPerform (line -1)
+gml_Script_scr_guiControllerInteractiveUpdate
+gml_Object_o_guiController_Other_10
+gml_Object_o_cameraController_Step_0 (line -1)
+
+
+
+
+
+- 錯誤: host 投石
+___________________________________________
+############################################################################################
+ERROR in
+action number 1
+of Other Event: User Defined 3
+for object o_skill_attack_mode_shot:
+
+Unable to find instance for object index -4
+
+********************************************
+YYToolkit is loaded. Relevant information has been logged to YYToolkit.log in the game directory.
+Please provide the entire log file to aid in debugging.
+********************************************
+
+at gml_Object_o_skill_attack_mode_shot_Other_13
+############################################################################################
+gml_Object_o_skill_attack_mode_shot_Other_13 (line -1)
+gml_Script_scr_skill_prepare_to_use (line -1)
+gml_Object_o_skill_Other_11
+gml_Object_o_skill_Other_24 (line -1)
+gml_Object_o_skill_attack_mode_shot_Other_24 (line -1)
+gml_Script_scr_guiInteractiveEventPerform (line -1)
+gml_Script_scr_guiControllerInteractiveUpdate
+gml_Object_o_guiController_Other_10
+gml_Object_o_cameraController_Step_0 (line -1)

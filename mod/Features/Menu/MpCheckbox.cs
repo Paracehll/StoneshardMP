@@ -2,8 +2,8 @@ using StoneForge;
 
 namespace StoneshardMP.Features.Menu;
 
-// A checkbox of the MP tab: a child of the game's o_checkbox (which draws it and toggles "selected" on click).
-// Which setting it is: its mp_key, set when the tab builds it; clicked, it writes the new state to that setting.
+// A minimal checkbox that syncs the toggle state to settings.
+// The checkbox display is handled by the game's o_checkbox; this writes the clicked value.
 public sealed class MpCheckbox : GameObject
 {
     private readonly MpSettings _settings;
@@ -12,16 +12,27 @@ public sealed class MpCheckbox : GameObject
 
     protected override void OnUserEvent(Instance self, int userEvent)
     {
-        // The parent's Other 10 has already toggled selected by the time this runs.
+        // The game's o_checkbox toggles "selected" on click, then fires user event 0
         if (userEvent != 0)
             return;
+
+        string key = self.Get("mp_key").AsString;
         bool value = self.Get("selected").AsBool;
-        switch (self.Get("mp_key").AsString)
+
+        switch (key)
         {
-            case "showNames": _settings.ShowNames.Value = value; break;
-            case "partyFrames": _settings.PartyFrames.Value = value; break;
-            case "nameplateEnabled": _settings.NameplateEnabled.Value = value; break;
-            case "showOtherPlayersLogs": _settings.ShowOtherPlayersLogs.Value = value; break;
+            case "showNames":
+                _settings.ShowNames.Value = value;
+                break;
+            case "partyFrames":
+                _settings.PartyFrames.Value = value;
+                break;
+            case "nameplateEnabled":
+                _settings.NameplateEnabled.Value = value;
+                break;
+            case "showOtherPlayersLogs":
+                _settings.ShowOtherPlayersLogs.Value = value;
+                break;
         }
     }
 }

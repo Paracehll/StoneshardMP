@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
@@ -27,6 +28,10 @@ public sealed class MpSettings
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
+    // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
+    // read and write values generically by key instead of hardcoding each key in a switch statement.
+    private readonly Dictionary<string, object> _byKey = new();
+
     public MpSettings(ModSettings settings)
     {
         Name = settings.Text("name", "Name", "", maxLength: 32, tooltip: "Your name to the other players (empty: your Steam name).");
@@ -51,6 +56,27 @@ public sealed class MpSettings
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", "Show other players' logs", true, "Whether to show action log messages from other players in your log.");
+
+        // Index each setting by the key it was created with, so controls can look it up generically.
+        _byKey["name"] = Name;
+        _byKey["joinAddress"] = JoinAddress;
+        _byKey["port"] = Port;
+        _byKey["maxPlayers"] = MaxPlayers;
+        _byKey["showNames"] = ShowNames;
+        _byKey["partyFrames"] = PartyFrames;
+        _byKey["partyHidden"] = PartyHidden;
+        _byKey["nameplateEnabled"] = NameplateEnabled;
+        _byKey["nameplateSize"] = NameplateSize;
+        _byKey["nameplateColor"] = NameplateColor;
+        _byKey["nameplateAlpha"] = NameplateAlpha;
+        _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
+    }
+
+    /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>
+    public T? Get<T>(string key) where T : class
+    {
+        _byKey.TryGetValue(key, out var value);
+        return value as T;
     }
 
     /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>

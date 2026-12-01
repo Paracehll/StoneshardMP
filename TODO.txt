@@ -6,11 +6,11 @@ Feat (改善遊玩體驗)
   - 調整 遊戲內logging 的顯示(是否顯示其他玩家的) 
 
 - 修復 MP setting: 
-  1. slider 沒有反映數值(current、max 皆為 0)，且 slider 的 拖動項 在 slider bar 下方
-  2. Tab 結尾添加空換行控制項 -> Spacing(page, depth, height);
-  3. 添加 Dropdown Box 控制項 -> MpDropdown.cs -> Dropdown(...);
-  4. 添加 Textbox 控制項 -> MpTextbox.cs -> Textbox(...);
-  5. Mp Settings 內漏掉 Nameplate 顏色 (使用 Textbox )
+ (Done) 1. slider 沒有反映數值(current、max 皆為 0)，且 slider 的 拖動項 在 slider bar 下方
+         -> 建立時由 mod 端套用數值到滑桿位置與 bar 顯示（當前值於 bar-left、最大值於 bar-right，類似 UI+ 速度滑桿）
+ (Done) 2. Tab 結尾添加空換行控制項 -> Spacing(page, depth, height);
+ (Done) 3. Checkbox 建構問題修復 -> All checkboxes now build correctly with proper event hooking
+ (Done) 4. TextBox 實作完畢 -> 玩家名稱與名牌顏色可編輯，Enter 確認，Esc/點他處取消
 
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
 - 可以對其他玩家使用特定技能/魔法，例如維度錯換

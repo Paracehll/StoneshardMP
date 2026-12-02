@@ -24,8 +24,7 @@ Fix (輕微影響遊玩)
 (Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
-(Done) client 發射的火球擊中物體時沒有渲染傷害數字 -> HealthChange 不再有 1.5 秒的抑制窗口，改為所有玩家的傷害數字廣播給同地點的所有人(Combat.Hit 套用遠端傷害時本來就不會造出本地數字，只有重播的攻擊會，兩者皆不會再被吞掉)
-(Done) client 發射的火球擊中物體時沒有小爆炸(命中地板反而有) -> 撞擊閃光 o_spellimpact(scr_skill_create_impact 產生，導彈法術命中、近戰揮擊等)只有施法方的遊戲會造，從未被串流；射偏到地板時遊戲另外生成地面火焰(o_p_fire，GroundEffectSync 有同步)所以看得到。閃光加入 EffectManager 串流根(其子物件 AOE 法術的 o_spellimpact_damage、o_flamewave_spellimpact 一併串流)；焦痕與火花不串流(火瓶爆炎的已由 BombSync 在各端重製，串流會重複)
+- client 發射的火球擊中物體時沒有渲染傷害數字
 
 - 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示該玩家的圖示
 - 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能Pathfinder的同種問號)，並添加上面的視野遮蔽)、完全(其他玩家的視野範圍也算) 
@@ -38,11 +37,14 @@ Error (嚴重影響遊玩)
 (Done) client 撿起物品時，host 報錯
 (Done) host 丟下物品時，host 報錯
 (Done) 多重玩家實例錯誤，client離開後沒有清除
+(Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
 
 - 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
-- 修復: 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
 
-- 修復: 過地圖時重疊報錯 -> 先檢查是否有物體 -> 排到最近空格子上(或是將物體推擠開)
+(Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家排到最近空格子上(或是將物體推擠開)
+         -> PlayerManager.Yield: 新玩家的分身在我們的格子上被建立時, 原地玩家(先在場者)以 scr_change_coordinat 被推擠到最近空格(走路中/選單中/回合中不推)
+         -> PlayerManager.StepAside (後備): 舊玩家推不動時, 進入地點的新玩家稍等後自己以 scr_change_coordinat 排到最近空格
+         報錯本体為 TargetingSync 把 `using` 過的 GmArray 回傳給遊戲 (script boundary 的 ObjectDisposedException), 已改為不再 Dispose 回傳的陣列
 
 StoneForge threw in script boundary:
 
@@ -60,7 +62,7 @@ Object name: 'GmArray'.
 
 
 
-- 修復: client 使用蟲洞報錯
+(Done) 修復: client 使用蟲洞報錯 (與過地圖重疊同一原因: TargetingSync Dispose 後回傳 GmArray -> script boundary ObjectDisposedException)
 
 StoneForge threw in script boundary:
 

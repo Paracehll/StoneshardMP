@@ -133,6 +133,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // (Nobody pushed across a cell while a round's turns are where everyone stands.)
+        _players.RoundActive = () => _rounds.Active;
         // The action log: each frame's lines go to the others in the same place.
         _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
         // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying

@@ -6,6 +6,7 @@ using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.Sounds;
 using StoneshardMP.Features.Summons;
 using StoneshardMP.Net;
 
@@ -79,6 +80,7 @@ public sealed class CombatSync
     private readonly AreaOwnership _ownership;
     private readonly PlayerManager _players;
     private readonly FrameLogSync _frameLog;
+    private readonly SoundSync _sounds;
     private readonly Func<bool> _inSharedWorld;
     // Follower: attacks under way (one may start inside another: a counterattack), each on one of the owner's units with
     // its health before - or null, an attack on anything else.
@@ -110,7 +112,7 @@ public sealed class CombatSync
     private readonly Stack<PendingAttack?> _pendingAttacks = new();
 
     public CombatSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        FrameLogSync frameLog, Func<bool> inSharedWorld)
+        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
@@ -118,6 +120,7 @@ public sealed class CombatSync
         _ownership = ownership;
         _players = players;
         _frameLog = frameLog;
+        _sounds = sounds;
         _inSharedWorld = inSharedWorld;
         Scripts.scr_attack.Before(context, call =>
         {
@@ -532,8 +535,11 @@ public sealed class CombatSync
         try
         {
             // The replay's own "attack" line isn't the owner's skill line - the owner's real lines arrive on a
-            // FrameLogPacket. Suppress capture so the replay's line isn't captured and re-sent as an echo.
+            // FrameLogPacket. Suppress capture so the replay's line isn't captured and re-sent as an echo. And the
+            // replay's sounds are the attack's - the owner's game skipped its own attack (AttackOnPlayer), so it
+            // heard none of them: forward each as it's made, and the owner hears its unit's attack after all.
             using (_frameLog.SuppressCapture())
+            using (_sounds.ForwardReplay())
                 _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, player, forced: true));
         }
         finally { _hostsAttack--; }
@@ -550,7 +556,9 @@ public sealed class CombatSync
         _hostsAttack++;
         try
         {
+            // (Its sounds forwarded as the attack on us is: the owner's game skipped its own.)
             using (_frameLog.SuppressCapture())
+            using (_sounds.ForwardReplay())
                 _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, summon, forced: true));
         }
         finally { _hostsAttack--; }

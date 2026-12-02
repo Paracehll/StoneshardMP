@@ -5,6 +5,23 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **A new setting, "Allow teamkill" (off by default): whether an attack or a spell that reaches another player
+  deals its damage and puts its status effects on them.** The harm is sent to their game as it is dealt - a
+  spell's damage worked out against their stand-in here, taken by their real character there; a status effect
+  (a stun, a burn, a debuff) the same way, with their own immunities applying on arrival. It goes both ways
+  between any two players, and a summon of theirs is hit as its caster's. Off, a player's hand passes through
+  the others untouched - what their setting permits decides on arrival too, so a game with it off is never
+  harmed by one with it on. Auto-targeting never locks onto players either way (a shot whose aim was elsewhere
+  never swings onto a player, and skills that pick their own target skip them), but aiming at a player
+  yourself always worked, and now does something. Protocol 55, so every player needs this version.
+- **Movement spells now take another player along: Wormhole and Planar Exchange really move them.** Where the
+  spell dragged their stand-in in our game - into the wormhole's mark, into the place their partner in a Planar
+  Exchange traded with - their game is told, and their real character is taken there the game's own way
+  (scr_change_coordinat, its tile effects with it), their own state sync carrying the move to everyone else.
+  They are taken whatever the teamkill setting is - these spells trade places, they don't harm - but a player
+  mid-walk stays put, as with the menu's Swap: their walk is their own, and the spell missed them. (Planar
+  Exchange's arcane damage and its stun and debuffs on a player follow the teamkill setting; its swap never
+  needed permission.)
 - **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
   now checks the cell they land on: the player already standing there is pushed aside onto the free cell
   nearest theirs (the game's own swap move, as it pushes an NPC off a tile taken from under it) - and if they

@@ -33,6 +33,12 @@ public sealed class MpSettings
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
+    // Teamkill: when on, an attack or a spell that reaches another player deals its damage and puts its status
+    // effects on them, as CombatSync sends it to their game. When off (the default) they can't be harmed - but
+    // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
+    // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
+    public ToggleSetting AllowTeamkill { get; }
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -70,6 +76,7 @@ public sealed class MpSettings
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+        AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -86,6 +93,7 @@ public sealed class MpSettings
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
+        _byKey["allowTeamkill"] = AllowTeamkill;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

@@ -13,7 +13,7 @@ Feat (改善遊玩體驗)
  (Done) 4. TextBox 實作完畢 -> 玩家名稱與名牌顏色可編輯，Enter 確認，Esc/點他處取消
 
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
-- 可以對其他玩家使用特定技能/魔法，例如維度錯換
+ (Done) 可以對其他玩家使用特定技能/魔法，例如維度錯換、蟲洞 -> CombatSync: 法術移動對方的替身時送 PlayerTeleportedPacket，對方遊戲以 scr_change_coordinat 移動其真實角色（狀態同步自動擴散給其他人）；配合 allowTeamkill 設定（關閉時不造成傷害/異常，開啟時傷害與異常經 PlayerHitPacket/PlayerEffectPacket 同步）
 
 
 
@@ -45,5 +45,6 @@ Error (嚴重影響遊玩)
          -> PlayerManager.StepAside (後備): 舊玩家推不動時, 進入地點的新玩家稍等後自己以 scr_change_coordinat 排到最近空格
          報錯本体為 TargetingSync 把 `using` 過的 GmArray 回傳給遊戲 (script boundary 的 ObjectDisposedException), 已改為不再 Dispose 回傳的陣列
 
-- 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
+ (Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
+         -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
 - 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)

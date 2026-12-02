@@ -23,6 +23,7 @@
   "nameplateColor": "名牌顏色（十六進制）",
   "nameplateAlpha": "名牌不透明度",
   "showOtherPlayersLogs": "顯示其他玩家的日誌",
+  "allowTeamkill": "允許隊友傷害",
   "name.tooltip": "你顯示給其他玩家的名字（留空則用你的 Steam 名稱）。",
   "port.tooltip": "主機監聽的 UDP 連接埠（主機需在路由器上轉發，其他玩家才能從網際網路連入）。",
   "joinAddress.tooltip": "要加入遊戲時，主機的 IP 位址或名稱。",
@@ -35,5 +36,6 @@
   "nameplateOffsetY.tooltip": "名牌相對玩家頭上位置的上下偏移（像素，負值向上）。",
   "nameplateColor.tooltip": "名牌文字的顏色，十六進制（預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
-  "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。"
+  "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。",
+  "allowTeamkill.tooltip": "開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態。關閉時其他玩家不會受到傷害或異常，但位移法術（蟲洞、維度錯換）仍能對他們生效。無論開關，自動鎖定都不會鎖定玩家。"
 }

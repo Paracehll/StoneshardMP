@@ -269,6 +269,7 @@ public sealed class PlayerManager
                 {
                     _pushedFor = player;
                     _pushUntil = now + PushMs;
+                    _context.Log($"{player.Name} came in on our cell - stepping aside when we can");
                 }
             }
             else if (!here && exists)
@@ -302,7 +303,7 @@ public sealed class PlayerManager
         Instance me = OurPlayer.Instance;
         if (me.IsNone || !Idle(me))
             return;
-        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
+        if (FreeCellAround(mine.Cell, me) is not { } free)
         {
             if (!_steppedAsideLog)
             {
@@ -321,33 +322,82 @@ public sealed class PlayerManager
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
 
+    // The free cell nearest one, as the game pushes an NPC off a tile taken from under it (scr_unit_push_from_tile:
+    // scr_free_tile_array around the tile, the nearest of them here). Null with none. (Not the game's
+    // scr_mpgridFindNearestFreeCell: that searches only along the line from the player to the cell asked - useless
+    // for the cell we're standing on, a line of one point, "no free cell" whatever was around.)
+    private static Cell? FreeCellAround(Cell cell, Instance me)
+    {
+        var (x, y) = cell.Center;
+        // (All the offsets, not one at random; the push's own call - the defaults alone, no asking after the newgrid:
+        // freshly into a place that grid can still read as blocking every tile around, and the game's own push has
+        // never needed it.)
+        using GmArray? free = Game.CallScript("scr_free_tile_array", default, x, y, 1).AsArray;
+        if (free is { Length: >= 2 })
+        {
+            Cell best = default;
+            int bestDistance = int.MaxValue;
+            for (int i = 0; i + 1 < free.Length; i += 2)
+            {
+                Cell found = cell.Offset(free[i].AsInt / Cell.Size, free[i + 1].AsInt / Cell.Size);
+                int distance = Math.Abs(found.X - cell.X) + Math.Abs(found.Y - cell.Y);
+                if (distance < bestDistance)
+                {
+                    best = found;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+        // (What a move itself needs, then: a cell beside it nothing stands on, and ground to stand on.)
+        Cell? nearest = null;
+        int nearestDistance = int.MaxValue;
+        foreach (Cell aside in cell.Neighbours)
+        {
+            if (aside.X < 0 || aside.Y < 0 || !Units.CanTake(me, aside))
+                continue;
+            if (!Game.CallScript("scr_is_ground", default, aside.Center.X, aside.Center.Y).AsBool)
+                continue;
+            int distance = Math.Abs(aside.X - cell.X) + Math.Abs(aside.Y - cell.Y);
+            if (distance < nearestDistance)
+            {
+                nearest = aside;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
     // A newcomer's stand-in was made on the cell we're standing on: we were there first, but the cell is theirs
     // now - we step aside onto the free cell nearest ours, as the game's swap moves a character out of the way
     // (scr_change_coordinat). Only while the overlap lasts, only standing still, and never in a round: mid-walk,
     // mid-menu or mid-turn we're left to finish, and their own StepAside takes the cell instead if we don't move.
     private void Yield(PlayerState? mine)
     {
-        long now = Environment.TickCount64;
-        if (mine == null || now > _pushUntil)
+        RemotePlayer? pushing = _pushedFor;
+        if (mine == null || pushing == null || Environment.TickCount64 > _pushUntil)
         {
             _pushedFor = null;
+            _pushUntil = 0;
             return;
         }
         Instance me = OurPlayer.Instance;
         if (me.IsNone || Rooms.IsChanging || RoundActive() || !Idle(me))
             return;
-        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
+        if (FreeCellAround(mine.Cell, me) is not { } free)
         {
             if (!_steppedAsideLog)
             {
                 _steppedAsideLog = true;
-                _context.Log($"{_pushedFor!.Name} came in on the cell we're on, and there's no free cell beside it");
+                _context.Log($"{pushing.Name} came in on the cell we're on, and there's no free cell beside it");
             }
             return;
         }
-        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
-        _context.Log($"Stepped aside to {free} for {_pushedFor!.Name}, who came in on our cell");
+        // (One push, said once: the pending of it goes before anything the move or the log could do - the game's own
+        // push pushes once, and a second scr_change_coordinat here would yank us back off whatever walk we'd begun.)
         _pushedFor = null;
+        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
+        _context.Log($"Stepped aside to {free} for {pushing.Name}, who came in on our cell");
     }
 
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a

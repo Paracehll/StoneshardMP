@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
+  nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
+  above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.
+  The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
+  the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
+  sets alpha.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

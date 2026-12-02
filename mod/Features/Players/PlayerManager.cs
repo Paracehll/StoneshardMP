@@ -64,6 +64,9 @@ public sealed class PlayerManager
     private const long ArrivedMs = 4000, YieldWaitMs = 1000, HereMs = 1000, PushMs = 4000;
     // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
     private const int ShowLootBind = 14;
+    // The layer the game draws its own floating name tags on (o_nameplate's Create): over the world, under
+    // its UI stack - the HUD's -12150, a menu's -12500, the black screen's -14000.
+    internal const int NameplateDepth = -11025;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
@@ -77,6 +80,7 @@ public sealed class PlayerManager
     private readonly Func<double> _nameplateOffsetX;
     private readonly Func<double> _nameplateOffsetY;
     private readonly Player _object;
+    private readonly NameplateLayer _layer;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
     private readonly Dictionary<int, View> _views = new();
@@ -113,6 +117,8 @@ public sealed class PlayerManager
         _nameplateOffsetY = nameplateOffsetY;
         _object = new Player(this);
         context.Objects.Add(_object);
+        _layer = new NameplateLayer(this);
+        context.Objects.Add(_layer);
         session.On<StatePacket>( (from, r) =>
         {
             from.State = r.State;
@@ -175,6 +181,10 @@ public sealed class PlayerManager
             ToggleMirror();
         // (A client not yet in the host's world - making its character - is out of the game to everyone.)
         bool inGame = Gm.InGame && _inSharedWorld();
+        // The floating layer the names and clouds draw on (nothing once the game lacks the object - a
+        // restart's need; the log says so).
+        if (inGame)
+            _layer.Ensure();
         PlayerState? mine = null;
         if (inGame)
         {
@@ -501,8 +511,9 @@ public sealed class PlayerManager
         view.Sprites = built;
     }
 
-    // A player's Draw: their shadow and their look. Their name and speech cloud draw in their Draw End
-    // (DrawOverlays) - this draw shares the unit's depth, and a building in front of them would cover them.
+    // A player's Draw: their shadow and their look. Their name and speech cloud draw on the floating name
+    // layer (DrawOverlays) - this draw shares the unit's depth, and a building in front of them would cover
+    // them, while the game's menus and black screen would sit under a Draw End's.
     internal void Draw(Instance self)
     {
         if (IsSummon(self))
@@ -524,62 +535,71 @@ public sealed class PlayerManager
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
     }
 
-    // A player's Draw End: their name and speech cloud, over the world's buildings. Every instance's Draw End
-    // runs after every instance's Draw - the game's own top-of-the-world pass (it draws an enemy's debug overlay
-    // here) - so what floats over a player is no longer covered by a wall's or house's sprite in front of them.
-    internal void DrawOverlays(Instance self)
+    // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - and
+    // their speech cloud. On the game's own floating-name depth (o_nameplate's -11025): over the world's
+    // buildings, which share a stand-in's depth, and under the game's UI stack, whose menus and black screen
+    // would sit under a Draw End's.
+    internal void DrawOverlays()
     {
-        if (IsSummon(self))
-            return;
-        // (The same stand-ins their Draw drew: visible, with a built look - a name over an invisible stand-in
-        // would float alone.)
-        if (ViewOf(self) is not { Player.State: { } state, Sprites: { IsDisposed: false } } view || !state.Visible)
-            return;
-        // Their name over them, in the world's font: as the nameplates setting chose - never, only while the
-        // cursor is over them (their cell, as the game's position grid has it), or always.
         NameplateMode mode = _nameplateMode();
-        if (_showNames() && mode != NameplateMode.Off
-            && (mode == NameplateMode.Always
-                || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
+        foreach (View view in _views.Values)
         {
-            double size = _nameplateSize();
-            int color = _nameplateColor();
-            double alpha = _nameplateAlpha();
-            double offsetX = _nameplateOffsetX();
-            double offsetY = _nameplateOffsetY();
-            // As the game's own scr_drawText: the name scales with the size setting (half the font, times it),
-            // while its bottom stays a fixed 36 over their sprite origin - anchored to their head, growing
-            // upward as it gets bigger. The X and Y offset settings move the name from that anchor, in
-            // pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte: GameMaker
-            // reads only 24 bits of colour, which is why the opacity slider used to do nothing.
-            double scale = 0.5 * size;
-            double shadow = 2 * scale;
-            int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
-            double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
-            int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;
-            Game.CallBuiltin("draw_set_halign", StoneForge.Draw.AlignCenter);
-            Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
-            Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
-            Game.CallBuiltin("draw_set_colour", Black);
-            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
-            Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
-            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
-            Game.CallBuiltin("draw_set_alpha", oldAlpha);
-            Game.CallBuiltin("draw_set_colour", oldColour);
-            Game.CallBuiltin("draw_set_halign", oldHalign);
-            Game.CallBuiltin("draw_set_valign", oldValign);
+            // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
+            // stand-in would float alone, and a culled one is off screen.)
+            if (view.Unit.IsNone || view.Unit.IsGone
+                || view.Player.State is not { } state || !state.Visible
+                || view.Sprites is not { IsDisposed: false })
+                continue;
+            if (_showNames() && mode != NameplateMode.Off
+                && (mode == NameplateMode.Always
+                    || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
+                DrawName(view);
+            DrawCloud(view);
         }
-        // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
-        if (TalkingTo?.Invoke(view.Player.Slot) is { } npc)
-        {
-            if (_cloud < 0)
-                _cloud = Gm.AssetGetIndex("s_dialogue_cloud");
-            int frame = (int)(Environment.TickCount64 / 140 % 6);
-            double bob = Math.Round(Math.Sin(Environment.TickCount64 / 300.0) * 1.5);
-            StoneForge.Draw.SpriteExt(_cloud, frame, view.VisX - 7, view.VisY - 50 + bob);
-            if (npc.Exists)
-                StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
-        }
+    }
+
+    // Their name over them, in the world's font. As the game's own scr_drawText: the name scales with the
+    // size setting (half the font, times it), while its bottom stays a fixed 36 over their sprite origin -
+    // anchored to their head, growing upward as it gets bigger. The X and Y offset settings move the name
+    // from that anchor, in pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte:
+    // GameMaker reads only 24 bits of colour, which is why the opacity slider used to do nothing.
+    private void DrawName(View view)
+    {
+        double size = _nameplateSize();
+        int color = _nameplateColor();
+        double alpha = _nameplateAlpha();
+        double offsetX = _nameplateOffsetX();
+        double offsetY = _nameplateOffsetY();
+        double scale = 0.5 * size;
+        double shadow = 2 * scale;
+        int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
+        double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
+        int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;
+        Game.CallBuiltin("draw_set_halign", StoneForge.Draw.AlignCenter);
+        Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
+        Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
+        Game.CallBuiltin("draw_set_colour", Black);
+        Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
+        Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
+        Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
+        Game.CallBuiltin("draw_set_alpha", oldAlpha);
+        Game.CallBuiltin("draw_set_colour", oldColour);
+        Game.CallBuiltin("draw_set_halign", oldHalign);
+        Game.CallBuiltin("draw_set_valign", oldValign);
+    }
+
+    // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
+    private void DrawCloud(View view)
+    {
+        if (TalkingTo?.Invoke(view.Player.Slot) is not { } npc)
+            return;
+        if (_cloud < 0)
+            _cloud = Gm.AssetGetIndex("s_dialogue_cloud");
+        int frame = (int)(Environment.TickCount64 / 140 % 6);
+        double bob = Math.Round(Math.Sin(Environment.TickCount64 / 300.0) * 1.5);
+        StoneForge.Draw.SpriteExt(_cloud, frame, view.VisX - 7, view.VisY - 50 + bob);
+        if (npc.Exists)
+            StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
     }
 
     // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding

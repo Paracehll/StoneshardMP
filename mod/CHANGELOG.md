@@ -5,20 +5,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **Changed: several players can look in the same container at once, and what one does the others see as it happens.**
-  A container someone had open used to stay shut for everyone else ("X is looking in it") until they closed it, and
-  its contents only changed hands on closing. Now every player can open it, each window keeps pace with the others
-  cell by cell (an item taken, put in, split or stacked shows in every window within a moment), and a player opening
-  one another already has open is brought to what's in it now. Two players reaching for the same item in the same
-  moment are settled deterministically - exactly one copy is left, and the slower click has it taken back off their
-  player, with a line in the log saying who got it. The last player to close a container still decides what's in it.
-  Fires to cook at stay one cook at a time (a fire's pot is one pot). Protocol 54, so every player needs this version.
-- **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
-  nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
-  above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.
-  The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
-  the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
-  sets alpha.
+- **Fixed: a spell's burst on what it hit is now seen in every game.** A fireball (or any missile spell - a
+  darkball, a venomous salvo - or a swipe's, a charge's flash) bursting on a unit or an object flashed only in
+  the caster's game: the flash (scr_skill_create_impact's o_spellimpact) is made there alone and was never among
+  the streamed effects, while a miss to the ground showed its fire (the tile's, which GroundEffectSync carries).
+  The flash now streams with the rest - the AOE spells' impacts (o_spellimpact_damage, o_flamewave_spellimpact)
+  draw with it and stream too - and hits no one there (the damage each game takes was already its own). The scorch
+  and sparks a burst leaves stay unstreamed: the fire flask's are remade by BombSync already, and streaming them
+  would double them there.
+- **Fixed: damage and healing numbers from another player's hits without an attack now show in every game.** A
+  fireball, an arrow, a spell splash or a thrown item that a client's character landed showed its number only in
+  the caster's game: the game applying the hit from the packet takes health off without making a floating text of
+  its own (only a replayed attack does), yet it dropped the sender's shared text for 1.5 seconds after applying -
+  believing its own had been made. That window is gone: every health-change text a game broadcasts is shown by
+  every other game in the same place, whatever kind of hit it was, on a unit, a player or a breakable object.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

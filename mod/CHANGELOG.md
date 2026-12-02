@@ -5,13 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **You now see a "?" over another player who is out of your vision, and over enemies another player has seen or
-  heard that you have no information of yourself.** What each player senses where they are - the units they see,
-  and those a "?" (the game's hearing indicator) stands over - is told to the others in the place; a unit only
-  someone else senses is marked with the game's own "?" for as long as they sense it, so the party shares what it
-  knows without anyone seeing through another's eyes. The marks are the game's own lasting-"?" kind: they show only
-  while their owner stays unseen, fade the moment it shows, and never carry Pathfinder's heard-enemy debuff.
-  Protocol 54, so every player needs this version.
+- **Changed: several players can look in the same container at once, and what one does the others see as it happens.**
+  A container someone had open used to stay shut for everyone else ("X is looking in it") until they closed it, and
+  its contents only changed hands on closing. Now every player can open it, each window keeps pace with the others
+  cell by cell (an item taken, put in, split or stacked shows in every window within a moment), and a player opening
+  one another already has open is brought to what's in it now. Two players reaching for the same item in the same
+  moment are settled deterministically - exactly one copy is left, and the slower click has it taken back off their
+  player, with a line in the log saying who got it. The last player to close a container still decides what's in it.
+  Fires to cook at stay one cook at a time (a fire's pot is one pot). Protocol 54, so every player needs this version.
 - **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
   nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
   above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.

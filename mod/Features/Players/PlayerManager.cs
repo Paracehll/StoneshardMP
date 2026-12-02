@@ -342,7 +342,8 @@ public sealed class PlayerManager
         view.Sprites = built;
     }
 
-    // A player's Draw: their shadow, their look, a name tag.
+    // A player's Draw: their shadow and their look. Their name and speech cloud draw in their Draw End
+    // (DrawOverlays) - this draw shares the unit's depth, and a building in front of them would cover them.
     internal void Draw(Instance self)
     {
         if (IsSummon(self))
@@ -362,9 +363,21 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
-        // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
-        // only while the cursor is over them (their cell, as the game's position grid has it), or always. On
-        // hover, holding the vanilla show-loot key shows everyone's at once, the way it highlights the loot.
+    }
+
+    // A player's Draw End: their name and speech cloud, over the world's buildings. Every instance's Draw End
+    // runs after every instance's Draw - the game's own top-of-the-world pass (it draws an enemy's debug overlay
+    // here) - so what floats over a player is no longer covered by a wall's or house's sprite in front of them.
+    internal void DrawOverlays(Instance self)
+    {
+        if (IsSummon(self))
+            return;
+        // (The same stand-ins their Draw drew: visible, with a built look - a name over an invisible stand-in
+        // would float alone.)
+        if (ViewOf(self) is not { Player.State: { } state, Sprites: { IsDisposed: false } } view || !state.Visible)
+            return;
+        // Their name over them, in the world's font: as the nameplates setting chose - never, only while the
+        // cursor is over them (their cell, as the game's position grid has it), or always.
         NameplateMode mode = _nameplateMode();
         if (_showNames() && mode != NameplateMode.Off
             && (mode == NameplateMode.Always

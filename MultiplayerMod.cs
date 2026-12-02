@@ -98,7 +98,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _context = context;
         // The mod's texts follow the game's language through StoneForge's localization: this folder's
         // Localization\<language>.json, read where they're used via context.Localization (the MP settings tab's
-        // labels and its page's section titles).
+        // labels and its page's section titles, the Multiplayer screens and dialogs, the players' panel, and Follow).
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
@@ -152,7 +152,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Our name to the others: the setting, or the Steam name.
         string PlayerName() => settings.Name.Value.Trim() is { Length: > 0 } name ? name : SteamName();
         // The main menu's Multiplayer screens (host, join - its dialog -, the game's Play buttons meanwhile, who's in).
-        var join = context.UI.MainMenu.Add(new JoinDialog(_session, settings, PlayerName));
+        var join = context.UI.MainMenu.Add(new JoinDialog(_session, settings, context.Localization, PlayerName));
         // The host keeps everyone's save: a client joins the host's world, or makes a character for it.
         // Which of the world's player slots each player plays: the order they joined in, unless the host swaps them.
         _slots = new WorldSlots(_session);

@@ -25,6 +25,7 @@ Fix (輕微影響遊玩)
 
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
 (Done) client 發射的火球擊中物體時沒有渲染傷害數字 -> HealthChange 不再有 1.5 秒的抑制窗口，改為所有玩家的傷害數字廣播給同地點的所有人(Combat.Hit 套用遠端傷害時本來就不會造出本地數字，只有重播的攻擊會，兩者皆不會再被吞掉)
+(Done) client 發射的火球擊中物體時沒有小爆炸(命中地板反而有) -> 撞擊閃光 o_spellimpact(scr_skill_create_impact 產生，導彈法術命中、近戰揮擊等)只有施法方的遊戲會造，從未被串流；射偏到地板時遊戲另外生成地面火焰(o_p_fire，GroundEffectSync 有同步)所以看得到。閃光加入 EffectManager 串流根(其子物件 AOE 法術的 o_spellimpact_damage、o_flamewave_spellimpact 一併串流)；焦痕與火花不串流(火瓶爆炎的已由 BombSync 在各端重製，串流會重複)
 
 - 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示該玩家的圖示
 - 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能Pathfinder的同種問號)，並添加上面的視野遮蔽)、完全(其他玩家的視野範圍也算) 

@@ -5,6 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a spell's burst on what it hit is now seen in every game.** A fireball (or any missile spell - a
+  darkball, a venomous salvo - or a swipe's, a charge's flash) bursting on a unit or an object flashed only in
+  the caster's game: the flash (scr_skill_create_impact's o_spellimpact) is made there alone and was never among
+  the streamed effects, while a miss to the ground showed its fire (the tile's, which GroundEffectSync carries).
+  The flash now streams with the rest - the AOE spells' impacts (o_spellimpact_damage, o_flamewave_spellimpact)
+  draw with it and stream too - and hits no one there (the damage each game takes was already its own). The scorch
+  and sparks a burst leaves stay unstreamed: the fire flask's are remade by BombSync already, and streaming them
+  would double them there.
 - **Fixed: damage and healing numbers from another player's hits without an attack now show in every game.** A
   fireball, an arrow, a spell splash or a thrown item that a client's character landed showed its number only in
   the caster's game: the game applying the hit from the packet takes health off without making a floating text of

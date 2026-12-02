@@ -6,9 +6,10 @@ releases them: the release workflow titles that section with the version, sets i
 ## Unreleased
 
 - **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
-  now checks the cell they land on: another player already standing there was there first, and the newcomer
-  steps aside onto the free cell nearest theirs (the game's own swap move, as a character in the way) instead
-  of the two sharing a cell - two units on one cell is what the game's position grid can't carry.
+  now checks the cell they land on: the player already standing there is pushed aside onto the free cell
+  nearest theirs (the game's own swap move, as it pushes an NPC off a tile taken from under it) - and if they
+  can't be moved (mid-walk, mid-menu, in a round), the newcomer steps aside instead, after a moment's wait.
+  Two units on one cell is what the game's position grid can't carry.
 - **Fixed: a `System.ObjectDisposedException` at the script boundary ("This game array or struct was
   disposed"), which the same crossing - and a wormhole's pull - could bring up.** The targeting hooks handed
   the game back a target array they had already let go of; they now only rebuild the result when a player was

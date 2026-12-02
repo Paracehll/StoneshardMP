@@ -42,7 +42,8 @@ Error (嚴重影響遊玩)
 - 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
 
 (Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家排到最近空格子上(或是將物體推擠開)
-         -> PlayerManager.StepAside: 進入地點後短時間內若目的地格子有其他玩家, 新進來的玩家以 scr_change_coordinat 排到最近空格
+         -> PlayerManager.Yield: 新玩家的分身在我們的格子上被建立時, 原地玩家(先在場者)以 scr_change_coordinat 被推擠到最近空格(走路中/選單中/回合中不推)
+         -> PlayerManager.StepAside (後備): 舊玩家推不動時, 進入地點的新玩家稍等後自己以 scr_change_coordinat 排到最近空格
          報錯本体為 TargetingSync 把 `using` 過的 GmArray 回傳給遊戲 (script boundary 的 ObjectDisposedException), 已改為不再 Dispose 回傳的陣列
 
 StoneForge threw in script boundary:

@@ -38,12 +38,20 @@ public sealed class TargetingSync
             FilterPlayerTargetsFromResult(call);
         });
 
-        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills
+        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills. One target in, one
+        // out: the game's own answer is what was aimed at, frenzy's retarget aside. Never "no target" (-4): the cast
+        // is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y to discharge
+        // at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment the spell fires).
+        // So: a retarget onto one of ours is undone (back to what was aimed at), and an aim at one of ours stands -
+        // it's a valid target, its hit goes to its player (CombatSync).
         Scripts.scr_player_enemy_target_validate.After(context, call =>
         {
-            if (!_inSharedWorld())
+            if (!_inSharedWorld() || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
+                || call.Result.Kind != GmKind.Real)
                 return;
-            FilterPlayerTargetsFromResult(call);
+            if (call.Result.AsReal == call.Args[0].AsReal || !IsMpUnit(call.Result))
+                return;
+            call.Result = call.Args[0];
         });
 
         // scr_enemy_count_around - used by Mana Crystal and other summons for target selection

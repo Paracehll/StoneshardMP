@@ -21,6 +21,11 @@ releases them: the release workflow titles that section with the version, sets i
 - **On hover, the loot key shows every player's nameplate.** Holding the game's loot-highlight key (Left Alt
   by default, as it's rebound in the settings) shows all nameplates at once, the way it highlights the loot
   around you - no need to point at each player to read their name.
+- **Fixed: a nameplate could hide behind a building - or sit over the game's menus.** A player's name (and
+  their speech cloud) drew in their stand-in's own Draw, which shares the unit's depth: a house or wall sprite
+  in front of them covered it, and drawing it above everything instead put it over the black screen, the menus
+  and the map. They now draw on the game's own floating-name layer - the depth its loot and container tags use
+  - over the world, under the UI.
 - **A nameplate can be moved off its spot over a player's head.** Two new sliders on the MP tab, "Nameplate X
   offset" and "Nameplate Y offset", shift every player's name from where it hangs, in steps of five pixels
   (0 is the old spot; minus moves it left or up), so it can clear tall gear or sit where you want it.

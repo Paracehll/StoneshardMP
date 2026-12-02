@@ -39,12 +39,16 @@ Error (嚴重影響遊玩)
 (Done) client 撿起物品時，host 報錯
 (Done) host 丟下物品時，host 報錯
 (Done) 多重玩家實例錯誤，client離開後沒有清除
-(Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
+
+技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
+
 (Done) 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
 (Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家排到最近空格子上(或是將物體推擠開)
          -> PlayerManager.Yield: 新玩家的分身在我們的格子上被建立時, 原地玩家(先在場者)以 scr_change_coordinat 被推擠到最近空格(走路中/選單中/回合中不推)
          -> PlayerManager.StepAside (後備): 舊玩家推不動時, 進入地點的新玩家稍等後自己以 scr_change_coordinat 排到最近空格
          報錯本体為 TargetingSync 把 `using` 過的 GmArray 回傳給遊戲 (script boundary 的 ObjectDisposedException), 已改為不再 Dispose 回傳的陣列
+
+
 
 StoneForge threw in script boundary:
 

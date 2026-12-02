@@ -30,11 +30,13 @@ public sealed class MpTab : UIScrollArea
             "maxPlayers" 
         }),
 
-        ("Nameplates", new[] { 
-            "nameplateEnabled", 
-            "nameplateSize", 
-            "nameplateColor", 
-            "nameplateAlpha" 
+        ("Nameplates", new[] {
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha"
         }),
         
         ("Logs", new[] { 

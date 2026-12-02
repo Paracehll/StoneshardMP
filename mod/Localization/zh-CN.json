@@ -18,6 +18,8 @@
   "nameplateMode.hover": "懸浮顯示",
   "nameplateMode.always": "常態顯示",
   "nameplateSize": "名牌大小",
+  "nameplateOffsetX": "名牌 X 偏移",
+  "nameplateOffsetY": "名牌 Y 偏移",
   "nameplateColor": "名牌顏色（十六進制）",
   "nameplateAlpha": "名牌不透明度",
   "showOtherPlayersLogs": "顯示其他玩家的日誌",
@@ -29,6 +31,8 @@
   "partyFrames.tooltip": "畫面右側每位其他玩家的狀態框：生命、能量、等級、狀態效果與朝向。",
   "nameplateEnabled.tooltip": "何時在其他玩家的角色頭上顯示名牌：關閉、游標指向時顯示，或常態顯示。",
   "nameplateSize.tooltip": "名牌文字的大小。",
+  "nameplateOffsetX.tooltip": "名牌相對玩家頭上位置的左右偏移（像素，負值向左）。",
+  "nameplateOffsetY.tooltip": "名牌相對玩家頭上位置的上下偏移（像素，負值向上）。",
   "nameplateColor.tooltip": "名牌文字的顏色，十六進制（預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
   "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。"

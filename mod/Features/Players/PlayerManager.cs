@@ -67,6 +67,8 @@ public sealed class PlayerManager
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
     private readonly Func<double> _nameplateAlpha;
+    private readonly Func<double> _nameplateOffsetX;
+    private readonly Func<double> _nameplateOffsetY;
     private readonly Player _object;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
@@ -78,7 +80,8 @@ public sealed class PlayerManager
     private bool _wasInGame;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
+        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
@@ -88,6 +91,8 @@ public sealed class PlayerManager
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
         _nameplateAlpha = nameplateAlpha;
+        _nameplateOffsetX = nameplateOffsetX;
+        _nameplateOffsetY = nameplateOffsetY;
         _object = new Player(this);
         context.Objects.Add(_object);
         session.On<StatePacket>( (from, r) =>
@@ -361,10 +366,13 @@ public sealed class PlayerManager
             double size = _nameplateSize();
             int color = _nameplateColor();
             double alpha = _nameplateAlpha();
+            double offsetX = _nameplateOffsetX();
+            double offsetY = _nameplateOffsetY();
             // As the game's own scr_drawText: the name scales with the size setting (half the font, times it),
             // while its bottom stays a fixed 36 over their sprite origin - anchored to their head, growing
-            // upward as it gets bigger. Alpha is a draw state, not a colour's top byte: GameMaker reads only
-            // 24 bits of colour, which is why the opacity slider used to do nothing.
+            // upward as it gets bigger. The X and Y offset settings move the name from that anchor, in
+            // pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte: GameMaker
+            // reads only 24 bits of colour, which is why the opacity slider used to do nothing.
             double scale = 0.5 * size;
             double shadow = 2 * scale;
             int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
@@ -374,9 +382,9 @@ public sealed class PlayerManager
             Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
             Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
             Game.CallBuiltin("draw_set_colour", Black);
-            Game.CallBuiltin("draw_text_transformed", view.VisX + shadow, view.VisY - 36 + shadow, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
-            Game.CallBuiltin("draw_text_transformed", view.VisX, view.VisY - 36, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_alpha", oldAlpha);
             Game.CallBuiltin("draw_set_colour", oldColour);
             Game.CallBuiltin("draw_set_halign", oldHalign);

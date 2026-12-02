@@ -18,6 +18,9 @@ releases them: the release workflow titles that section with the version, sets i
   The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
   the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
   sets alpha.
+- **A nameplate can be moved off its spot over a player's head.** Two new sliders on the MP tab, "Nameplate X
+  offset" and "Nameplate Y offset", shift every player's name from where it hangs, in steps of five pixels
+  (0 is the old spot; minus moves it left or up), so it can clear tall gear or sit where you want it.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

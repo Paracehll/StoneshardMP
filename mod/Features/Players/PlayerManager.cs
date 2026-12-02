@@ -57,6 +57,8 @@ public sealed class PlayerManager
     private const int MirrorSlot = 99;
     // A stand-in's cell is also settled now and then, for one whose target was occupied before.
     private const int SettleEvery = 30;
+    // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
+    private const int ShowLootBind = 14;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
@@ -78,6 +80,9 @@ public sealed class PlayerManager
     private string _sentLook = "";
     private string _sentProfile = "";
     private bool _wasInGame;
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
         Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
@@ -358,10 +363,12 @@ public sealed class PlayerManager
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
         // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
-        // only while the cursor is over them (their cell, as the game's position grid has it), or always.
+        // only while the cursor is over them (their cell, as the game's position grid has it), or always. On
+        // hover, holding the vanilla show-loot key shows everyone's at once, the way it highlights the loot.
         NameplateMode mode = _nameplateMode();
         if (_showNames() && mode != NameplateMode.Off
-            && (mode == NameplateMode.Always || Mouse.Unit.Equals(view.Unit)))
+            && (mode == NameplateMode.Always
+                || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
         {
             double size = _nameplateSize();
             int color = _nameplateColor();
@@ -401,6 +408,19 @@ public sealed class PlayerManager
             if (npc.Exists)
                 StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
         }
+    }
+
+    // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding
+    // counts, and text being typed holds it off). Held, it highlights the loot around - and shows every
+    // player's nameplate. Once a frame: a script call per stand-in per draw would be wasteful.
+    private bool LootKeyHeld()
+    {
+        if (_lootKeyFrame != _frame)
+        {
+            _lootKeyFrame = _frame;
+            _lootKeyHeld = Game.CallScript("scr_check_keyboard_array", default, ShowLootBind).AsBool;
+        }
+        return _lootKeyHeld;
     }
 
     // One of our area's units (not a player's stand-in, not our own player) off a cell: onto a free one beside it, nearest

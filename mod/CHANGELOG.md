@@ -18,6 +18,9 @@ releases them: the release workflow titles that section with the version, sets i
   The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
   the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
   sets alpha.
+- **On hover, the loot key shows every player's nameplate.** Holding the game's loot-highlight key (Left Alt
+  by default, as it's rebound in the settings) shows all nameplates at once, the way it highlights the loot
+  around you - no need to point at each player to read their name.
 - **A nameplate can be moved off its spot over a player's head.** Two new sliders on the MP tab, "Nameplate X
   offset" and "Nameplate Y offset", shift every player's name from where it hangs, in steps of five pixels
   (0 is the old spot; minus moves it left or up), so it can clear tall gear or sit where you want it.

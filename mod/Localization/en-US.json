@@ -29,7 +29,7 @@
   "maxPlayers.tooltip": "Hosting: how many players, you included, can be in your game.",
   "showNames.tooltip": "Other players' names over their characters.",
   "partyFrames.tooltip": "A frame for each other player at the right of the screen: health, energy, level, status effects and which way they are.",
-  "nameplateEnabled.tooltip": "When to show nameplates over other players' characters: off, only while the cursor is over them, or always.",
+  "nameplateEnabled.tooltip": "When to show nameplates over other players' characters: off, only while the cursor is over them, or always. On hover, holding the loot-highlight key (Left Alt by default) shows everyone's nameplate.",
   "nameplateSize.tooltip": "Size of the nameplate text.",
   "nameplateOffsetX.tooltip": "How far the nameplate sits sideways from its place over the player's head, in pixels (negative: left).",
   "nameplateOffsetY.tooltip": "How far the nameplate sits up or down from its place over the player's head, in pixels (negative: up).",

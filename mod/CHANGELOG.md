@@ -5,15 +5,25 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
-  now checks the cell they land on: the player already standing there is pushed aside onto the free cell
-  nearest theirs (the game's own swap move, as it pushes an NPC off a tile taken from under it) - and if they
-  can't be moved (mid-walk, mid-menu, in a round), the newcomer steps aside instead, after a moment's wait.
-  Two units on one cell is what the game's position grid can't carry.
-- **Fixed: a `System.ObjectDisposedException` at the script boundary ("This game array or struct was
-  disposed"), which the same crossing - and a wormhole's pull - could bring up.** The targeting hooks handed
-  the game back a target array they had already let go of; they now only rebuild the result when a player was
-  actually filtered out of it, and never let go of an array that goes back to the game.
+- **You now see a "?" over another player who is out of your vision, and over enemies another player has seen or
+  heard that you have no information of yourself.** What each player senses where they are - the units they see,
+  and those a "?" (the game's hearing indicator) stands over - is told to the others in the place; a unit only
+  someone else senses is marked with the game's own "?" for as long as they sense it, so the party shares what it
+  knows without anyone seeing through another's eyes. The marks are the game's own lasting-"?" kind: they show only
+  while their owner stays unseen, fade the moment it shows, and never carry Pathfinder's heard-enemy debuff.
+  Protocol 54, so every player needs this version.
+- **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
+  nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
+  above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.
+  The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
+  the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
+  sets alpha.
+- **On hover, the loot key shows every player's nameplate.** Holding the game's loot-highlight key (Left Alt
+  by default, as it's rebound in the settings) shows all nameplates at once, the way it highlights the loot
+  around you - no need to point at each player to read their name.
+- **A nameplate can be moved off its spot over a player's head.** Two new sliders on the MP tab, "Nameplate X
+  offset" and "Nameplate Y offset", shift every player's name from where it hangs, in steps of five pixels
+  (0 is the old spot; minus moves it left or up), so it can clear tall gear or sit where you want it.
 - **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
   player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
   show" is the old toggle's on, and is the default. The dropdown's options show in the player's language

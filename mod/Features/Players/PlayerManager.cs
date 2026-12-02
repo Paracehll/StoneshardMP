@@ -57,11 +57,8 @@ public sealed class PlayerManager
     private const int MirrorSlot = 99;
     // A stand-in's cell is also settled now and then, for one whose target was occupied before.
     private const int SettleEvery = 30;
-    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
-    // later, standing together is a swap's or a follow's doing, theirs to manage. But first the player already
-    // there is given this long to be pushed aside for us, as the game pushes an NPC off a tile taken from under
-    // it; and a stand-in made on our cell has us step aside for only this long after it was made.)
-    private const long ArrivedMs = 4000, YieldWaitMs = 1000, HereMs = 1000, PushMs = 4000;
+    // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
+    private const int ShowLootBind = 14;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
@@ -72,6 +69,8 @@ public sealed class PlayerManager
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
     private readonly Func<double> _nameplateAlpha;
+    private readonly Func<double> _nameplateOffsetX;
+    private readonly Func<double> _nameplateOffsetY;
     private readonly Player _object;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
@@ -81,17 +80,13 @@ public sealed class PlayerManager
     private string _sentLook = "";
     private string _sentProfile = "";
     private bool _wasInGame;
-    // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
-    private string? _place;
-    private long _enteredAt;
-    private bool _steppedAsideLog;
-    // (A newcomer's stand-in made on the cell we're standing on: who, and how long we keep trying to step aside
-    // for them.)
-    private RemotePlayer? _pushedFor;
-    private long _pushUntil;
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
+        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
@@ -101,6 +96,8 @@ public sealed class PlayerManager
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
         _nameplateAlpha = nameplateAlpha;
+        _nameplateOffsetX = nameplateOffsetX;
+        _nameplateOffsetY = nameplateOffsetY;
         _object = new Player(this);
         context.Objects.Add(_object);
         session.On<StatePacket>( (from, r) =>
@@ -132,10 +129,6 @@ public sealed class PlayerManager
     /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
     /// another player's on.</summary>
     public Func<bool> OwnsArea { get; set; } = () => false;
-
-    /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
-    /// where everyone stands.</summary>
-    public Func<bool> RoundActive { get; set; } = () => false;
 
     /// <summary>A summon's stand-in - the same object, marked mp_summon (SummonSync) - stepped and drawn by SummonSync.</summary>
     public Action<Instance>? SummonStep { get; set; }
@@ -169,14 +162,6 @@ public sealed class PlayerManager
         if (inGame)
         {
             mine = OurPlayer.State();
-            // (Come into a place - joined, through a door, across the map: another player already on the cell we
-            // landed on has us step aside, below.)
-            if (mine?.Place != _place)
-            {
-                _place = mine?.Place;
-                _enteredAt = Environment.TickCount64;
-                _steppedAsideLog = false;
-            }
             // (Just in - joined, or a world (re)loaded with other gear: our look goes first, every time, so the others
             // don't draw us where we are now in what we wore before.)
             bool entering = !_wasInGame;
@@ -212,18 +197,11 @@ public sealed class PlayerManager
                 _mirror.StateAt = Environment.TickCount64;
             }
         }
-        else
-        {
-            // (Out of the game: coming back is an arrival again.)
-            _place = null;
-            if (_wasInGame || _frame % 60 == 0)
-                // Out of the game: the others' copies of us go.
-                _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
-        }
+        else if (_wasInGame || _frame % 60 == 0)
+            // Out of the game: the others' copies of us go.
+            _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
         _wasInGame = inGame;
         Place(mine);
-        Yield(mine);
-        StepAside(mine);
     }
 
     // Each player in our place has a live Player object; nobody else has one.
@@ -251,15 +229,6 @@ public sealed class PlayerManager
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
                 view.Unit["mp_slot"] = player.Slot;
                 view.Placed = false;
-                // (Their stand-in made on the cell we're standing on - they've just come in, and we've been here
-                // longer than a moment: we're the ones pushed aside, below, as the game pushes an NPC off a tile
-                // taken from under it. When we've only just come in ourselves, both of us are new here, and our
-                // own StepAside decides.)
-                if (state.Cell == mine!.Cell && now - _enteredAt > HereMs)
-                {
-                    _pushedFor = player;
-                    _pushUntil = now + PushMs;
-                }
             }
             else if (!here && exists)
             {
@@ -270,74 +239,6 @@ public sealed class PlayerManager
                 view.Unit = default;
             }
         }
-    }
-
-    // Another player was on the cell we came into the place on: we step aside onto the free cell nearest ours, as
-    // the game's swap moves a character out of the way (scr_change_coordinat). The player already there is pushed
-    // aside first (Yield, from their game) - this is the fallback for when they can't be moved (mid-walk, mid-menu,
-    // in a round), so it waits a moment for them, and only works just after coming in: later, sharing a cell is a
-    // swap's or a follow's doing, theirs to manage. (The game keeps one unit to a cell in its position grid; two on
-    // one is what it reads wrong - and what crossing a map onto a player looked like before it stopped the game.)
-    private void StepAside(PlayerState? mine)
-    {
-        long sinceArrival = Environment.TickCount64 - _enteredAt;
-        if (mine == null || Rooms.IsChanging || RoundActive() || _frame % 10 != 0
-            || sinceArrival < YieldWaitMs || sinceArrival > ArrivedMs)
-            return;
-        long now = Environment.TickCount64;
-        RemotePlayer? squatter = _session.Players.FirstOrDefault(p => p.State is { } state
-            && now - p.StateAt < StaleMs && state.Place == mine.Place && state.Cell == mine.Cell);
-        if (squatter == null)
-            return;
-        Instance me = OurPlayer.Instance;
-        if (me.IsNone || !Idle(me))
-            return;
-        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
-        {
-            if (!_steppedAsideLog)
-            {
-                _steppedAsideLog = true;
-                _context.Log($"{squatter.Name} is on the cell we came in on, and there's no free cell beside it");
-            }
-            return;
-        }
-        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
-        _steppedAsideLog = true;
-        _context.Log($"Stepped aside to {free} - {squatter.Name} was on the cell we came in on");
-    }
-
-    // Standing still: no path, not moving, on its cell, free to move (Follow's, for our own player here).
-    private static bool Idle(Instance me)
-        => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
-            && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
-
-    // A newcomer's stand-in was made on the cell we're standing on: we were there first, but the cell is theirs
-    // now - we step aside onto the free cell nearest ours, as the game's swap moves a character out of the way
-    // (scr_change_coordinat). Only while the overlap lasts, only standing still, and never in a round: mid-walk,
-    // mid-menu or mid-turn we're left to finish, and their own StepAside takes the cell instead if we don't move.
-    private void Yield(PlayerState? mine)
-    {
-        long now = Environment.TickCount64;
-        if (mine == null || now > _pushUntil)
-        {
-            _pushedFor = null;
-            return;
-        }
-        Instance me = OurPlayer.Instance;
-        if (me.IsNone || Rooms.IsChanging || RoundActive() || !Idle(me))
-            return;
-        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
-        {
-            if (!_steppedAsideLog)
-            {
-                _steppedAsideLog = true;
-                _context.Log($"{_pushedFor!.Name} came in on the cell we're on, and there's no free cell beside it");
-            }
-            return;
-        }
-        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
-        _context.Log($"Stepped aside to {free} for {_pushedFor!.Name}, who came in on our cell");
-        _pushedFor = null;
     }
 
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
@@ -462,18 +363,23 @@ public sealed class PlayerManager
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
         // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
-        // only while the cursor is over them (their cell, as the game's position grid has it), or always.
+        // only while the cursor is over them (their cell, as the game's position grid has it), or always. On
+        // hover, holding the vanilla show-loot key shows everyone's at once, the way it highlights the loot.
         NameplateMode mode = _nameplateMode();
         if (_showNames() && mode != NameplateMode.Off
-            && (mode == NameplateMode.Always || Mouse.Unit.Equals(view.Unit)))
+            && (mode == NameplateMode.Always
+                || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
         {
             double size = _nameplateSize();
             int color = _nameplateColor();
             double alpha = _nameplateAlpha();
+            double offsetX = _nameplateOffsetX();
+            double offsetY = _nameplateOffsetY();
             // As the game's own scr_drawText: the name scales with the size setting (half the font, times it),
             // while its bottom stays a fixed 36 over their sprite origin - anchored to their head, growing
-            // upward as it gets bigger. Alpha is a draw state, not a colour's top byte: GameMaker reads only
-            // 24 bits of colour, which is why the opacity slider used to do nothing.
+            // upward as it gets bigger. The X and Y offset settings move the name from that anchor, in
+            // pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte: GameMaker
+            // reads only 24 bits of colour, which is why the opacity slider used to do nothing.
             double scale = 0.5 * size;
             double shadow = 2 * scale;
             int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
@@ -483,9 +389,9 @@ public sealed class PlayerManager
             Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
             Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
             Game.CallBuiltin("draw_set_colour", Black);
-            Game.CallBuiltin("draw_text_transformed", view.VisX + shadow, view.VisY - 36 + shadow, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
-            Game.CallBuiltin("draw_text_transformed", view.VisX, view.VisY - 36, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_alpha", oldAlpha);
             Game.CallBuiltin("draw_set_colour", oldColour);
             Game.CallBuiltin("draw_set_halign", oldHalign);
@@ -502,6 +408,19 @@ public sealed class PlayerManager
             if (npc.Exists)
                 StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
         }
+    }
+
+    // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding
+    // counts, and text being typed holds it off). Held, it highlights the loot around - and shows every
+    // player's nameplate. Once a frame: a script call per stand-in per draw would be wasteful.
+    private bool LootKeyHeld()
+    {
+        if (_lootKeyFrame != _frame)
+        {
+            _lootKeyFrame = _frame;
+            _lootKeyHeld = Game.CallScript("scr_check_keyboard_array", default, ShowLootBind).AsBool;
+        }
+        return _lootKeyHeld;
     }
 
     // One of our area's units (not a player's stand-in, not our own player) off a cell: onto a free one beside it, nearest

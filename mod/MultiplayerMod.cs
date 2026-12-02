@@ -115,7 +115,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => settings.NameplateColor.Value,
-            () => settings.NameplateAlpha.Value);
+            () => settings.NameplateAlpha.Value,
+            () => settings.NameplateOffsetX.Value,
+            () => settings.NameplateOffsetY.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.

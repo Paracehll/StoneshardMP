@@ -3,6 +3,51 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## 0.6.1
+
+- **Fixed: places another player found stayed a "special location" on your map** (#62), with that as their name
+  when you came near. Finding a place takes its rumour off the map, but only in the finder's game, and a tile with a
+  rumour is always shown as the rumour. Rumours are now taken off, and put on, for everyone, and one left on a place
+  already found is taken off when anyone comes onto it.
+
+- **Less work every frame for each other player** (#38). Each other player's character re-did all of its setup every
+  frame - taking itself out of the turn order (a walk through every unit there), its cell, its fixed values, its
+  resistances, its light - a few milliseconds per player, all session. That's now done twice a second, and its cell
+  only when it moves. Hosting with nobody else in, your own state isn't read every frame either. (The slowdown that
+  built up the longer you played, in single player too, was in StoneForge: fixed in StoneForge 0.9.17.)
+
+- **Fixed: the caravan's chickens, horses and dummies could vanish, and the coop stop laying** (#75). A player who
+  had only followed the host into the camp sent the camp back as their game saved it - without the units the host's
+  game runs - and the host took it. They now send the host's camp back instead.
+
+- **Fixed: the game could crash entering the caravan camp, and a campfire's pot and its contents could vanish**
+  ("Data structure with index does not exist", in `o_campfire01`, #82). The camp's containers were sent between games
+  with the sender's own numbers for their items, which mean nothing in another game. They're now sent as the items
+  themselves, and a campfire's items are checked before it looks at them.
+
+- **Fixed: caravan updates failing at every unit in the camp** ("caravanDataMap.roomMap...callerId couldn't be taken",
+  #73). Each unit's empty `callerId` couldn't be read from the update and is now left out. Protocol 48, so every
+  player needs this version.
+
+- **Fixed: a player listening in on someone else's conversation couldn't leave it** - neither Esc nor [Stop listening]
+  closed the listener's window, only the talker ending their conversation did. Esc is now read by the mod itself (the
+  game's own Esc on a dialogue goes through `scr_dialogue_advance`, which the listener's window doesn't take), and
+  [Stop listening] is also found by its label. Starting and stopping listening is now logged ("Talk: ...").
+
+- **Fixed: "Packet receive failed" (an SEHException in `MapFogSync.Chart`) for a client joining the host's world.**
+  The host's paper map reached the client before the client's own paper map was made, and the game's
+  `scr_globalmapPaperUpdateArray` threw. The tiles are now kept until the client's paper map exists
+  (`scr_globalmapPaperExists`), then charted; a failure there is logged instead of dropping the packet.
+
+- **Fixed: a chest another player had unlocked and opened was still locked for you**, and had to be picked again. A
+  container another player opens or closes where you are, or that the place's owner sends as opened, now has its lock
+  (`is_lock`) cleared in your game too, as building entrances already were.
+
+- **Fixed: a contract another player turned in just vanished from your journal.** It's now listed as completed, as
+  the game lists its own, with a line in the action log (`Contract completed (village): another player turned it in`).
+- **Changed: everyone who had a contract gets its reward when one player turns it in** - the same gold as the one
+  who turned it in, said in the action log. Not when catching up on joining.
+
 ## 0.6.0
 
 - **Fixed: the game could still stop at a trader's stall** ("Variable Index [1] out of range [0]", in

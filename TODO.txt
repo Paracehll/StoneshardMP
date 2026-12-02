@@ -24,6 +24,7 @@ Fix (輕微影響遊玩)
 (Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
+(Done) 敵人攻擊 client 時，host 端沒有播放音效；client 也不會播放閃避音效 -> SoundSync 隨 SoundPacket 附上發聲位置；client 重播 host 單位的攻擊(ReceiveAttack)時，把 replay 發出的每個音效(閃避呼嘯、武器撞擊、血花、格擋)連位置送回 host 播放
 - client 發射的火球擊中物體時沒有渲染傷害數字
 
 - 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示該玩家的圖示

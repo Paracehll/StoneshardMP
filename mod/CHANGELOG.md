@@ -50,7 +50,12 @@ releases them: the release workflow titles that section with the version, sets i
   turns are now sent with each unit in the roster and put on the copy, so its icons count down as the owner's do.
 - **Sounds made by another player are now heard from their character** - a shout, a bow or sling drawn while aiming
   (its loop, until the shot is let go), the shot itself, and the other positional sounds of their character and
-  what they own. Before, only the game that made a sound played it. Protocol 53, so every player needs this version.
+  what they own. Before, only the game that made a sound played it. Sounds now play from where they were made.
+- **Fixed: the owner's game was silent while its unit attacked another player.** The attack is resolved in the
+  other player's game (their own dodge, block and armour), and the owner's game skips its own - so it heard none
+  of the attack's sounds: the swing's whoosh when they dodge, the weapon's impact and blood when it lands, a
+  block's clang, a summon attacked the same way. Those sounds are now sent back from the replay and played in the
+  owner's game from where the attack was made. Protocol 54, so every player needs this version.
 
 ## 0.6.0
 

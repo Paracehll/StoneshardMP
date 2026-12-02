@@ -419,11 +419,26 @@ public sealed class PlayerManager
             double size = _nameplateSize();
             int color = _nameplateColor();
             double alpha = _nameplateAlpha();
-            // Scale the Y offset based on size
-            double yOffset = 36 * size;
-            // Combine color and alpha into ARGB (PlainText doesn't support alpha/scale separately)
-            int argb = (color & 0x00FFFFFF) | ((int)Math.Round(alpha * 255) << 24);
-            StoneForge.Draw.PlainText(view.VisX, view.VisY - yOffset, view.Player.Name, argb, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom, true);
+            // As the game's own scr_drawText: the name scales with the size setting (half the font, times it),
+            // while its bottom stays a fixed 36 over their sprite origin - anchored to their head, growing
+            // upward as it gets bigger. Alpha is a draw state, not a colour's top byte: GameMaker reads only
+            // 24 bits of colour, which is why the opacity slider used to do nothing.
+            double scale = 0.5 * size;
+            double shadow = 2 * scale;
+            int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
+            double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
+            int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;
+            Game.CallBuiltin("draw_set_halign", StoneForge.Draw.AlignCenter);
+            Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
+            Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
+            Game.CallBuiltin("draw_set_colour", Black);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + shadow, view.VisY - 36 + shadow, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
+            Game.CallBuiltin("draw_text_transformed", view.VisX, view.VisY - 36, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_set_alpha", oldAlpha);
+            Game.CallBuiltin("draw_set_colour", oldColour);
+            Game.CallBuiltin("draw_set_halign", oldHalign);
+            Game.CallBuiltin("draw_set_valign", oldValign);
         }
         // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
         if (TalkingTo?.Invoke(view.Player.Slot) is { } npc)

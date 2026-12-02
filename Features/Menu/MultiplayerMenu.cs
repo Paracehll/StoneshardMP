@@ -24,8 +24,6 @@ public sealed class MultiplayerMenu
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly MpSettings _settings;
-    // The mod's texts, in the game's language (Localization\<language>.json): the screens' buttons, refreshed
-    // by the menu as the game's language or the translations change.
     private readonly ModLocalization _texts;
     private readonly Func<string> _playerName;
     private readonly JoinDialog _join;
@@ -155,10 +153,10 @@ public sealed class MultiplayerMenu
                 MainMenu.AddButton(_context, VanillaButton.LoadGame);
                 if (_session.SteamHosting)
                     MainMenu.AddButton(_context, () => _texts.Get("menu.inviteFriends"), _session.InviteSteamFriends);
-                MainMenu.AddButton(_context, () => _texts.Get("menu.stopHosting"), () => _session.Stop("Stopped hosting"));
+                MainMenu.AddButton(_context, () => _texts.Get("menu.stopHosting"), () => _session.Stop(_texts.Get("menu.stopHosted")));
                 break;
             case Screen.Joined:
-                MainMenu.AddButton(_context, () => _texts.Get("menu.leaveGame"), () => _session.Stop("Left the game"));
+                MainMenu.AddButton(_context, () => _texts.Get("menu.leaveGame"), () => _session.Stop(_texts.Get("menu.leftGame")));
                 break;
         }
     }

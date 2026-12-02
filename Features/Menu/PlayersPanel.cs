@@ -35,7 +35,6 @@ public sealed class PlayersPanel : UIElement
 
     private readonly Session _session;
     private readonly MpSettings _settings;
-    // The mod's texts, in the game's language (Localization\<language>.json).
     private readonly ModLocalization _texts;
     private readonly Func<string> _playerName;
     private readonly WorldSlots _slots;

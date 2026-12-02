@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **You now see a "?" over another player who is out of your vision, and over enemies another player has seen or
+  heard that you have no information of yourself.** What each player senses where they are - the units they see,
+  and those a "?" (the game's hearing indicator) stands over - is told to the others in the place; a unit only
+  someone else senses is marked with the game's own "?" for as long as they sense it, so the party shares what it
+  knows without anyone seeing through another's eyes. The marks are the game's own lasting-"?" kind: they show only
+  while their owner stays unseen, fade the moment it shows, and never carry Pathfinder's heard-enemy debuff.
+  Protocol 54, so every player needs this version.
 - **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
   nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
   above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.

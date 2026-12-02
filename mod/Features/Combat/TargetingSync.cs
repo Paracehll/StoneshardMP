@@ -11,6 +11,7 @@ using StoneshardMP.Features.Summons;
 [assembly: HookScript(nameof(Scripts.scr_enemy_count_around))]
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_enemy))]
 [assembly: HookScript(nameof(Scripts.scr_enemy_find_target_tile_new))]
+[assembly: HookScript(nameof(Scripts.scr_projectile_scan_tiles))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -89,6 +90,29 @@ public sealed class TargetingSync
             if (!_inSharedWorld())
                 return;
             FilterPlayerTargetsFromResult(call);
+        });
+
+        // scr_projectile_scan_tiles - the units a missile, a throw or a skill's pick can land on, along the line of
+        // fire: what a shot "locks onto" by itself. Players out: a shot whose aim was elsewhere must not swing onto
+        // one of us standing near its line (the caller falls back to what was aimed at, or to the bare trajectory,
+        // as if we weren't there). An aim at one of us is ours to keep: it never goes through this scan - it's the
+        // caller's own target, passed past the scan and returned as such.
+        Scripts.scr_projectile_scan_tiles.After(context, call =>
+        {
+            if (!_inSharedWorld() || call.Result.AsArray is not { } array)
+                return;
+            var kept = new List<GmValue>();
+            bool filtered = false;
+            foreach (var item in array)
+            {
+                if (IsMpUnit(item))
+                    filtered = true;
+                else
+                    kept.Add(item);
+            }
+            // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
+            if (filtered)
+                call.Result = GmArray.From(kept);
         });
     }
 

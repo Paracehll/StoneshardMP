@@ -5,6 +5,15 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
+  now checks the cell they land on: the player already standing there is pushed aside onto the free cell
+  nearest theirs (the game's own swap move, as it pushes an NPC off a tile taken from under it) - and if they
+  can't be moved (mid-walk, mid-menu, in a round), the newcomer steps aside instead, after a moment's wait.
+  Two units on one cell is what the game's position grid can't carry.
+- **Fixed: a `System.ObjectDisposedException` at the script boundary ("This game array or struct was
+  disposed"), which the same crossing - and a wormhole's pull - could bring up.** The targeting hooks handed
+  the game back a target array they had already let go of; they now only rebuild the result when a player was
+  actually filtered out of it, and never let go of an array that goes back to the game.
 - **You now see a "?" over another player who is out of your vision, and over enemies another player has seen or
   heard that you have no information of yourself.** What each player senses where they are - the units they see,
   and those a "?" (the game's hearing indicator) stands over - is told to the others in the place; a unit only

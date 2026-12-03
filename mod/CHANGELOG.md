@@ -4,6 +4,15 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Fixed a crash picking up ground loot on a client ("Data structure with index does not exist" in
+  `scr_inv_atr`, through `scr_take_loot`).** Items the mod makes from another game's saved state kept an item data
+  map whose structures inside - a bag's contents list, a weapon's attribute lists - still belonged to the saved
+  map the mod had built them from, and that map is destroyed once the item is made: the structures died with it.
+  The game's own pickup copies an item's data into the inventory's item and reads it unguarded, so picking such an
+  item up stopped the game. The same held for sending: saving an item's state cloned its data shallowly into the
+  saved map, and destroying that map took the live item's structures too. Both paths now cut the item data's hold
+  loose before the saved map is destroyed, so an item - made or sent - keeps data of its own, as a vanilla item
+  does.
 
 - **A new setting, "Allow teamkill" (off by default): whether an attack or a spell that reaches another player
   deals its damage and puts its status effects on them.** The harm is sent to their game as it is dealt - a

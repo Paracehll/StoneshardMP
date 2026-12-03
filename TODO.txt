@@ -51,3 +51,5 @@ Error (嚴重影響遊玩)
          -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
 - 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)
  (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
+
+ (Done) 關閉 player intercept 時玩家仍被射擊命中(攻擊模式點玩家後方物件/空地) -> 靜態追蹤所有攔截路徑都經過已過濾的 scr_projectile_scan_tiles, 找不到漏點; 改為雙保險: TargetingSync 新增 scr_throw Before 鉤子(每支箭/投擲物的誕生點), 攔截關閉時若 arg0(彈著目標)是我方玩家/召喚物但 arg2(刻意瞄準的目標)不是同一個, 就把射擊改瞄回 arg2 並記 dev log; 掃描過濾器也加了 dev log(過濾了幾個我方單位)。下次測試若仍命中, 看 dev log 即可分辨是掃描路徑漏了(會出現 re-aimed 訊息)還是瞄準本身被遊戲解析成玩家(posgrid/cursor 問題, 兩個訊息都不會出現)

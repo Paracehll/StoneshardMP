@@ -39,6 +39,12 @@ public sealed class MpSettings
     // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
     public ToggleSetting AllowTeamkill { get; }
 
+    // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
+    // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
+    // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
+    // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
+    public ToggleSetting PlayerInterceptProjectiles { get; }
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -77,6 +83,7 @@ public sealed class MpSettings
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
         AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
+        PlayerInterceptProjectiles = settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip"));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -94,6 +101,7 @@ public sealed class MpSettings
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["allowTeamkill"] = AllowTeamkill;
+        _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

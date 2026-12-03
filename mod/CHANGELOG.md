@@ -10,10 +10,17 @@ releases them: the release workflow titles that section with the version, sets i
   spell's damage worked out against their stand-in here, taken by their real character there; a status effect
   (a stun, a burn, a debuff) the same way, with their own immunities applying on arrival. It goes both ways
   between any two players, and a summon of theirs is hit as its caster's. Off, a player's hand passes through
-  the others untouched - what their setting permits decides on arrival too, so a game with it off is never
-  harmed by one with it on. Auto-targeting never locks onto players either way (a shot whose aim was elsewhere
-  never swings onto a player, and skills that pick their own target skip them), but aiming at a player
-  yourself always worked, and now does something. Protocol 55, so every player needs this version.
+  the others untouched. The setting is the server's: the host's word is put out to the session as it's set and
+  to each player as they join, and every game runs the rules as the host has them (HostSettingsPacket). Skills
+  that pick their own target never lock onto players either way, but aiming at a player yourself always worked,
+  and now does something. Protocol 55, so every player needs this version.
+- **A new setting, "Player intercept projectiles" (on by default): whether a shot in flight - an arrow, a thrown
+  stone, a bolt, a fireball - may take a player standing on its line of fire as its target, as the game does for
+  any unit on it.** Off, players are filtered out of the game's scan that picks such targets: a shot whose aim
+  was elsewhere passes them by, and a stray miss's deflection never swings onto one either - only an aim at the
+  cell a player stands on finds them (the game returns an aimed target past that scan). This setting is the
+  server's too, as "Allow teamkill" is: the session runs the host's. Whether the hit then harms them is the
+  teamkill setting's say, as it is for every hit.
 - **Movement spells now take another player along: Wormhole and Planar Exchange really move them.** Where the
   spell dragged their stand-in in our game - into the wormhole's mark, into the place their partner in a Planar
   Exchange traded with - their game is told, and their real character is taken there the game's own way

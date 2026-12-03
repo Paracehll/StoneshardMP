@@ -98,6 +98,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
+    private ServerSettings _serverRules = null!;
 
     public void Load(ModContext context)
     {
@@ -109,6 +110,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Add MP settings tab to the game's Settings menu (Esc → Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log);
+        // The session's rules as the host's settings have them: "Allow teamkill" and "Player intercept
+        // projectiles" are the server's to set, and every game runs them as the host has them (ServerSettings).
+        _serverRules = new ServerSettings(_session, () => settings.AllowTeamkill.Value,
+            () => settings.PlayerInterceptProjectiles.Value, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -145,7 +150,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
         // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
-            () => _join.InSharedWorld, () => settings.AllowTeamkill.Value);
+            () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
         _crimes = new CrimeSync(context, _session, _areaUnits, _ownership, () => _join.InSharedWorld);
         _talk = new TalkSync(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
         // One completed action is one world turn for everyone: a client's moves turn the host's world, the host's own
@@ -164,8 +169,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
-        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting.
-        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld);
+        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
+        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
@@ -330,6 +336,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
+        // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
+        _serverRules.Tick();
         if (Game.Running)
         {
             Profiler.Measure(_context, "menu", _menu.Tick);

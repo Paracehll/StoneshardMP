@@ -3,6 +3,7 @@
   "Stop following": "停止跟隨",
   "Swap Position": "交換位置",
   "Multiplayer": "多人遊戲",
+  "Player": "玩家",
   "Hosting": "主持",
   "Nameplates": "名牌",
   "Logs": "日志",
@@ -24,10 +25,11 @@
   "nameplateAlpha": "名牌不透明度",
   "showOtherPlayersLogs": "顯示其他玩家的日誌",
   "allowTeamkill": "允許隊友傷害",
+  "playerInterceptProjectiles": "玩家攔截拋射物",
   "name.tooltip": "你顯示給其他玩家的名字（留空則用你的 Steam 名稱）。",
-  "port.tooltip": "主機監聽的 UDP 連接埠（主機需在路由器上轉發，其他玩家才能從網際網路連入）。",
+  "port.tooltip": "[伺服端] 主機監聽的 UDP 連接埠（主機需在路由器上轉發，其他玩家才能從網際網路連入）。",
   "joinAddress.tooltip": "要加入遊戲時，主機的 IP 位址或名稱。",
-  "maxPlayers.tooltip": "主持：你的遊戲最多能有幾位玩家（包含你在內）。",
+  "maxPlayers.tooltip": "[伺服端] 主持：你的遊戲最多能有幾位玩家（包含你在內）。",
   "showNames.tooltip": "其他玩家角色頭上的名稱。",
   "partyFrames.tooltip": "畫面右側每位其他玩家的狀態框：生命、能量、等級、狀態效果與朝向。",
   "nameplateEnabled.tooltip": "何時在其他玩家的角色頭上顯示名牌：關閉、游標指向時顯示，或常態顯示。懸浮顯示時，按住突出顯示戰利品的按鍵（預設 Alt）可看到所有玩家的名牌。",
@@ -37,5 +39,6 @@
   "nameplateColor.tooltip": "名牌文字的顏色，十六進制（預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
   "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。",
-  "allowTeamkill.tooltip": "開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態。關閉時其他玩家不會受到傷害或異常，但位移法術（蟲洞、維度錯換）仍能對他們生效。無論開關，自動鎖定都不會鎖定玩家。"
+  "allowTeamkill.tooltip": "[伺服端] 開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態。關閉時其他玩家不會受到傷害或異常，但位移法術（蟲洞、維度錯換）仍能對他們生效。無論開關，自動鎖定都不會鎖定玩家。以主機的設定為準：所有玩家的遊戲都依照主機的設定運作。",
+  "playerInterceptProjectiles.tooltip": "[伺服端] 開啟時，飛行中的拋射物（箭矢、投石、雷矢、火球...）可以鎖定彈道上的玩家，如同對待其他單位。關閉時，未刻意瞄準玩家所在格子的射擊會無視彈道上的玩家，失手的偏移也不會轉嫁到玩家身上。以主機的設定為準：所有玩家的遊戲都依照主機的設定運作。"
 }

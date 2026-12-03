@@ -19,15 +19,22 @@ public sealed class MpTab : UIScrollArea
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
     private static readonly (string Title, string[] Keys)[] Sections =
     {
-        ("Multiplayer", new[] { 
-            "name", 
-            "showNames", 
-            "partyFrames" 
+        ("Multiplayer", new[] {
+            "name",
+            "showNames",
+            "partyFrames"
         }),
 
-        ("Hosting", new[] { 
-            "port", 
-            "maxPlayers" 
+        // (The rules of playing together - who may harm whom, whether shots take us in flight: the host's to
+        // set, as their tooltips say.)
+        ("Player", new[] {
+            "allowTeamkill",
+            "playerInterceptProjectiles"
+        }),
+
+        ("Hosting", new[] {
+            "port",
+            "maxPlayers"
         }),
 
         ("Nameplates", new[] {

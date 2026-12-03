@@ -14,6 +14,8 @@ Feat (改善遊玩體驗)
 
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
  (Done) 可以對其他玩家使用特定技能/魔法，例如維度錯換、蟲洞 -> CombatSync: 法術移動對方的替身時送 PlayerTeleportedPacket，對方遊戲以 scr_change_coordinat 移動其真實角色（狀態同步自動擴散給其他人）；配合 allowTeamkill 設定（關閉時不造成傷害/異常，開啟時傷害與異常經 PlayerHitPacket/PlayerEffectPacket 同步）
+ (Done) player intercept projectiles 設定(預設開) -> 開: 拋射物可鎖定彈道上的玩家(如 Vanilla)；關: TargetingSync 過濾 scr_projectile_scan_tiles 中的玩家，彈道無視玩家、miss 偏移也不轉嫁，刻意瞄準其所在格子仍有效(scr_projectile_target 的 fallback 回傳瞄準目標)
+ (Done) allowTeamkill / playerInterceptProjectiles 改為 Server 端有效 -> ServerSettings: host 透過 HostSettingsPacket 廣播設定(變更時與玩家加入時)，所有遊戲依 host 的值運作；tooltip 加 [Server Side]/[伺服端] 前綴(port、maxPlayers 亦標註)
 
 
 

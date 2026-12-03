@@ -39,6 +39,14 @@ public sealed class EffectManager
         // scorch and sparks a burst leaves are left out: the fire flask's are remade by BombSync, and streaming them
         // would double them there.)
         "o_spellimpact",
+        // A spell's, or a skill's, cast animation - its "birth" (scr_cast_spell, scr_cast_aoe_spell): the flash that
+        // plays over its caster while the spell gathers, Impulse's burst around them among them. Made in the game
+        // whose cast it is alone - the games the spell's damage lands in take it as packets and make no birth of
+        // their own - so streaming it shows the cast there, and nothing is ever drawn twice. Only its ext family
+        // (o_spellbirth_ext, above) streamed until now: a client's Impulse - a plain o_spellbirth child - showed the
+        // hits landing on the units near them, but never the cast itself. (The scorch and sparks a cast leaves are
+        // left out, as the impact's are.)
+        "o_spellbirth",
     };
 
     private readonly ModContext _context;
@@ -112,8 +120,9 @@ public sealed class EffectManager
                 // On-unit effects belonging to another player's object already have their own locally received visual.
                 if (rootName == "o_onUnitEffectSprite" && !source["ownerIsPlayer"].AsBool)
                     continue;
-                current.Add(source["id"].AsInt);
-                Send(source);
+                // (An instance two of the roots here both reach - one family a child of another - is sent once.)
+                if (current.Add(source["id"].AsInt))
+                    Send(source);
             }
         }
         foreach (Instance source in _ours.ToList())
@@ -125,8 +134,8 @@ public sealed class EffectManager
             }
             if (current.Count >= MaxEffects || !VisibleSprite(source))
                 continue;
-            current.Add(source["id"].AsInt);
-            Send(source);
+            if (current.Add(source["id"].AsInt))
+                Send(source);
         }
         foreach (int ended in _sent.Except(current).ToArray())
             _session.Send(new EffectEndPacket(ended), delivery: DeliveryMethod.Sequenced);

@@ -4,6 +4,14 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Fixed: a spell's cast animation now plays for the other players, not only its hits.** A client's Impulse (and
+  every spell and skill whose cast is a plain `o_spellbirth` birth - Flame Ring, Stone Spikes, Discharge, a
+  summoning) flashed only in the caster's game: the others saw the hits land on the units and the damage numbers,
+  but never the cast itself, for the birth - the flash that plays over its caster while the spell gathers - is made
+  in the casting game alone and only the birth family's ext branch (o_spellbirth_ext) was among the streamed
+  effects. The plain family streams through the same EffectManager as every other one-off effect now, and an effect
+  two streamed families both reach is sent once, not twice. The scorch and sparks a cast leaves stay unstreamed, as
+  with a burst's.
 - **Players can be attacked directly with "Allow teamkill" on.** A left-click on another player now swings a melee
   blow at them or locks a ranged shot onto the cell they stand on, and the right-click menu offers the game's own
   Attack: their stand-in's click events are left to run instead of being made unclickable, and the attack is rolled

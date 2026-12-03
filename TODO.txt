@@ -28,6 +28,7 @@ Fix (輕微影響遊玩)
 (Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
 (Done) client 發射的火球擊中物體時沒有渲染傷害數字
+(Done) 技能 Impulse 的發動特效沒有同步到 client -> host，host 只有看見生物被命中的特效 -> 法術/技能的施放動畫(o_X_birth，scr_cast_spell/scr_cast_aoe_spell 產生的 "birth"，例如 Impulse 施法者身上的爆發)只有施法方的遊戲會造，且其家族 o_spellbirth(僅 ext 家族 o_spellbirth_ext 在列)不在 EffectManager 串流根中；加入 o_spellbirth 統一由 EffectManager 串流(其他遊戲只收傷害封包、不會自造 birth，不會重複)，並對同時命中多個串流根的特效去重(每實例每幀只送一次)
 
 - client 發射的火球動畫只有一發 (實際上有三發火球，只有動畫異常)
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using StoneForge;
+using StoneshardMP.Features.Dev;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Summons;
 
@@ -13,6 +14,7 @@ using StoneshardMP.Features.Summons;
 [assembly: HookScript(nameof(Scripts.scr_enemy_find_target_tile_new))]
 [assembly: HookScript(nameof(Scripts.scr_projectile_scan_tiles))]
 [assembly: HookScript(nameof(Scripts.scr_throw))]
+[assembly: HookScript(nameof(Scripts.scr_tile_get_instance))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -30,6 +32,9 @@ public sealed class TargetingSync
     // it - a shot aimed elsewhere passes them by, and a stray miss never swings onto one (an aim at the cell we stand
     // on still finds us: the game's own answer for an aimed target is returned past the scan either way).
     private readonly Func<bool> _playerIntercept;
+    // (Diagnostic throttle: the tile-target resolver runs on every hover too, so a resolution onto one of ours is
+    // said once a second per instance, not on every frame the cursor rests on one.)
+    private readonly Dictionary<int, long> _tileTargetLogged = new();
 
     public TargetingSync(ModContext context, PlayerManager players, SummonSync summons, Func<bool> inSharedWorld,
         Func<bool> playerIntercept)
@@ -112,16 +117,21 @@ public sealed class TargetingSync
             if (!_inSharedWorld() || _playerIntercept() || call.Result.AsArray is not { } array)
                 return;
             var kept = new List<GmValue>();
-            bool filtered = false;
+            int ours = 0;
             foreach (var item in array)
             {
                 if (IsMpUnit(item))
-                    filtered = true;
+                    ours++;
                 else
                     kept.Add(item);
             }
+            // (Diagnostics while the setting is new: everything the scan saw along the line of fire, ours named -
+            // so a shot that finds one of us all the same says whether the scan ever saw us, and what it did with us.)
+            // if (array.Length > 0)
+            //     DevLog.Add($"projectile scan: {array.Length} on the line of fire, {ours} of ours "
+            //         + (ours > 0 ? "passed by" : "- none of ours") + " (intercept off)");
             // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
-            if (filtered)
+            if (ours > 0)
                 call.Result = GmArray.From(kept);
         });
 
@@ -139,14 +149,63 @@ public sealed class TargetingSync
                 || !IsMpUnit(call.Args[0]))
                 return false;
             GmValue aim = call.Args.Length >= 3 ? call.Args[2] : call.Args[0];
+            // (Who fired, and where everyone stands: the shooter's kind tells a player's own click from an enemy's
+            // shot at one of us, and the target's grid cell against where it's drawn tells a stale grid entry from a
+            // genuine aim at the cell it really holds.)
+            Instance targetUnit = Instance.Of(call.Args[0]);
+            // DevLog.Add($"shot by {ShotBy(call.Self)}: target is one of ours (id {(int)call.Args[0].AsReal}"
+            //     + $", {UnitCell(targetUnit)}), aim id "
+            //     + $"{(aim.Kind == GmKind.Real ? ((int)aim.AsReal).ToString() : "?")} (intercept off)");
             if (aim.Kind != GmKind.Real || aim.AsReal == call.Args[0].AsReal || aim.AsReal <= 0 || IsMpUnit(aim)
                 || !Instance.Of(aim).Exists)
                 return false;
+            // DevLog.Add($"  -> the aim was elsewhere: shot re-aimed to id {(int)aim.AsReal}");
             call.Args[0] = aim;
             call.Result = Scripts.scr_throw.CallOriginal(call);
             return true;
         });
+
+        // scr_tile_get_instance - the game's one tile-to-unit answer, the cursor's aim included: what a click resolves
+        // to comes from here. Logged when it answers with one of ours (once a second per instance - the cursor rests
+        // on a unit for many frames): the cell the game asked about against the cell the unit really holds says
+        // whether an aim onto a player was aimed there (its own cell) or was swung onto it from elsewhere.
+        Scripts.scr_tile_get_instance.After(context, call =>
+        {
+            if (!_inSharedWorld() || call.Result.Kind != GmKind.Real || call.Result.AsReal <= 0
+                || !IsMpUnit(call.Result))
+                return;
+            int id = (int)call.Result.AsReal;
+            long now = Environment.TickCount64;
+            if (_tileTargetLogged.TryGetValue(id, out long seen) && now - seen < 1000)
+                return;
+            _tileTargetLogged[id] = now;
+            double x = call.Args.Length > 0 ? call.Args[0].AsReal : -1;
+            double y = call.Args.Length > 1 ? call.Args[1].AsReal : -1;
+            double ox = call.Args.Length > 2 ? call.Args[2].AsReal : 0;
+            double oy = call.Args.Length > 3 ? call.Args[3].AsReal : 0;
+            // DevLog.Add($"tile target: asked at {x:0},{y:0} (cell {Math.Floor(x / 26) + ox:0}_{Math.Floor(y / 26) + oy:0})"
+            //     + $" -> ours id {id}, {UnitCell(Instance.Of(call.Result))}");
+        });
     }
+
+    // (Diagnostics: who a shot's script ran as - the shooter - by its object and id, and where a unit stands: the
+    // cell the grids give it against where it's drawn.)
+    // private string ShotBy(Instance self)
+    // {
+    //     if (self.IsNone)
+    //         return "?";
+    //     int obj = self.Get("object_index").AsInt;
+    //     double selfId = self.Get("id").AsReal;
+    //     return $"object {obj} id {(int)selfId}";
+    // }
+
+    // private string UnitCell(Instance unit)
+    // {
+    //     if (unit.IsNone || !unit.Exists)
+    //         return "gone";
+    //     return $"cell {unit.Get("xx").AsReal:0}_{unit.Get("yy").AsReal:0}"
+    //         + $", drawn at {unit.Get("draw_x").AsReal:0},{unit.Get("draw_y").AsReal:0}";
+    // }
 
     /// <summary>
     /// Checks if an instance is a multiplayer player (local or remote stand-in).

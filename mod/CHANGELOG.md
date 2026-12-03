@@ -4,16 +4,34 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
-- **Fixed a player arriving somewhere unexpected on their next map transfer after one of their room changes was
-  refused.** A room change while another is still under way is refused by the game (`scr_smoothRoomChange` returns
-  -4) - in a shared world the one under way is often another player's (a caravan moved, a sleep, a fast travel).
-  Its callers don't check: the door's transit sets the arrival tag `global.position_tag` on the very line after the
-  call it just refused, the jail teleport, the dungeon stairs and a caravan ride set theirs before calling, and the
-  world map's tile transitions set their `localX`/`localY` before calling - so the key sits there with no room
-  change ever to spend it, until the next arrival that sets none of its own (a tile transition, waking up, a
-  respawn) spends the stale one: the player put at whichever starter matched it, a building door's most visibly.
-  While the world is shared, a tag or localX/localY set around a refused change is now reverted before anything can
-  spend it, with a line in the log when that happens.
+- **Fixed: a spell's flight and a flash's glow now show in the other players' games.** A spell's missile in flight
+  (a Jolt's bolt, a Fire Barrage's volley) and flashes like Impulse's second burst around its caster draw in the
+  game mostly as the light pass draws them: the halo the game's `scr_set_lt` registers a light-emitting instance
+  for, laid over its sprite at night - which a dungeon always is. An echo carried only the bare sprite, all but
+  invisible there. The echo now joins the other game's own light pass the way its source joined the caster's: the
+  packet says the source was registered, and `scr_set_lt` puts the echo on the pass, which draws its halo - the
+  sprite's "_lt" twin, or the sprite itself where there is none - with the game's own night, blending and flicker.
+  Protocol 56, so every player needs this version.
+- **The Examine Surroundings skill's sweep is seen and heard by the other players now.** Its searching effect
+  (o_search_effect) is made over its examiner in the examiner's game alone, under no family the streamed effects
+  reached - it streams through EffectManager like any one-off effect now, whichever player searches. Its sound
+  (snd_skill_search) the game plays with a plain audio_play_sound, which none of the sound hooks heard: SoundSync
+  is hooked to the skill's alarm (o_trap_search's, where the game plays it) and sends it, to be played in the
+  others' games from where the examiner stood.
+- **Fixed: a spell's cast animation now plays for the other players, not only its hits.** A client's Impulse (and
+  every spell and skill whose cast is a plain `o_spellbirth` birth - Flame Ring, Stone Spikes, Discharge, a
+  summoning) flashed only in the caster's game: the others saw the hits land on the units and the damage numbers,
+  but never the cast itself, for the birth - the flash that plays over its caster while the spell gathers - is made
+  in the casting game alone and only the birth family's ext branch (o_spellbirth_ext) was among the streamed
+  effects. The plain family streams through the same EffectManager as every other one-off effect now, and an effect
+  two streamed families both reach is sent once, not twice. The scorch and sparks a cast leaves stay unstreamed, as
+  with a burst's.
+- **Players can be attacked directly with "Allow teamkill" on.** A left-click on another player now swings a melee
+  blow at them or locks a ranged shot onto the cell they stand on, and the right-click menu offers the game's own
+  Attack: their stand-in's click events are left to run instead of being made unclickable, and the attack is rolled
+  in the attacker's game in full - the damage and effects it deals going to their game as a spell's do. With the
+  setting off, a stand-in is unclickable again and an attack on them is stopped, as it always was. Auto-targeting
+  still never locks onto players either way.
 - **Fixed "Player intercept projectiles" off not always keeping a shot off a player.** The filter on the game's
   line-of-fire scan (the shot swinging onto a unit on its way) is now backed by a last check where every arrow,
   bolt and thrown thing is born (`scr_throw`): a shot whose target came out as one of ours without the shooter

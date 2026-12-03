@@ -28,6 +28,10 @@ Fix (輕微影響遊玩)
 (Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
 (Done) client 發射的火球擊中物體時沒有渲染傷害數字
+(Done) 技能 Impulse 的發動特效沒有同步到 client -> host，host 只有看見生物被命中的特效 -> 法術/技能的施放動畫(o_X_birth，scr_cast_spell/scr_cast_aoe_spell 產生的 "birth"，例如 Impulse 施法者身上的爆發)只有施法方的遊戲會造，且其家族 o_spellbirth(僅 ext 家族 o_spellbirth_ext 在列)不在 EffectManager 串流根中；加入 o_spellbirth 統一由 EffectManager 串流(其他遊戲只收傷害封包、不會自造 birth，不會重複)，並對同時命中多個串流根的特效去重(每實例每幀只送一次)
+
+ (Done) 法術飛彈(如 Jolt 電束)在遠端看不見飛行、Impulse 第二段的施法者閃光也看不見 -> 這類特效(呼叫 scr_set_lt 者)在遊戲裡主要靠 light pass 的光暈呈現(sprite_index_lt，夜間加法疊加，地城恆為夜間)，echo 只帶裸 sprite 在暗背景上等於隱形 -> EffectPacket 加「來源已註冊 light」旗標，收端對 echo 呼叫遊戲自己的 scr_set_lt，讓對方遊戲的 light pass 以原有邏輯(夜間判定、混合、模糊、閃爍)畫出光暈 (protocol 55 -> 56，兩端都要更新)
+ (Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
 
 - client 發射的火球動畫只有一發 (實際上有三發火球，只有動畫異常)
 

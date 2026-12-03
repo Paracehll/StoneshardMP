@@ -49,6 +49,11 @@ public sealed class SoundSync
         // A sound picked for our player from a list - the shout's "hey" (o_shout, with (o_player)): the pick is the
         // result, played here by audio_play_sound, sent to be played there.
         Scripts.scr_random_snd_list.After(context, Rolled);
+        // The Examine Surroundings skill (o_trap_search): its alarm plays snd_skill_search with a plain
+        // audio_play_sound - nothing scr_audio_play_at would hear - and its searching sweep (o_search_effect) is
+        // EffectManager's to stream. The alarm runs in the examiner's game alone: the sound goes out from it, to be
+        // heard in the others' games from where the examiner stood.
+        context.OnCode("gml_Object_o_trap_search_Alarm_0", after: (search, _) => Examined(search));
         // A bow or sling drawn (the Taking Aim buff on our player): the loop starts in the game's animation events,
         // so the buff starting is what we see - the others get the loop from the stand-in.
         context.OnCode("gml_Object_o_b_taking_aim_Other_15", after: (buff, _) => AimStarted(buff));
@@ -122,6 +127,19 @@ public sealed class SoundSync
             return;
         (float x, float y) = Where(call.Self);
         _session.Send(new SoundPacket(sound.AsInt, Play, x, y));
+    }
+
+    // The examine's alarm ran - in the examiner's game, where alone the skill is made (it has no owner to ask
+    // whose it was): its sound goes out, played in the others' games from where the examiner stood.
+    private void Examined(Instance search)
+    {
+        if (!_session.Connected || !_inSharedWorld() || search.IsNone || !search.Exists)
+            return;
+        int sound = Gm.AssetGetIndex("snd_skill_search");
+        if (sound < 0)
+            return;
+        (float x, float y) = Where(search);
+        _session.Send(new SoundPacket(sound, Play, x, y));
     }
 
     // The Taking Aim buff went on our player: start the draw loop on the others' stand-ins.

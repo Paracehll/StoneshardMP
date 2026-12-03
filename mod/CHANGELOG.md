@@ -4,12 +4,16 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
-- **Players can be attacked directly with "Allow teamkill" on.** A left-click on another player now swings a melee
-  blow at them or locks a ranged shot onto the cell they stand on, and the right-click menu offers the game's own
-  Attack: their stand-in's click events are left to run instead of being made unclickable, and the attack is rolled
-  in the attacker's game in full - the damage and effects it deals going to their game as a spell's do. With the
-  setting off, a stand-in is unclickable again and an attack on them is stopped, as it always was. Auto-targeting
-  still never locks onto players either way.
+- **Fixed a player arriving somewhere unexpected on their next map transfer after one of their room changes was
+  refused.** A room change while another is still under way is refused by the game (`scr_smoothRoomChange` returns
+  -4) - in a shared world the one under way is often another player's (a caravan moved, a sleep, a fast travel).
+  Its callers don't check: the door's transit sets the arrival tag `global.position_tag` on the very line after the
+  call it just refused, the jail teleport, the dungeon stairs and a caravan ride set theirs before calling, and the
+  world map's tile transitions set their `localX`/`localY` before calling - so the key sits there with no room
+  change ever to spend it, until the next arrival that sets none of its own (a tile transition, waking up, a
+  respawn) spends the stale one: the player put at whichever starter matched it, a building door's most visibly.
+  While the world is shared, a tag or localX/localY set around a refused change is now reverted before anything can
+  spend it, with a line in the log when that happens.
 - **Fixed "Player intercept projectiles" off not always keeping a shot off a player.** The filter on the game's
   line-of-fire scan (the shot swinging onto a unit on its way) is now backed by a last check where every arrow,
   bolt and thrown thing is born (`scr_throw`): a shot whose target came out as one of ours without the shooter

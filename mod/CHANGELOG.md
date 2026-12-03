@@ -7,8 +7,7 @@ releases them: the release workflow titles that section with the version, sets i
 - **Fixed "Player intercept projectiles" off not always keeping a shot off a player.** The filter on the game's
   line-of-fire scan (the shot swinging onto a unit on its way) is now backed by a last check where every arrow,
   bolt and thrown thing is born (`scr_throw`): a shot whose target came out as one of ours without the shooter
-  having aimed at one is re-aimed at what was aimed at. Both checks log to the dev log when they act, so a shot
-  that still finds a player says which path took it there.
+  having aimed at one is re-aimed at what was aimed at.
 - **Fixed a crash picking up ground loot on a client ("Data structure with index does not exist" in
   `scr_inv_atr`, through `scr_take_loot`).** Items the mod makes from another game's saved state kept an item data
   map whose structures inside - a bag's contents list, a weapon's attribute lists - still belonged to the saved

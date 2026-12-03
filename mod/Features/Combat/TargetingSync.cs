@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using StoneForge;
-using StoneshardMP.Features.Dev;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Summons;
 
@@ -123,10 +122,7 @@ public sealed class TargetingSync
             }
             // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
             if (filtered)
-            {
-                DevLog.Add($"projectile scan: {array.Length - kept.Count} of ours on the line of fire passed by (intercept off)");
                 call.Result = GmArray.From(kept);
-            }
         });
 
         // scr_throw - every arrow, bolt and thrown thing is born here, its target its first argument: the one place
@@ -146,8 +142,6 @@ public sealed class TargetingSync
             if (aim.Kind != GmKind.Real || aim.AsReal == call.Args[0].AsReal || aim.AsReal <= 0 || IsMpUnit(aim)
                 || !Instance.Of(aim).Exists)
                 return false;
-            DevLog.Add($"a shot was swung onto one of ours (id {(int)call.Args[0].AsReal}) though the aim was "
-                + $"id {(int)aim.AsReal} - shot re-aimed (intercept off)");
             call.Args[0] = aim;
             call.Result = Scripts.scr_throw.CallOriginal(call);
             return true;

@@ -47,6 +47,10 @@ public sealed class EffectManager
         // hits landing on the units near them, but never the cast itself. (The scorch and sparks a cast leaves are
         // left out, as the impact's are.)
         "o_spellbirth",
+        // The Examine Surroundings skill's searching sweep (o_trap_search's alarm): made over its examiner in the
+        // game whose skill it is alone, under no family the roots above reach - so it was never seen elsewhere. (Its
+        // sound goes from SoundSync, hooked to the same alarm.)
+        "o_search_effect",
     };
 
     private readonly ModContext _context;
@@ -171,11 +175,29 @@ public sealed class EffectManager
 
     private void Send(Instance source)
     {
+        // A spell's missile or cast flash is mostly its halo in the game's darkness: the light pass (o_shader_start's
+        // Other_15) draws the "_lt" light sprite of everything scr_set_lt registered, at night - which a dungeon
+        // always is. The flag says the source registered, so the echo joins the light pass there the same way.
+        bool light = Game.CallBuiltin("variable_instance_exists", source, "sprite_index_lt").AsBool;
         _session.Send(new EffectPacket(source["id"].AsInt, source["sprite_index"].AsInt,
             (float)source["x"].AsReal, (float)source["y"].AsReal, source["depth"].AsInt,
             (float)source["image_xscale"].AsReal, (float)source["image_yscale"].AsReal,
             (float)source["image_angle"].AsReal, (float)source["image_index"].AsReal,
-            (float)source["image_alpha"].AsReal, source["image_blend"].AsInt), delivery: DeliveryMethod.Sequenced);
+            (float)source["image_alpha"].AsReal, source["image_blend"].AsInt, light), delivery: DeliveryMethod.Sequenced);
+        if (Diagnostics)
+            _context.Log($"effect sent: {Describe(source)}");
+    }
+
+    // (Chasing a missing effect: run the game with STONEFORGEMP_EFFECT_DIAG=1 and every effect streamed, and every
+    // echo made, is logged - what, which sprite, where. The log is the game's dotnet\bridge.log.)
+    private static readonly bool Diagnostics = Environment.GetEnvironmentVariable("STONEFORGEMP_EFFECT_DIAG") == "1";
+
+    private string Describe(Instance source)
+    {
+        int sprite = source["sprite_index"].AsInt;
+        return $"{Gm.ObjectGetName(source["object_index"].AsInt)} #{source["id"].AsInt} sprite {Draw.SpriteName(sprite)}"
+            + $" visible {source["visible"].AsBool} alpha {(float)source["image_alpha"].AsReal:0.00}"
+            + $" at ({(float)source["x"].AsReal:0},{(float)source["y"].AsReal:0}) depth {source["depth"].AsInt}";
     }
 
     private void Receive(RemotePlayer from, EffectPacket r)
@@ -198,12 +220,16 @@ public sealed class EffectManager
         }
         if (!Draw.SpriteExists(sprite))
             return;
-        if (!_remote.TryGetValue(key, out var echo) || !echo.Exists)
+        bool fresh = !_remote.TryGetValue(key, out var echo) || !echo.Exists;
+        int previousSprite = fresh ? -1 : echo["sprite_index"].AsInt;
+        if (fresh)
         {
             if (_effect.Index < 0)
                 return;
             echo = _effect.Create(x, y, depth).Persist();
             _remote[key] = echo;
+            if (Diagnostics)
+                _context.Log($"effect echo: slot {from.Slot} #{id} sprite {Draw.SpriteName(sprite)} at ({x:0},{y:0}) depth {depth}");
         }
         echo["x"] = x; echo["y"] = y; echo["depth"] = depth;
         echo["sprite_index"] = sprite;
@@ -211,6 +237,12 @@ public sealed class EffectManager
         echo["image_angle"] = angle; echo["image_index"] = frame;
         echo["image_alpha"] = alpha; echo["image_blend"] = blend;
         echo["mp_life"] = RemoteLifetimeFrames;
+        // The source was in its game's light pass (the flag): the halo - the sprite's "_lt" twin, or the sprite
+        // itself where there's none - is what carries its look in the dark. Register the echo for our game's own
+        // pass the same way (scr_set_lt), so the pass draws it here as it drew it there; again when the sprite
+        // changes (the pass's light follows sprite_index_lt).
+        if (r.Light && (fresh || previousSprite != sprite))
+            Game.CallScript("scr_set_lt", echo, -1);
     }
 
     private void End(RemotePlayer from, EffectEndPacket r)

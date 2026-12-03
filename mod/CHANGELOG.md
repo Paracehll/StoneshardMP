@@ -4,6 +4,20 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Fixed: a spell's flight and a flash's glow now show in the other players' games.** A spell's missile in flight
+  (a Jolt's bolt, a Fire Barrage's volley) and flashes like Impulse's second burst around its caster draw in the
+  game mostly as the light pass draws them: the halo the game's `scr_set_lt` registers a light-emitting instance
+  for, laid over its sprite at night - which a dungeon always is. An echo carried only the bare sprite, all but
+  invisible there. The echo now joins the other game's own light pass the way its source joined the caster's: the
+  packet says the source was registered, and `scr_set_lt` puts the echo on the pass, which draws its halo - the
+  sprite's "_lt" twin, or the sprite itself where there is none - with the game's own night, blending and flicker.
+  Protocol 56, so every player needs this version.
+- **The Examine Surroundings skill's sweep is seen and heard by the other players now.** Its searching effect
+  (o_search_effect) is made over its examiner in the examiner's game alone, under no family the streamed effects
+  reached - it streams through EffectManager like any one-off effect now, whichever player searches. Its sound
+  (snd_skill_search) the game plays with a plain audio_play_sound, which none of the sound hooks heard: SoundSync
+  is hooked to the skill's alarm (o_trap_search's, where the game plays it) and sends it, to be played in the
+  others' games from where the examiner stood.
 - **Fixed: a spell's cast animation now plays for the other players, not only its hits.** A client's Impulse (and
   every spell and skill whose cast is a plain `o_spellbirth` birth - Flame Ring, Stone Spikes, Discharge, a
   summoning) flashed only in the caster's game: the others saw the hits land on the units and the damage numbers,

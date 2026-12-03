@@ -49,7 +49,8 @@ namespace StoneshardMP.Features.Combat;
 //   calls scr_attack: it lands on the follower's stand-in as plain damage (scr_simple_damage), and the stand-in has none
 //   of their health or gear. It goes to their game as a hit on their real character (or summon), which takes it there.
 //   The stand-in reads as breakable and sits on its cell as an ordinary enemy (the game's checks skip anything else),
-//   so those hits get there at all - while its click event is skipped, not something our player can click and attack.
+//   so those hits get there at all - while its click event is skipped, not something our player can click and attack
+//   (teamkill on, the click event runs and they can be).
 // - The floating damage and healing text (scr_damage_info) is shared too: it's only the game's own text at the entity
 //   it belongs to, never damage or another action. A text made by a hit we just applied in another game stays there, so
 //   one hit shows one number, not the sender's and the receiver's.
@@ -64,6 +65,10 @@ namespace StoneshardMP.Features.Combat;
 //   the place's units' doing is PvE and always goes to the player it reached; a player's own doing goes only when the
 //   "Allow teamkill" setting is on, at the hand that dealt it and refused by a receiver whose setting is off. Its
 //   damage goes as a hit whose attacker is -1 (a player, no roster id to name); a status effect as its own packet.
+//   With the setting on a player is also a target like any enemy: their stand-in's click events run (a melee blow at
+//   them, a ranged shot locked onto the cell they stand on), and the attack is rolled here in full - the hand's game
+//   has the weapon, the skill and the crit - its damage and effects going to their game as a spell's do. Off, the
+//   stand-in's click events are skipped again and an attack on them is stopped here, as it always was.
 // - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: where the spell
 //   moved their stand-in, they're told, and their game puts their real character there (their state carries it on).
 // (Still to come: players knocked out.)
@@ -265,10 +270,12 @@ public sealed class CombatSync
         });
         // (A stand-in is an ordinary enemy on its cell so the game's projectile and area lookups find it. Put the old
         // Unbreakable flag back for just its click events - the game's own early exits, including Shift-click
-        // inspection, then run as they always did - and let PlayerManager clear it on the next step.)
+        // inspection, then run as they always did - and let PlayerManager clear it on the next step. Teamkill on,
+        // a player is a target like any enemy: their click events run, so a left-click attacks them - the melee blow
+        // or the ranged shot locked onto their cell - and the right-click menu offers the game's own Attack.)
         void Unclickable(string script) => context.OnCode(script, before: (self, _) =>
         {
-            if (Gm.InGame && _inSharedWorld() && IsStandIn(self))
+            if (Gm.InGame && _inSharedWorld() && !_allowTeamkill() && IsStandIn(self))
                 self["Unbreakable"] = true;
             return false;
         });
@@ -552,6 +559,13 @@ public sealed class CombatSync
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return false;
         Instance attacker = call.Self;
+        // (Our own hand - our player's or our summon's blow at them, teamkill on: ours to roll, as the game rolls it
+        // against any enemy. What it deals goes to their game from the game's own paths below - the hit through
+        // scr_simple_damage, the effects it puts on them through scr_effect_create - so stopping the attack here
+        // would leave a melee blow, or a shot locked onto their cell, nothing at all. Another hand's attack - one
+        // of the place's units' - stays the PvE replay it is, teamkill or no.)
+        if (_allowTeamkill() && IsOursDeep(attacker))
+            return false;
         // (As scr_attack starts: nothing dealt yet, and the attacker's turn taken - unless it's a forced attack.)
         attacker["attack_result"] = "";
         attacker["is_deal_damage"] = false;

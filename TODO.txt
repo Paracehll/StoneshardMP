@@ -17,7 +17,8 @@ Feat (改善遊玩體驗)
  (Done) player intercept projectiles 設定(預設開) -> 開: 拋射物可鎖定彈道上的玩家(如 Vanilla)；關: TargetingSync 過濾 scr_projectile_scan_tiles 中的玩家，彈道無視玩家、miss 偏移也不轉嫁，刻意瞄準其所在格子仍有效(scr_projectile_target 的 fallback 回傳瞄準目標)
  (Done) allowTeamkill / playerInterceptProjectiles 改為 Server 端有效 -> ServerSettings: host 透過 HostSettingsPacket 廣播設定(變更時與玩家加入時)，所有遊戲依 host 的值運作；tooltip 加 [Server Side]/[伺服端] 前綴(port、maxPlayers 亦標註)
 
-- allowTeamkill增加: 允許遠程攻擊鎖定"有玩家在的cell"、允許近戰攻擊直接攻擊玩家
+ (Done) allowTeamkill增加: 允許遠程攻擊鎖定"有玩家在的cell"、允許近戰攻擊直接攻擊玩家
+         -> CombatSync: 開啟時分身的點擊事件不再被攔截(o_enemy Mouse_4/Mouse_5 不設 Unbreakable)，左鍵可直接攻擊玩家(近戰 scr_two_hands_attack 揮擊、遠程 scr_throw 鎖定其所在格子)，右鍵選單亦出現攻擊；scr_attack 對我方(玩家/召喚物)的攻擊不再被 AttackOnPlayer 攔截，在攻擊方遊戲完整結算，傷害與異常經 scr_simple_damage/scr_effect_create 既有路徑以 PlayerHitPacket/PlayerEffectPacket 同步。關閉時行為照舊(分身不可點擊、攻擊被攔截)；自動鎖定仍一律排除玩家(TargetingSync)
 
 
 Fix (輕微影響遊玩)

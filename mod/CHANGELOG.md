@@ -4,6 +4,12 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Players can be attacked directly with "Allow teamkill" on.** A left-click on another player now swings a melee
+  blow at them or locks a ranged shot onto the cell they stand on, and the right-click menu offers the game's own
+  Attack: their stand-in's click events are left to run instead of being made unclickable, and the attack is rolled
+  in the attacker's game in full - the damage and effects it deals going to their game as a spell's do. With the
+  setting off, a stand-in is unclickable again and an attack on them is stopped, as it always was. Auto-targeting
+  still never locks onto players either way.
 - **Fixed "Player intercept projectiles" off not always keeping a shot off a player.** The filter on the game's
   line-of-fire scan (the shot swinging onto a unit on its way) is now backed by a last check where every arrow,
   bolt and thrown thing is born (`scr_throw`): a shot whose target came out as one of ours without the shooter

@@ -25,17 +25,17 @@ public sealed class MpTab : UIScrollArea
             "partyFrames"
         }),
 
-        // (The rules of playing together - who may harm whom, whether shots take us in flight: the host's to
-        // set, as their tooltips say.)
+        // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
+        // player at a time has a container open: the host's to set, as their tooltips say.)
         ("Player", new[] {
             "allowTeamkill",
             "playerInterceptProjectiles"
         }),
 
-        ("Hosting", new[] {
-            "port",
-            "maxPlayers"
+        ("World", new[] {
+            "containerMutex"
         }),
+
 
         ("Nameplates", new[] {
             "nameplateEnabled",
@@ -48,6 +48,12 @@ public sealed class MpTab : UIScrollArea
         
         ("Logs", new[] { 
             "showOtherPlayersLogs" 
+        }),
+
+        
+        ("Hosting", new[] {
+            "port",
+            "maxPlayers"
         }),
     };
 

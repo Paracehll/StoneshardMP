@@ -111,10 +111,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Add MP settings tab to the game's Settings menu (Esc → Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log);
-        // The session's rules as the host's settings have them: "Allow teamkill" and "Player intercept
-        // projectiles" are the server's to set, and every game runs them as the host has them (ServerSettings).
-        _serverRules = new ServerSettings(_session, () => settings.AllowTeamkill.Value,
-            () => settings.PlayerInterceptProjectiles.Value, context.Log);
+        // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
+        // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
+        // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
+        _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
+            settings.PlayerInterceptProjectiles, settings.ContainerMutex, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -229,8 +230,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _groundEffects = new GroundEffectSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Thrown bombs where players are together: their burst seen and heard by all, a jar's swarm the owner's.
         _bombs = new BombSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // Chests, barrels and tombs where players are together: one set of contents, one player in each at a time.
-        _chests = new ChestSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Chests, barrels and tombs where players are together: one set of contents - one player in each at a
+        // time, as the host's "Enable Container Mutex Lock" has it (a client's own toggle is nobody's word).
+        _chests = new ChestSync(context, _session, _ownership, () => _join.InSharedWorld,
+            () => _serverRules.ContainerMutex);
         // The chest by the bed: each player's own stash in it, kept in the host's world.
         // Crates, barrels and furniture where players are together: one health pool each, broken for everyone.
         _breakables = new BreakableSync(context, _session, _ownership, () => _join.InSharedWorld);

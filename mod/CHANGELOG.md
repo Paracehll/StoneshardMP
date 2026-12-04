@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: a container mutex lock, at the host's word** - the multiplayer settings' "Enable Container Mutex Lock"
+  (the host's setting is the session's, as the other rules are): when it's on, only one player at a time has a
+  container open - another player's opening of one that's someone's stops before it starts (the game's own opening
+  skipped, and the game's log tells them who's looking in it); two opening the same one in one breath are settled
+  as ever, the last to close it deciding what's in it. With the lock off (the default), containers, cooking fires
+  and the caravan's storage are many-at-once as they are without it. Protocol 59, so every player needs this
+  version.
 - **Fixed: what one player put into a container or a cooking fire never reached the others while they watched -
   it took a closing of the window, and containers' contents could multiply on the ground** - most items (food,
   potions, arrows, maps: everything with a kind of its own) were told to the others under the name their data

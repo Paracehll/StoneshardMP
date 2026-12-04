@@ -24,6 +24,10 @@ namespace StoneshardMP.Features.Chests;
 //   newer change has already put there. Two words for one cell are settled the same way in every game: whoever's
 //   slot is the earlier keeps the cell, and what the later had there moves aside - another cell of the window, else
 //   the player's pockets, else the ground at their feet. Nothing is destroyed for losing its cell.
+// - The host may have it otherwise ("Enable Container Mutex Lock"): only one player has a container open - another
+//   player's opening of one that's someone's stops before it starts (the game's own opening skipped, and the game's
+//   log tells them who's looking in it); two opening the same one in one breath are settled as ever: the last to
+//   close it decides what's in it.
 // - Two games taking the same item in the same moment both see it go, and each tells the others (the taking is said
 //   with what the cell held). Whoever's slot is the later has their copy taken back off their player - the same rule
 //   on both sides, so exactly one copy is left. A swap is said the same way (what it displaced, then what it put in
@@ -60,6 +64,18 @@ public sealed class ChestSync
     private const int AnswerMs = 2000;
     private const int TryLimit = 5;
 
+    // The containers whose opening is their own user event 3: the two kinds (c_container - barrels, tombs, corpses...;
+    // c_abstract_chest - chests), and those of theirs with their own that doesn't call their kind's (their own loot).
+    private static readonly string[] OpenEvents =
+    {
+        "c_container", "c_abstract_chest",
+        "o_ProselyteContractChest01", "o_ProselyteContractChest02", "o_ProselyteContractChest03", "o_cryptContractChest01",
+        "o_cryptContractChestBlacktablet", "o_tomb_special", "o_carvancoop", "o_CaravanPigeonCage", "o_CraftingTable_hl",
+        "o_prisoncart_container", "o_tcorpse", "o_tcorpse1", "o_tutorstand", "o_lootcrate1", "o_prolog_archives",
+        "o_prolog_archives02", "o_prolog_archives03", "o_prolog_archives05", "o_prologuewfallcorpse", "o_abbeybarrels01",
+        "o_whitchousecontainer02", "o_whitchousecontainer03", "o_whitchousecontainer04", "o_chickencoop01", "o_barrels02",
+    };
+
     // The caravan's storage's four tabs, the globals their items are kept in.
     private static readonly string[] StashTabs = { "caravanStashDataList1", "caravanStashDataList2", "caravanStashDataList3", "caravanStashDataList4" };
 
@@ -71,6 +87,7 @@ public sealed class ChestSync
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<bool> _containerMutex;
     private int _frame;
     // The place we're keeping, and who else was there; containers the owner has sent since (owner) - every one it has
     // seen; who has which open (by key: the slots); what we believe each of our open windows holds (by key: cell ->
@@ -103,12 +120,14 @@ public sealed class ChestSync
     private long _stamp;
     private bool _applying;
 
-    public ChestSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld)
+    public ChestSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
+        Func<bool> containerMutex)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
+        _containerMutex = containerMutex;
         session.On<ChestPacket>(Receive);
         session.PlayerLeft += player =>
         {
@@ -117,6 +136,15 @@ public sealed class ChestSync
         };
         Containers.OnOpened(context, open => Opened(open.Container, open));
         Containers.OnClosed(context, Closed);
+        // Opening a container (its user event 3: its loot rolled the first time, its window made): not one another
+        // player has open (the mutex lock, the host's word). The containers whose opening is their own user event 3:
+        // the two kinds (c_container - barrels, tombs, corpses...; c_abstract_chest - chests), and those of theirs
+        // with their own that doesn't call their kind's (their own loot).
+        foreach (string obj in OpenEvents)
+            context.OnCode($"gml_Object_{obj}_Other_13", before: (container, _) => _containerMutex() && InUseByAnother(container));
+        // A fire's cooking window: opening it (the fire's user event 0, lit) not while another player's cooking at it.
+        context.OnCode("gml_Object_o_campfire_parent_Other_10",
+            before: (fire, _) => _containerMutex() && !fire.IsNone && fire.Get("is_fire").AsBool && InUseByAnother(fire));
         // A fire's cooking window: its pot's contents loaded into it (ours open), saved back as it closes (ours
         // closed). Lit or put out: at once. Many may cook at one fire; the window's not the game's container window,
         // so it comes here in hand.
@@ -286,6 +314,18 @@ public sealed class ChestSync
             foreach (int slot in users)
                 SendPlain(ChestKind.WindowRequest, key, slot);
         }
+    }
+
+    // Before a container opens: if another player here has it open, it stays shut (the game's own code skipped), and
+    // we're told who.
+    private bool InUseByAnother(Instance container)
+    {
+        if (_place == null || container.IsNone || !Shared(container)
+            || !_inUse.TryGetValue(KeyOf(container), out var holders) || holders.Count == 0)
+            return false;
+        string who = _session.Players.FirstOrDefault(p => p.Slot == holders.Min())?.Name ?? "Someone";
+        Game.CallScript("scr_actionsLogAddMessage", default, $"{who} is looking in it.");
+        return true;
     }
 
     // Ours closed: what's in it now is what our window (or a fire's cooking pot) had - to the others, sent once it can

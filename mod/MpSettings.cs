@@ -45,6 +45,11 @@ public sealed class MpSettings
     // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
     public ToggleSetting PlayerInterceptProjectiles { get; }
 
+    // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
+    // container open; the others' game closes their window again the moment it opens, before anything of their
+    // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
+    public ToggleSetting ContainerMutex { get; }
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -84,6 +89,7 @@ public sealed class MpSettings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
         AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
         PlayerInterceptProjectiles = settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip"));
+        ContainerMutex = settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip"));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -102,6 +108,7 @@ public sealed class MpSettings
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["allowTeamkill"] = AllowTeamkill;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
+        _byKey["containerMutex"] = ContainerMutex;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

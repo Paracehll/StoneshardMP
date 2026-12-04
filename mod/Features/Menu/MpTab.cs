@@ -131,7 +131,7 @@ public sealed class MpTab : UIScrollArea
     {
         string key = setting switch { ColorSetting colour => colour.Setting.Key, ModSetting saved => saved.Key, _ => "" };
         string label = _texts.Get(key);
-        string? tooltip = SettingTooltip(setting);
+        string? tooltip = _texts.Get(key + ".tooltip");
         switch (setting)
         {
             case ColorSetting colour:

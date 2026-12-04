@@ -28,6 +28,7 @@ public sealed class MpTab : UIScrollArea
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)
         ("Player", new[] {
+            "hoverPlayerColor",
             "attackPlayerColor",
             "allowTeamkill",
             "playerInterceptProjectiles"

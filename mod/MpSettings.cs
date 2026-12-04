@@ -46,6 +46,11 @@ public sealed class MpSettings
     // slider and previewed beside it (ColorSetting), the game's own attack red by default.
     public ColorSetting AttackPlayerColor { get; }
 
+    // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while the
+    // game is not in the attack-select mode - whoever the player is and whatever "Allow teamkill" says. A
+    // local, visual setting, as the attack colour above is: white by default.
+    public ColorSetting HoverPlayerColor { get; }
+
     // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
     // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
     // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
@@ -99,6 +104,7 @@ public sealed class MpSettings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
         AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
+        HoverPlayerColor = new ColorSetting(settings.Number("hoverPlayerColor", texts.Get("hoverPlayerColor"), 0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("hoverPlayerColor.tooltip")));
         PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
 
@@ -119,6 +125,7 @@ public sealed class MpSettings
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["allowTeamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;
+        _byKey["hoverPlayerColor"] = HoverPlayerColor;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
     }

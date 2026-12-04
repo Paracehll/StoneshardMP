@@ -124,6 +124,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
             // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
             () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
+            () => ColorSetting.GameColour(settings.HoverPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => ColorSetting.GameColour(settings.NameplateColor.Value),

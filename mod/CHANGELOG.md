@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
+  game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
+  picked on the same two sliders as the attack colour is. The attack-select mode itself still wears the attack
+  colour (and with teamkill off it wears nothing: no offer, no hint of one).
 - **Changed: the multiplayer menus, dialogs and status messages follow the game's language** - the Multiplayer
   screens (Host Game, Join Game, Join a Friend and the rest), the join and Steam dialogs, the players' panel with
   its kick button, the session's statuses (hosting, connecting, version mismatch, who joined and left), the death

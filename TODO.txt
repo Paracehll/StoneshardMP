@@ -32,6 +32,7 @@ Fix (輕微影響遊玩)
 
  (Done) 法術飛彈(如 Jolt 電束)在遠端看不見飛行、Impulse 第二段的施法者閃光也看不見 -> 這類特效(呼叫 scr_set_lt 者)在遊戲裡主要靠 light pass 的光暈呈現(sprite_index_lt，夜間加法疊加，地城恆為夜間)，echo 只帶裸 sprite 在暗背景上等於隱形 -> EffectPacket 加「來源已註冊 light」旗標，收端對 echo 呼叫遊戲自己的 scr_set_lt，讓對方遊戲的 light pass 以原有邏輯(夜間判定、混合、模糊、閃爍)畫出光暈 (protocol 55 -> 56，兩端都要更新)
  (Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
+ (Done) 修復: 其他語言(如中文字)在 StoneForgeAPI 的 tooltip 視窗中無法換行，但英文可以 -> 遊戲的 draw_text_ext 只依空格斷行，整句中文被當成一個不可斷的單字。mod 端以 TextWrap 在設為 tooltip 前先斷行(有空格在字詞間斷、沒有就逐字斷)；merge (2c479f8f) 後失效的原因是 AddSetting 裡的 SettingTooltip 呼叫在 fixes-2 被換掉(見下)，merge 時兩邊各改不同行、git 自動合併不報衝突，帶回會斷行的方法卻沒人呼叫。現已重新接回 AddSetting -> SettingTooltip
 
 - client 發射的火球動畫只有一發 (實際上有三發火球，只有動畫異常)
 

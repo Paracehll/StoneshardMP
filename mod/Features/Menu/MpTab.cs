@@ -172,7 +172,7 @@ public sealed class MpTab : UIScrollArea
     private string? SettingTooltip(ModSetting setting)
     {
         string? tooltip = _texts.Get(setting.Key + ".tooltip");
-        return MpSettings.IsServer(setting.Key) ? $"{_texts.Get("serverSide")} {tooltip}" : tooltip;
+        return _settings.IsServer(setting) ? $"{_texts.Get("serverSide")} {tooltip}" : tooltip;
     }
 
     // A row holds a label and one control, at the game's label / control split.

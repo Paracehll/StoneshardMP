@@ -54,14 +54,17 @@ public sealed class MpSettings
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
 
+    // The settings that are the server's (the host's) to set - marked as they're declared, by Server.
+    private readonly HashSet<ModSetting> _server = new();
+
     public MpSettings(ModSettings settings, ModLocalization texts)
     {
         Name = settings.Text("name", texts.Get("name"), "", maxLength: 32, tooltip: texts.Get("name.tooltip"));
         JoinAddress = settings.Text("joinAddress", texts.Get("joinAddress"), "127.0.0.1", maxLength: 64, tooltip: texts.Get("joinAddress.tooltip"));
         JoinAddress.Visible = false;
         // (Typed - digits only - and a port: 1 to 65535, what a UDP port can be.)
-        Port = settings.Number("port", texts.Get("port"), 7777, min: 1, max: ushort.MaxValue, tooltip: texts.Get("port.tooltip"));
-        MaxPlayers = settings.Slider("maxPlayers", texts.Get("maxPlayers"), 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: texts.Get("maxPlayers.tooltip"));
+        Port = Server(settings.Number("port", texts.Get("port"), 7777, min: 1, max: ushort.MaxValue, tooltip: texts.Get("port.tooltip")));
+        MaxPlayers = Server(settings.Slider("maxPlayers", texts.Get("maxPlayers"), 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: texts.Get("maxPlayers.tooltip")));
         MaxPlayers.Format = value => $"{value:0}";
         ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
@@ -87,9 +90,9 @@ public sealed class MpSettings
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
-        AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
-        PlayerInterceptProjectiles = settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip"));
-        ContainerMutex = settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip"));
+        AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
+        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
+        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -118,10 +121,16 @@ public sealed class MpSettings
         return value as T;
     }
 
-    // Whether a setting is the server's (the host's) to set: the session's rules (ServerSettings) or what the
-    // host alone carries (port, maxPlayers). The settings page asks it as it builds a row, and puts the mark
-    // before the tooltip itself - Localization's serverSide, read in the page's language - so no tooltip's
-    // text carries the mark written into it.
-    public static bool IsServer(string key) => key is "port" or "maxPlayers" or "allowTeamkill"
-        or "playerInterceptProjectiles" or "containerMutex";
+    // A setting declared the server's (the host's) to set - the session's rules (ServerSettings) or what the
+    // host alone carries (port, maxPlayers): the wrap marks it, at the line it's declared on. The settings
+    // page asks IsServer as it builds a row, and puts the mark before the tooltip itself - Localization's
+    // serverSide, read in the page's language - so no tooltip's text carries the mark written into it.
+    private T Server<T>(T setting) where T : ModSetting
+    {
+        _server.Add(setting);
+        return setting;
+    }
+
+    /// <summary>Whether a setting is the server's (the host's) to set: its tooltip carries the server mark.</summary>
+    public bool IsServer(ModSetting setting) => _server.Contains(setting);
 }

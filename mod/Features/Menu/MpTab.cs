@@ -208,10 +208,15 @@ public sealed class MpTab : UIScrollArea
     // A setting's tooltip by its key - with the server mark before it when the setting is the server's (the
     // host's) to set (MpSettings.IsServer): the mark is Localization's "serverSide", read in the language the
     // page is on, so one translation of it serves every server setting and none of their texts carries it.
+    // The whole of it is wrapped here, before it's set: the game breaks a drawn line on spaces only, so a
+    // tooltip in Chinese (no spaces) drew as one long line off its frame - TextWrap breaks where the writing
+    // does.
     private string? SettingTooltip(ModSetting setting)
     {
-        string? tooltip = _texts.Get(setting.Key + ".tooltip");
-        return _settings.IsServer(setting) ? $"{_texts.Get("serverSide")} {tooltip}" : tooltip;
+        string tooltip = _texts.Get(setting.Key + ".tooltip");
+        if (_settings.IsServer(setting))
+            tooltip = $"{_texts.Get("serverSide")} {tooltip}";
+        return TextWrap.Wrap(tooltip, TextWrap.TooltipWidth);
     }
 
     // A row holds a label and one control, at the game's label / control split.

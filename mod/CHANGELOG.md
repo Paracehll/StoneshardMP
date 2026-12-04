@@ -38,6 +38,10 @@ releases them: the release workflow titles that section with the version, sets i
   had also taken a slot in the log's animation queue (the "delay logs" setting, on by default): left counting lines
   that were gone, the queue ran past the list's start and the log's draw read past it. The queue is put back with
   the rest of what a replay borrowed.
+- **Fixed: a tooltip in a language written without spaces (Chinese) drew as one long line, running off its
+  frame, where English wrapped as it should** - the game's own text wrapping breaks a line on spaces only,
+  and a sentence in Chinese is one unbroken word to it. The settings page wraps its tooltips itself now:
+  between words where the writing has them, between characters where it doesn't.
 - **Changed: the settings page marks a server setting's tooltip itself** - the "[Server Side]" (in English;
   the other languages have their own) before the port, the player limit and the session's rules is read from
   the Localization folder and put there by the page, which knows which settings are the server's to set,

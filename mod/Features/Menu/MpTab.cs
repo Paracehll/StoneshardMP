@@ -131,7 +131,7 @@ public sealed class MpTab : UIScrollArea
     {
         string key = setting switch { ColorSetting colour => colour.Setting.Key, ModSetting saved => saved.Key, _ => "" };
         string label = _texts.Get(key);
-        string? tooltip = _texts.Get(key + ".tooltip");
+        string? tooltip = SettingTooltip(setting);
         switch (setting)
         {
             case ColorSetting colour:
@@ -203,6 +203,15 @@ public sealed class MpTab : UIScrollArea
                 break;
             }
         }
+    }
+
+    // A setting's tooltip by its key - with the server mark before it when the setting is the server's (the
+    // host's) to set (MpSettings.IsServer): the mark is Localization's "serverSide", read in the language the
+    // page is on, so one translation of it serves every server setting and none of their texts carries it.
+    private string? SettingTooltip(ModSetting setting)
+    {
+        string? tooltip = _texts.Get(setting.Key + ".tooltip");
+        return _settings.IsServer(setting) ? $"{_texts.Get("serverSide")} {tooltip}" : tooltip;
     }
 
     // A row holds a label and one control, at the game's label / control split.

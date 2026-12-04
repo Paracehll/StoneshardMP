@@ -4,156 +4,101 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
-- **Fixed: a spell's flight and a flash's glow now show in the other players' games.** A spell's missile in flight
-  (a Jolt's bolt, a Fire Barrage's volley) and flashes like Impulse's second burst around its caster draw in the
-  game mostly as the light pass draws them: the halo the game's `scr_set_lt` registers a light-emitting instance
-  for, laid over its sprite at night - which a dungeon always is. An echo carried only the bare sprite, all but
-  invisible there. The echo now joins the other game's own light pass the way its source joined the caster's: the
-  packet says the source was registered, and `scr_set_lt` puts the echo on the pass, which draws its halo - the
-  sprite's "_lt" twin, or the sprite itself where there is none - with the game's own night, blending and flicker.
-  Protocol 56, so every player needs this version.
-- **The Examine Surroundings skill's sweep is seen and heard by the other players now.** Its searching effect
-  (o_search_effect) is made over its examiner in the examiner's game alone, under no family the streamed effects
-  reached - it streams through EffectManager like any one-off effect now, whichever player searches. Its sound
-  (snd_skill_search) the game plays with a plain audio_play_sound, which none of the sound hooks heard: SoundSync
-  is hooked to the skill's alarm (o_trap_search's, where the game plays it) and sends it, to be played in the
-  others' games from where the examiner stood.
-- **Fixed: a spell's cast animation now plays for the other players, not only its hits.** A client's Impulse (and
-  every spell and skill whose cast is a plain `o_spellbirth` birth - Flame Ring, Stone Spikes, Discharge, a
-  summoning) flashed only in the caster's game: the others saw the hits land on the units and the damage numbers,
-  but never the cast itself, for the birth - the flash that plays over its caster while the spell gathers - is made
-  in the casting game alone and only the birth family's ext branch (o_spellbirth_ext) was among the streamed
-  effects. The plain family streams through the same EffectManager as every other one-off effect now, and an effect
-  two streamed families both reach is sent once, not twice. The scorch and sparks a cast leaves stay unstreamed, as
-  with a burst's.
-- **Players can be attacked directly with "Allow teamkill" on.** A left-click on another player now swings a melee
-  blow at them or locks a ranged shot onto the cell they stand on, and the right-click menu offers the game's own
-  Attack: their stand-in's click events are left to run instead of being made unclickable, and the attack is rolled
-  in the attacker's game in full - the damage and effects it deals going to their game as a spell's do. With the
-  setting off, a stand-in is unclickable again and an attack on them is stopped, as it always was. Auto-targeting
-  still never locks onto players either way.
-- **Fixed "Player intercept projectiles" off not always keeping a shot off a player.** The filter on the game's
-  line-of-fire scan (the shot swinging onto a unit on its way) is now backed by a last check where every arrow,
-  bolt and thrown thing is born (`scr_throw`): a shot whose target came out as one of ours without the shooter
-  having aimed at one is re-aimed at what was aimed at.
-- **Fixed a crash picking up ground loot on a client ("Data structure with index does not exist" in
-  `scr_inv_atr`, through `scr_take_loot`).** Items the mod makes from another game's saved state kept an item data
-  map whose structures inside - a bag's contents list, a weapon's attribute lists - still belonged to the saved
-  map the mod had built them from, and that map is destroyed once the item is made: the structures died with it.
-  The game's own pickup copies an item's data into the inventory's item and reads it unguarded, so picking such an
-  item up stopped the game. The same held for sending: saving an item's state cloned its data shallowly into the
-  saved map, and destroying that map took the live item's structures too. Both paths now cut the item data's hold
-  loose before the saved map is destroyed, so an item - made or sent - keeps data of its own, as a vanilla item
-  does.
 
-- **A new setting, "Allow teamkill" (off by default): whether an attack or a spell that reaches another player
-  deals its damage and puts its status effects on them.** The harm is sent to their game as it is dealt - a
-  spell's damage worked out against their stand-in here, taken by their real character there; a status effect
-  (a stun, a burn, a debuff) the same way, with their own immunities applying on arrival. It goes both ways
-  between any two players, and a summon of theirs is hit as its caster's. Off, a player's hand passes through
-  the others untouched. The setting is the server's: the host's word is put out to the session as it's set and
-  to each player as they join, and every game runs the rules as the host has them (HostSettingsPacket). Skills
-  that pick their own target never lock onto players either way, but aiming at a player yourself always worked,
-  and now does something. Protocol 55, so every player needs this version.
-- **A new setting, "Player intercept projectiles" (on by default): whether a shot in flight - an arrow, a thrown
-  stone, a bolt, a fireball - may take a player standing on its line of fire as its target, as the game does for
-  any unit on it.** Off, players are filtered out of the game's scan that picks such targets: a shot whose aim
-  was elsewhere passes them by, and a stray miss's deflection never swings onto one either - only an aim at the
-  cell a player stands on finds them (the game returns an aimed target past that scan). This setting is the
-  server's too, as "Allow teamkill" is: the session runs the host's. Whether the hit then harms them is the
-  teamkill setting's say, as it is for every hit.
-- **Movement spells now take another player along: Wormhole and Planar Exchange really move them.** Where the
-  spell dragged their stand-in in our game - into the wormhole's mark, into the place their partner in a Planar
-  Exchange traded with - their game is told, and their real character is taken there the game's own way
-  (scr_change_coordinat, its tile effects with it), their own state sync carrying the move to everyone else.
-  They are taken whatever the teamkill setting is - these spells trade places, they don't harm - but a player
-  mid-walk stays put, as with the menu's Swap: their walk is their own, and the spell missed them. (Planar
-  Exchange's arcane damage and its stun and debuffs on a player follow the teamkill setting; its swap never
-  needed permission.)
-- **Fixed: crossing a map onto a player's cell no longer stops the game.** Where a player arrived, the game
-  now checks the cell they land on: the player already standing there is pushed aside onto the free cell
-  nearest theirs (the game's own swap move, as it pushes an NPC off a tile taken from under it) - and if they
-  can't be moved (mid-walk, mid-menu, in a round), the newcomer steps aside instead, after a moment's wait.
-  Two units on one cell is what the game's position grid can't carry.
-- **Fixed: a `System.ObjectDisposedException` at the script boundary ("This game array or struct was
-  disposed"), which the same crossing - and a wormhole's pull - could bring up.** The targeting hooks handed
-  the game back a target array they had already let go of; they now only rebuild the result when a player was
-  actually filtered out of it, and never let go of an array that goes back to the game.
-- **You now see a "?" over another player who is out of your vision, and over enemies another player has seen or
-  heard that you have no information of yourself.** What each player senses where they are - the units they see,
-  and those a "?" (the game's hearing indicator) stands over - is told to the others in the place; a unit only
-  someone else senses is marked with the game's own "?" for as long as they sense it, so the party shares what it
-  knows without anyone seeing through another's eyes. The marks are the game's own lasting-"?" kind: they show only
-  while their owner stays unseen, fade the moment it shows, and never carry Pathfinder's heard-enemy debuff.
-  Protocol 54, so every player needs this version.
-- **Fixed: a nameplate's size slider only moved the name higher or lower, and its opacity slider did
-  nothing.** The name was drawn with a call that cannot scale text, so the size setting only changed how far
-  above the player it sat; and the opacity was packed into a colour's top byte, which the game throws away.
-  The name now grows with the size setting while staying anchored over the player's head (its bottom keeps
-  the same height, so bigger names reach higher, not further away), and the opacity is set the way the game
-  sets alpha.
-- **On hover, the loot key shows every player's nameplate.** Holding the game's loot-highlight key (Left Alt
-  by default, as it's rebound in the settings) shows all nameplates at once, the way it highlights the loot
-  around you - no need to point at each player to read their name.
-- **Fixed: a nameplate could hide behind a building - or sit over the game's menus.** A player's name (and
-  their speech cloud) drew in their stand-in's own Draw, which shares the unit's depth: a house or wall sprite
-  in front of them covered it, and drawing it above everything instead put it over the black screen, the menus
-  and the map. They now draw on the game's own floating-name layer - the depth its loot and container tags use
-  - over the world, under the UI.
-- **A nameplate can be moved off its spot over a player's head.** Two new sliders on the MP tab, "Nameplate X
-  offset" and "Nameplate Y offset", shift every player's name from where it hangs, in steps of five pixels
-  (0 is the old spot; minus moves it left or up), so it can clear tall gear or sit where you want it.
-- **Nameplates are now a choice instead of a checkbox: Off, On hover, Always show.** "On hover" shows a
-  player's name only while the cursor is over them (their cell, as the game's position grid has it); "Always
-  show" is the old toggle's on, and is the default. The dropdown's options show in the player's language
-  (ChoiceSetting saves by the option's text, so a language change gives way to the default again).
-- **Changed: the MP tab's settings are now built from the mod's setting definitions.** Clicking the MP tab shows the options top to bottom in the Settings menu itself, with no extra window or sub-tab. Each option gets the control its setting declares - a checkbox for a toggle, a slider for a range, a text box for a name or a typed number - and its label, value, range and formatting all come from the setting object, so changes save as they are made and the page stays correct when an option is added or changed. The page scrolls itself, with its scrollbar on the strip where the menu paints its own, and the menu's scrollbar logic is left untouched; text fields use the game's own text input (click to focus, Enter to submit), and a nameplate colour can still be entered as `0xRRGGBB`.
-- **Multiplayer settings are reachable from the game's Settings menu (Esc -> Settings -> MP tab).** The MP tab shows the mod's settings alongside the vanilla tabs (General, Graphics, Audio...), in addition to the Mods window page.
-- **Language selection is now fully automatic.** The mod no longer has a "Language" setting - it reads the game's current language directly and uses that for menu text (Follow, Stop following, Swap Position). No user action needed.
-- **Fixed: a player who left could remain in the room, sometimes as several copies.** An off-screen stand-in is culled,
-  not gone, so it no longer causes a replacement to be made. Leaving now removes every copy of that player's stand-in,
-  including culled ones, from the room and the game's unit lists. Summon stand-ins use the same lifetime and removal
-  rules.
-- **Context menu options are now localised.** "Follow"/"Stop following" and "Swap Position" on another player's
-  right-click menu show in the player's language (Chinese: 跟隨/停止跟隨, 交換位置). The game's own "Swap" text
-  comes from global.context_menu so it always matches the selected language.
-- **Arrows, bolts, sling shots and thrown nets are seen flying in every player's game.** A shot was drawn only in the
-  shooter's game: the others saw the damage land with nothing arriving. The projectile in flight is now shared like
-  other effects - a harmless copy drawn from the shooter's, which hits no one there (the damage each game takes was
-  already its own).
-- **Players can swap places from the right-click menu.** "Swap" on another player's character - the game's own option
-  for a character in the way - trades your cell with theirs when you stand beside them: you take the cell they're on,
-  they take the one you've left, and it costs a turn where turns are counted. Protocol 52, so every player needs this
-  version.
-- **Fixed: the host could crash after dropping an item.** Ground loot is no longer serialized before its item data is
-  ready, and a drop skipped for that reason is tried again on a later pass instead of being marked as sent. Paper-map
-  updates from another player also no longer run the local map button's synchronous room/save work during a drop.
-- **Fixed: a client picking up an item could make the host report a `NullReferenceException` in `PlayerManager.Step`.**
-  A player's stand-in now moves through the occupancy grids when its cell changes, with a periodic settle for a cell
-  that was occupied before, rather than needlessly snapping and reading its old cell every frame.
-- **Fixed: the game's action log on clients was incomplete.** The mod now shares every action-log line a game makes
-  during a frame with the other players in the same place ("Share Frame Logging"), instead of only the lines attached
-  to a few attack packets. A client sees the owner's real skill and spell lines - a fireball's cast and hit, an
-  enemy's `橫掃` rather than the plain `擊打` a replayed attack would report - and lines no longer echo or duplicate.
-  Protocol 51, so every player needs this version.
-- **Fixed: clients still took no damage from arrows, thrown items and area attacks.** The game skips a player's stand-in
-  in the checks that decide what a shot or a spell can hit, so no damage ever reached the code that sends it to the
-  player's own game. Stand-ins now read as damageable and sit on their cells as ordinary enemies, so those hits land on
-  the real character with its own health and gear. They stay unclickable.
-- **Damage and healing text from other players is shown** at the entity it belongs to - a player, a creature or a
-  breakable object - in the game's own style and colour. A hit sent to another game shows one number there, not one
-  from each game. Protocol 49, so every player needs this version.
-- **Fixed: a client took no damage from the owner's projectiles, spells and thrown items** when they weren't ordinary
-  attacks. The owner now sends what the hit took off the player's stand-in to the player's own game, where their real
-  character or summon takes it with its own health, armour and dodge.
-- **Units and other players can be inspected while waiting in a shared round.** Looking at one with Shift-click, and
-  the Explore option on its right-click menu, now work when it isn't your turn; talking, trading, following and
-  attacking still wait for that turn.
-- **Fixed: a skill cooldown shown over an enemy's copy could stay at the count it was made with.** The owner's remaining
-  turns are now sent with each unit in the roster and put on the copy, so its icons count down as the owner's do.
-- **Sounds made by another player are now heard from their character** - a shout, a bow or sling drawn while aiming
-  (its loop, until the shot is let go), the shot itself, and the other positional sounds of their character and
-  what they own. Before, only the game that made a sound played it. Protocol 53, so every player needs this version.
+- **Fixed: what one player put into a container or a cooking fire never reached the others while they watched -
+  it took a closing of the window, and containers' contents could multiply on the ground** - most items (food,
+  potions, arrows, maps: everything with a kind of its own) were told to the others under the name their data
+  carries ("map_osbrook"), and that name is no object's: the game's loader took it for a weapon's key and made
+  nothing of the telling, so every change of such an item was lost until a full telling of the window, and a
+  container whose contents came as another game's telling came out short of them. Items are now named as the game's
+  own save names one (the object's name; only the one bare o_inv_slot item - a weapon, whose kind the data carries -
+  by the idName in it), and the loader makes what was told. Where a telling still can't be made, ours that made way
+  for it goes back where it stood instead of being told of again in another cell and the cell said empty - which
+  had the item in both games' hands, or in neither. A change to what a cell holds where the item stayed in its
+  place - a like item put onto a stack, growing it - is now said as well, and a thing moved within the window says
+  the cell it left: both were unsaid before, the stack doubled and the item in both hands once a full telling had
+  both games remake it. A made item's data comes as it was sent and stays as it came (its uses left and its look put
+  back on the item itself), and an item that didn't live through being made is left out rather than remembered, so
+  the other game's copy is never taken for gone. Containers whose contents were saved under the old names heal the
+  next time either player closes them.
+- **Fixed: a container's contents could be undone by news of it that was older** - the place's owner's catch-up
+  snapshot taken before your close of it reached it could put back what you'd taken out and take out what you'd put
+  in, and two games closing the same chest at once could each be left with their own. Every piece of news of a
+  container's contents now carries a stamp, and a game takes news only if it's newer than what it holds of that
+  container: the last to close it decides, the same way in every game, and the owner's word stands only where nothing
+  newer is held.
+- **Fixed: two players moving things in one container at the same moment could duplicate them or lose them** - both
+  games held their own copy of everything in it, and a change said against stale news simply overwrote what a newer
+  change had already put there: two games putting into the same cell left only one of the two items, and two moving
+  the same item to different cells could end with it in both their pockets. A change now says what the cell held as
+  its sender believed it, so stale news is known stale: two words for one cell are settled the same way in every game
+  - whoever's slot is the earlier keeps the cell, and what the later had there moves aside (another cell of the
+  window, else the player's pockets, else the ground), never destroyed for losing its cell. Two games taking, or
+  swapping, the same item in the same moment settle as they did: the later slot's copy is taken back.
+- **Fixed: a chest closed just as the share between you flickered could lose its news for good** - the others' states
+  a moment behind, a room changing, the connection blipping, and what you'd put in was nowhere but your own game. A
+  close is now kept till it's gone: what's in it is read once its window is well shut, sent once the session carries
+  it, and said again when players come together, for whoever missed it. News that can't be put in its container yet
+  (off screen) is kept and tried until it goes in - of several, the newest kept - and only a container that will
+  never take it is, said in the log. Chests, barrels, tombs and cooking fires.
+- **Added: cooking fires and the caravan's storage are used together, not one player at a time** - another player
+  cooking at a fire no longer shuts your cooking window: many may cook at one fire at once, the pot and what's around
+  it going between the windows cell by cell (and settled the way containers' cells are, when two reach for the same
+  spot), what each left saved in the fire as each window closes - the last to close it deciding, by stamp. The
+  caravan's storage too: many may have it open at once (its four tabs shared like containers' cells, under keys of
+  their own), and what changes a tab outside any window - fodder taken for the horses, gold counted out - goes to the
+  others as it's noticed, instead of waiting for the one using it to come out. Protocol 58, so every player needs
+  this version.
+- **Added: the multiplayer settings have a tab of their own in the game's Settings menu** (Esc -> Settings), next to
+  the game's own tabs, as UI+ adds its "UI+": your name and name tags, party frames, and the host's port and player
+  limit. The tab places itself below whatever tabs are already in the column - the game's own and other mods' (MSL's,
+  UI+'s) - rather than a fixed slot, and its texts follow the game's language (English and Chinese). They're
+  still on the mod's page in the Mods window too, and both show the same settings.
+
+## 0.6.1
+
+- **Fixed: places another player found stayed a "special location" on your map** (#62), with that as their name
+  when you came near. Finding a place takes its rumour off the map, but only in the finder's game, and a tile with a
+  rumour is always shown as the rumour. Rumours are now taken off, and put on, for everyone, and one left on a place
+  already found is taken off when anyone comes onto it.
+
+- **Less work every frame for each other player** (#38). Each other player's character re-did all of its setup every
+  frame - taking itself out of the turn order (a walk through every unit there), its cell, its fixed values, its
+  resistances, its light - a few milliseconds per player, all session. That's now done twice a second, and its cell
+  only when it moves. Hosting with nobody else in, your own state isn't read every frame either. (The slowdown that
+  built up the longer you played, in single player too, was in StoneForge: fixed in StoneForge 0.9.17.)
+
+- **Fixed: the caravan's chickens, horses and dummies could vanish, and the coop stop laying** (#75). A player who
+  had only followed the host into the camp sent the camp back as their game saved it - without the units the host's
+  game runs - and the host took it. They now send the host's camp back instead.
+
+- **Fixed: the game could crash entering the caravan camp, and a campfire's pot and its contents could vanish**
+  ("Data structure with index does not exist", in `o_campfire01`, #82). The camp's containers were sent between games
+  with the sender's own numbers for their items, which mean nothing in another game. They're now sent as the items
+  themselves, and a campfire's items are checked before it looks at them.
+
+- **Fixed: caravan updates failing at every unit in the camp** ("caravanDataMap.roomMap...callerId couldn't be taken",
+  #73). Each unit's empty `callerId` couldn't be read from the update and is now left out. Protocol 48, so every
+  player needs this version.
+
+- **Fixed: a player listening in on someone else's conversation couldn't leave it** - neither Esc nor [Stop listening]
+  closed the listener's window, only the talker ending their conversation did. Esc is now read by the mod itself (the
+  game's own Esc on a dialogue goes through `scr_dialogue_advance`, which the listener's window doesn't take), and
+  [Stop listening] is also found by its label. Starting and stopping listening is now logged ("Talk: ...").
+
+- **Fixed: "Packet receive failed" (an SEHException in `MapFogSync.Chart`) for a client joining the host's world.**
+  The host's paper map reached the client before the client's own paper map was made, and the game's
+  `scr_globalmapPaperUpdateArray` threw. The tiles are now kept until the client's paper map exists
+  (`scr_globalmapPaperExists`), then charted; a failure there is logged instead of dropping the packet.
+
+- **Fixed: a chest another player had unlocked and opened was still locked for you**, and had to be picked again. A
+  container another player opens or closes where you are, or that the place's owner sends as opened, now has its lock
+  (`is_lock`) cleared in your game too, as building entrances already were.
+
+- **Fixed: a contract another player turned in just vanished from your journal.** It's now listed as completed, as
+  the game lists its own, with a line in the action log (`Contract completed (village): another player turned it in`).
+- **Changed: everyone who had a contract gets its reward when one player turns it in** - the same gold as the one
+  who turned it in, said in the action log. Not when catching up on joining.
 
 ## 0.6.0
 

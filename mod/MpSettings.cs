@@ -117,4 +117,11 @@ public sealed class MpSettings
         _byKey.TryGetValue(key, out var value);
         return value as T;
     }
+
+    // Whether a setting is the server's (the host's) to set: the session's rules (ServerSettings) or what the
+    // host alone carries (port, maxPlayers). The settings page asks it as it builds a row, and puts the mark
+    // before the tooltip itself - Localization's serverSide, read in the page's language - so no tooltip's
+    // text carries the mark written into it.
+    public static bool IsServer(string key) => key is "port" or "maxPlayers" or "allowTeamkill"
+        or "playerInterceptProjectiles" or "containerMutex";
 }

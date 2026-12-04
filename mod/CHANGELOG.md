@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Changed: the settings page marks a server setting's tooltip itself** - the "[Server Side]" (in English;
+  the other languages have their own) before the port, the player limit and the session's rules is read from
+  the Localization folder and put there by the page, which knows which settings are the server's to set,
+  instead of being written into every tooltip's text - so a translation of the mark serves all of them, and
+  the English one says "Server Side" as the others do.
 - **Added: a container mutex lock, at the host's word** - the multiplayer settings' "Enable Container Mutex Lock"
   (the host's setting is the session's, as the other rules are): when it's on, only one player at a time has a
   container open - another player's opening of one that's someone's stops before it starts (the game's own opening

@@ -1,46 +1,26 @@
 Feat (改善遊玩體驗)
 (Done) 與其他玩家交換位置 -> 右鍵選單 Swap，沿用遊戲內 scr_change_coordinat 交換位置的程式
-
-- 添加遊戲內設置(Setting->Mods->Multiplayer(新增此項目))，提供動態設定
-  - 調整 Nameplate 顯示、大小、顏色、透明
-  - 調整 遊戲內logging 的顯示(是否顯示其他玩家的) 
-
-- 修復 MP setting: 
- (Done) 1. slider 沒有反映數值(current、max 皆為 0)，且 slider 的 拖動項 在 slider bar 下方
-         -> 建立時由 mod 端套用數值到滑桿位置與 bar 顯示（當前值於 bar-left、最大值於 bar-right，類似 UI+ 速度滑桿）
- (Done) 2. Tab 結尾添加空換行控制項 -> Spacing(page, depth, height);
- (Done) 3. Checkbox 建構問題修復 -> All checkboxes now build correctly with proper event hooking
- (Done) 4. TextBox 實作完畢 -> 玩家名稱與名牌顏色可編輯，Enter 確認，Esc/點他處取消
+(Done) 添加遊戲內設置(Setting->Mods->Multiplayer(新增此項目))，提供動態設定
+(Done) 可以對其他玩家使用特定技能/魔法，例如維度錯換、蟲洞 -> CombatSync: 法術移動對方的替身時送 PlayerTeleportedPacket，對方遊戲以 scr_change_coordinat 移動其真實角色（狀態同步自動擴散給其他人）；配合 allowTeamkill 設定（關閉時不造成傷害/異常，開啟時傷害與異常經 PlayerHitPacket/PlayerEffectPacket 同步）
+(Done) player intercept projectiles 設定(預設開) -> 開: 拋射物可鎖定彈道上的玩家(如 Vanilla)；關: TargetingSync 過濾 scr_projectile_scan_tiles 中的玩家，彈道無視玩家、miss 偏移也不轉嫁，刻意瞄準其所在格子仍有效(scr_projectile_target 的 fallback 回傳瞄準目標)
+(Done) Server 端有效 -> ServerSettings: host 透過 HostSettingsPacket 廣播設定(變更時與玩家加入時)，所有遊戲依 host 的值運作；tooltip 加 [Server Side]/[伺服端] 前綴(port、maxPlayers 亦標註)
 
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
- (Done) 可以對其他玩家使用特定技能/魔法，例如維度錯換、蟲洞 -> CombatSync: 法術移動對方的替身時送 PlayerTeleportedPacket，對方遊戲以 scr_change_coordinat 移動其真實角色（狀態同步自動擴散給其他人）；配合 allowTeamkill 設定（關閉時不造成傷害/異常，開啟時傷害與異常經 PlayerHitPacket/PlayerEffectPacket 同步）
- (Done) player intercept projectiles 設定(預設開) -> 開: 拋射物可鎖定彈道上的玩家(如 Vanilla)；關: TargetingSync 過濾 scr_projectile_scan_tiles 中的玩家，彈道無視玩家、miss 偏移也不轉嫁，刻意瞄準其所在格子仍有效(scr_projectile_target 的 fallback 回傳瞄準目標)
- (Done) allowTeamkill / playerInterceptProjectiles 改為 Server 端有效 -> ServerSettings: host 透過 HostSettingsPacket 廣播設定(變更時與玩家加入時)，所有遊戲依 host 的值運作；tooltip 加 [Server Side]/[伺服端] 前綴(port、maxPlayers 亦標註)
 
- (Done) allowTeamkill增加: 允許遠程攻擊鎖定"有玩家在的cell"、允許近戰攻擊直接攻擊玩家
-         -> CombatSync: 開啟時分身的點擊事件不再被攔截(o_enemy Mouse_4/Mouse_5 不設 Unbreakable)，左鍵可直接攻擊玩家(近戰 scr_two_hands_attack 揮擊、遠程 scr_throw 鎖定其所在格子)，右鍵選單亦出現攻擊；scr_attack 對我方(玩家/召喚物)的攻擊不再被 AttackOnPlayer 攔截，在攻擊方遊戲完整結算，傷害與異常經 scr_simple_damage/scr_effect_create 既有路徑以 PlayerHitPacket/PlayerEffectPacket 同步。關閉時行為照舊(分身不可點擊、攻擊被攔截)；自動鎖定仍一律排除玩家(TargetingSync)
+
 
 
 Fix (輕微影響遊玩)
 (Done) 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
-(Done) 拋射物沒有渲染，只有結果(傷害)有傳遞 -> 箭/弩箭/投石/投網 (o_arrow: scr_throw，投石索的 o_inv_ammo_stone/metal/bullet 也是 o_arrow) 由 EffectManager 串流飛行；投擲物品/炸彈本來就由 LootSync 沿弧線飛行
-(Done) 添加翻譯映射表，將 "Follow(跟隨)"、"Swap Position(交換位置)" 加入
-(Done) 其他玩家的動畫(例如受攻擊後仰)、特效(例如升級、探查、吼叫)沒有同步
 (Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
 (Done) client 發射的火球擊中物體時沒有渲染傷害數字
-(Done) 技能 Impulse 的發動特效沒有同步到 client -> host，host 只有看見生物被命中的特效 -> 法術/技能的施放動畫(o_X_birth，scr_cast_spell/scr_cast_aoe_spell 產生的 "birth"，例如 Impulse 施法者身上的爆發)只有施法方的遊戲會造，且其家族 o_spellbirth(僅 ext 家族 o_spellbirth_ext 在列)不在 EffectManager 串流根中；加入 o_spellbirth 統一由 EffectManager 串流(其他遊戲只收傷害封包、不會自造 birth，不會重複)，並對同時命中多個串流根的特效去重(每實例每幀只送一次)
-
- (Done) 法術飛彈(如 Jolt 電束)在遠端看不見飛行、Impulse 第二段的施法者閃光也看不見 -> 這類特效(呼叫 scr_set_lt 者)在遊戲裡主要靠 light pass 的光暈呈現(sprite_index_lt，夜間加法疊加，地城恆為夜間)，echo 只帶裸 sprite 在暗背景上等於隱形 -> EffectPacket 加「來源已註冊 light」旗標，收端對 echo 呼叫遊戲自己的 scr_set_lt，讓對方遊戲的 light pass 以原有邏輯(夜間判定、混合、模糊、閃爍)畫出光暈 (protocol 55 -> 56，兩端都要更新)
- (Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
- (Done) 修復: 其他語言(如中文字)在 StoneForgeAPI 的 tooltip 視窗中無法換行，但英文可以 -> 遊戲的 draw_text_ext 只依空格斷行，整句中文被當成一個不可斷的單字。mod 端以 TextWrap 在設為 tooltip 前先斷行(有空格在字詞間斷、沒有就逐字斷)；merge (2c479f8f) 後失效的原因是 AddSetting 裡的 SettingTooltip 呼叫在 fixes-2 被換掉(見下)，merge 時兩邊各改不同行、git 自動合併不報衝突，帶回會斷行的方法卻沒人呼叫。現已重新接回 AddSetting -> SettingTooltip
+(Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
+(Done) 不同玩家可以同時打開一個容器，並對物品進行操作(須注意網路競態)
 
 - client 發射的火球動畫只有一發 (實際上有三發火球，只有動畫異常)
-
-
 - 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示該玩家的圖示
 - 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能 Pathfinder 的同種問號))、完全(其他玩家的視野範圍也算作視野距離) 
-- client 讀檔機制重作，避免重頭開始->
-- 不同玩家可以同時打開一個容器，並對物品進行操作(須注意網路競態)
+
 
 
 
@@ -49,12 +29,24 @@ Error (嚴重影響遊玩)
 (Done) host 丟下物品時，host 報錯
 (Done) 多重玩家實例錯誤，client離開後沒有清除
 (Done) 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
-(Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家排到最近空格子上(或是將物體推擠開)
-         -> PlayerManager.Yield: 新玩家的分身在我們的格子上被建立時, 原地玩家(先在場者)以 scr_change_coordinat 被推擠到最近空格(走路中/選單中/回合中不推)
-         -> PlayerManager.StepAside (後備): 舊玩家推不動時, 進入地點的新玩家稍等後自己以 scr_change_coordinat 排到最近空格
-         報錯本体為 TargetingSync 把 `using` 過的 GmArray 回傳給遊戲 (script boundary 的 ObjectDisposedException), 已改為不再 Dispose 回傳的陣列
+(Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家推擠開
+(Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家) -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
+(Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
 
- (Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家)
-         -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
 - 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)
- (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
+
+
+
+```
+稍微玩了玩发现好几个bug：
+1.血肉魔像有概率非主机击杀不会死，会留1%血一直自爆
+2.曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
+3.一起行动的时候有概率回合数飞速渡过
+4.修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死
+5.烟雾弹和毒烟会导致一片区域视野丢失（除了触发烟雾和毒气的人
+6.情境斗志一个人挨打全队一起掉
+7.人质出本如果有另外一个玩家出本会直接消失
+8.客机不能回睡觉的神智和斗志
+9.队友的光源只能照自己，其他人看不见
+10.野外死了装备很快消失
+```

@@ -21,23 +21,21 @@ public sealed class MpTab : UIScrollArea
     {
         ("Multiplayer", new[] {
             "name",
-            "showNames",
+            // "showNames",
             "partyFrames"
         }),
-
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)
         ("Player", new[] {
-            "allowTeamkill",
             "attackPlayerColor",
+            "allowTeamkill",
             "playerInterceptProjectiles"
         }),
 
         ("World", new[] {
             "containerMutex"
         }),
-
 
         ("Nameplates", new[] {
             "nameplateEnabled",
@@ -52,7 +50,6 @@ public sealed class MpTab : UIScrollArea
             "showOtherPlayersLogs" 
         }),
 
-        
         ("Hosting", new[] {
             "port",
             "maxPlayers"
@@ -129,8 +126,13 @@ public sealed class MpTab : UIScrollArea
     // one case here; nothing else on the page needs to know its key or its value.
     private void AddSetting(object setting)
     {
-        string key = setting switch { ColorSetting colour => colour.Setting.Key, ModSetting saved => saved.Key, _ => "" };
+        ModSetting? of = setting switch { ColorSetting colour => colour.Setting, ModSetting saved => saved, _ => null };
+        string key = of?.Key ?? "";
         string label = _texts.Get(key);
+        // A server setting's short mark before its label, as the long one is before its tooltip (SettingTooltip):
+        // "[S] Allow teamkill" - the row says at a glance whose word the setting is.
+        if (of is { } mod && _settings.IsServer(mod))
+            label = $"{_texts.Get("serverSide.short")} {label}";
         string? tooltip = setting switch { ColorSetting colour => SettingTooltip(colour.Setting), ModSetting saved => SettingTooltip(saved), _ => null };
         
         switch (setting)

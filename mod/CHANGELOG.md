@@ -5,6 +5,15 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Changed: the multiplayer menus, dialogs and status messages follow the game's language** - the Multiplayer
+  screens (Host Game, Join Game, Join a Friend and the rest), the join and Steam dialogs, the players' panel with
+  its kick button, the session's statuses (hosting, connecting, version mismatch, who joined and left), the death
+  screen's choices, the party frames and turn order, the sleep's black screen, and the Follow menu entries say
+  their texts by the Localization folder now, in English and Chinese, as the settings page already did.
+- **Fixed: a chest another player had unlocked and opened was still locked for you** - the fix 0.6.1 made was lost
+  in the rework of container sharing, and a container another player opens or closes where you are, or that the
+  place's owner sends as opened, has its lock (`is_lock`) cleared in your game again, as building entrances already
+  were.
 - **Fixed a player being attackable outside one's own turn with "Allow teamkill" on.** The hold that lets a waiting
   player inspect another (the game's Shift-click card) stood on the stand-in's click event itself, and teamkill on,
   that event carries the click-attack too: the round's gate was held open for the blow, so a left-click or the

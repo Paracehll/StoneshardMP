@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
+using System.Text.Json.Nodes;
 using StoneForge;
+using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
@@ -37,12 +40,28 @@ public sealed class CaravanSync
     private int _frame;
     // The caravan keys that have failed to be taken (each said once).
     private readonly System.Collections.Generic.HashSet<string> _failedKeys = new();
+    // A client: the camp as the host last sent it (its keys in CampKeys, portable JSON), and whether our game last saved
+    // the camp while following the host there. Following, our copies of its units - horses, dummies, the coop's
+    // chickens - are taken away (the host's are the real ones: AreaUnits), so the camp our game saved as we left had
+    // none; sent to the host, which took it, the chickens were gone for everyone the next time the caravan set up there,
+    // and the coop's eggs stopped (#75). What we send then has the host's camp in it instead.
+    private static readonly string[] CampKeys = { "roomMap", "chickenTimestampsList" };
+    private readonly AreaOwnership _ownership;
+    private JsonObject? _hostCamp;
+    private bool _campFollowed;
 
-    public CaravanSync(ModContext context, Session session, Func<bool> inSharedWorld)
+    public CaravanSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
+        _ownership = ownership;
         _inSharedWorld = inSharedWorld;
+        // (The camp saved as it's left: whether we were only following there.)
+        context.OnCode("gml_Object_o_caravanSaver_Other_10", before: (_, _) =>
+        {
+            _campFollowed = _session.Mode == Session.SessionMode.Client && _ownership.Role == AreaRole.Follower;
+            return false;
+        });
         session.On<CaravanDataPacket>(ReceiveData);
         session.On<CaravanMovedPacket>(ReceiveMoved);
         // (The world map's caravan travel - riding with it, or sending it by pigeon: only the host's.)
@@ -61,6 +80,8 @@ public sealed class CaravanSync
     public void Clear()
     {
         _state = _present = "";
+        _hostCamp = null;
+        _campFollowed = false;
     }
 
     private bool Ready => _session.Connected && _inSharedWorld() && SaveData.Available;
@@ -104,7 +125,32 @@ public sealed class CaravanSync
         if (json == last && !(host && fresh && _session.Players.Any()))
             return;
         last = json;
-        _session.Send(new CaravanDataPacket(JoinCompression.Compress(json)), host ? Session.Everyone : 0);
+        // (The camp's containers' items as their contents, not our numbers for them: ItemLists.)
+        string sent = WithHostCamp(ItemLists.Portable(json));
+        _session.Send(new CaravanDataPacket(JoinCompression.Compress(sent)), host ? Session.Everyone : 0);
+    }
+
+    // A client: the camp as the host sent it, kept (see _hostCamp).
+    private void KeepHostCamp(string json)
+    {
+        if (JsonNode.Parse(json) is not JsonObject given)
+            return;
+        var camp = new JsonObject();
+        foreach (string key in CampKeys)
+            if (given[key] is { } part)
+                camp[key] = part.DeepClone();
+        _hostCamp = camp;
+    }
+
+    // What a client sends: the camp as the host last sent it, if our game saved it while only following there.
+    private string WithHostCamp(string json)
+    {
+        if (!_campFollowed || _hostCamp == null || _session.Mode != Session.SessionMode.Client
+            || JsonNode.Parse(json) is not JsonObject state)
+            return json;
+        foreach (var (key, part) in _hostCamp)
+            state[key] = part?.DeepClone();
+        return state.ToJsonString();
     }
 
     private void ReceiveData(RemotePlayer from, CaravanDataPacket packet)
@@ -113,7 +159,12 @@ public sealed class CaravanSync
         // (The host takes a client's; a client takes only the host's.)
         if (!Ready || (!host && from.Slot != 0))
             return;
-        if (Caravan() is not { } caravan || DsMap.FromJson(JoinCompression.Decompress(packet.Data)) is not { } given)
+        string json = JoinCompression.Decompress(packet.Data);
+        if (!host)
+            KeepHostCamp(json);
+        // (The camp's containers' items made ours - another game's numbers for them are nothing here, or another list:
+        // a campfire's pot read one and the game crashed entering the camp, #82 - and what's null left out.)
+        if (Caravan() is not { } caravan || DsMap.FromJson(ItemLists.LocalAgainst(json, caravan.ToJson())) is not { } given)
             return;
         try { Merge(caravan, given, "caravanDataMap"); }
         finally { given.Destroy(); }

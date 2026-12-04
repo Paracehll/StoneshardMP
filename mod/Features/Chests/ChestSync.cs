@@ -103,6 +103,9 @@ public sealed class ChestSync
     private readonly HashSet<string> _sent = new();
     private readonly Dictionary<string, (string Json, long Stamp, int Tries)> _pending = new();
     private readonly Dictionary<string, HashSet<int>> _inUse = new();
+    // Containers another player has opened here: unlocked in our game too (they unlocked or picked it), next time
+    // one is seen on screen.
+    private readonly HashSet<string> _unlock = new();
     private readonly Dictionary<string, Dictionary<int, (string Json, Instance Slot)>> _baseline = new();
     private readonly Dictionary<string, Dictionary<int, Take>> _takes = new();
     private readonly Dictionary<string, Dictionary<int, int>> _writer = new();
@@ -182,6 +185,7 @@ public sealed class ChestSync
         _sent.Clear();
         _pending.Clear();
         _inUse.Clear();
+        _unlock.Clear();
         _baseline.Clear();
         _takes.Clear();
         _writer.Clear();
@@ -214,7 +218,10 @@ public sealed class ChestSync
         if (fresh)
         {
             if (place != _place)
+            {
                 _pending.Clear();
+                _unlock.Clear();
+            }
             _place = place;
             _others = others;
             _sent.Clear();
@@ -257,6 +264,8 @@ public sealed class ChestSync
             if (IsOpen(container))
                 continue;
             string key = KeyOf(container);
+            if (_unlock.Remove(key))
+                TryUnlock(container);
             if (_pending.TryGetValue(key, out var wait))
             {
                 _pending[key] = (wait.Json, wait.Stamp, wait.Tries + 1);
@@ -940,10 +949,27 @@ public sealed class ChestSync
     private void SendPlain(ChestKind kind, string key, int to = Session.Everyone)
         => _session.Send(new ChestPacket(_place!, key, kind, 0, Array.Empty<byte>()), to);
 
+    // Another player opened it: a lock it still has here goes (is_lock, as a picked or keyed lock leaves it - as
+    // EntranceLocks does for buildings).
+    private void TryUnlock(Instance container)
+    {
+        GmValue lockValue = container.Get("is_lock");
+        // (One without is_lock has no lock to undo. A number as placed in the room - o_chest's is 1 - and a bool
+        // once the game has unlocked it itself.)
+        if (lockValue.Kind is GmKind.Real or GmKind.Bool && lockValue.AsBool)
+        {
+            container["is_lock"] = 0;
+            _context.Log($"Containers here: {KeyOf(container)} unlocked, as another player opened it");
+        }
+    }
+
     private void Receive(RemotePlayer from, ChestPacket packet)
     {
         if (!Gm.InGame || Rooms.IsChanging || OurPlayer.State()?.Place != packet.Place)
             return;
+        // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
+        // has opened it, so the same.)
+        _unlock.Add(packet.Key);
         switch (packet.Kind)
         {
             case ChestKind.Opened:

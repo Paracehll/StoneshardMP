@@ -105,12 +105,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     {
         _context = context;
         // The mod's texts follow the game's language through StoneForge's localization: this folder's
-        // Localization\<language>.json, read where they're used via _context.Localization (follow/swap menu
-        // entries, the MP settings tab's labels).
+        // Localization\<language>.json, read where they're used via context.Localization (the MP settings tab's
+        // labels and its page's section titles, the Multiplayer screens and dialogs, the players' panel, Follow, the
+        // session's and joining's statuses, the death screen, the party frames and turn order, and the sleep's black screen).
         var settings = new MpSettings(context.Settings, context.Localization);
         // Add MP settings tab to the game's Settings menu (Esc → Settings).
         new SettingsMenuIntegration(context, settings);
-        _session = new Session(context.Manifest.Version, context.Log);
+        _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
         // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
         // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
@@ -169,7 +170,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex));
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.
@@ -182,7 +183,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
-        _caravan = new CaravanSync(context, _session, () => _join.InSharedWorld);
+        _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
@@ -200,7 +201,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Our name to the others: the setting, or the Steam name.
         string PlayerName() => settings.Name.Value.Trim() is { Length: > 0 } name ? name : SteamName();
         // The main menu's Multiplayer screens (host, join - its dialog -, the game's Play buttons meanwhile, who's in).
-        var join = context.UI.MainMenu.Add(new JoinDialog(_session, settings, PlayerName));
+        var join = context.UI.MainMenu.Add(new JoinDialog(_session, settings, context.Localization, PlayerName));
         // The host keeps everyone's save: a client joins the host's world, or makes a character for it.
         // Which of the world's player slots each player plays: the order they joined in, unless the host swaps them.
         _slots = new WorldSlots(_session);

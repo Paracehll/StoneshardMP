@@ -32,8 +32,16 @@ public sealed class InspectInRound
         // opens even if StoneForge routes a child's event to its own script rather than through the parent's.
         string player = $"gml_Object_{players.ObjectName}";
         HookMenu(context, $"{player}_Mouse_5");
-        // (Shift-click on a stand-in: its generated Mouse_4 calls event_inherited(), which opens the inspect card.)
-        context.OnCode($"{player}_Mouse_4", before: (_, _) => Hold(), after: (_, _) => Release());
+        // (Shift-click on a stand-in: its generated Mouse_4 calls event_inherited(), which opens the inspect card. Only
+        // that - teamkill on, the very same event carries the click-attack too, and holding the gate open for it would
+        // let a blow land outside our turn. The game marks the card to open before the click - the cursor's shift or
+        // KO hover sets unit_inspect_id - so an attack click leaves the gate to the round, as any action's.)
+        context.OnCode($"{player}_Mouse_4", before: (self, _) =>
+        {
+            if (Instance.Of(Game.Global["unit_inspect_id"]).Equals(self))
+                Hold();
+            return false;
+        }, after: (_, _) => Release());
 
         // Only Explore while we wait. The game leaves an empty argument out of the menu (case "": break).
         Scripts.scr_create_context_menu.Before(context, call =>

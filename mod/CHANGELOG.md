@@ -5,6 +5,39 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed a player being attackable outside one's own turn with "Allow teamkill" on.** The hold that lets a waiting
+  player inspect another (the game's Shift-click card) stood on the stand-in's click event itself, and teamkill on,
+  that event carries the click-attack too: the round's gate was held open for the blow, so a left-click or the
+  right-click menu's Attack landed mid-someone-else's-turn. The hold now covers only the inspect click - the game
+  marks the card to open before it - and an attack click waits for the round like any action.
+- **With "Allow teamkill" on, a player can now be attacked only in the game's attack-select mode, and draws the
+  attack outline while it's held**, as any enemy does: until now their stand-in took a left-click (or the
+  right-click menu's Attack) whenever the setting was on, and the game drew them no highlight - it takes their
+  neutral stand-in for no target at all, and its own highlight has nothing to copy (a stand-in's look is drawn by
+  the mod, not the game's compositor). Now the stand-in's click events run only while the mode is held - the
+  ATTACK_MODE key (Ctrl by default) or the aggressive stance - the menu offers its Attack only then, and the game's
+  attack highlight shows on the one under the cursor, as it does on any enemy; a menu's Attack left open from while
+  the mode was held does nothing once it's let go. Off, or out of the mode, they read as teamkill-off stand-ins: no
+  attacks, no outline - Shift-click inspect and KO inspect untouched.
+- **The attack a player may take now wears the "Attack player colour"** - a new multiplayer setting (the Player
+  section, each screen its own; hue and brightness sliders with the colour previewed in a small rectangle at the
+  row's end, the game's attack red by default): the outline and its overlay on a player under the cursor in the mode take it, and
+  so does the game's attack cursor over them - drawn solid in the colour on the game's own cursor sprite, and on
+  the native cursor sprite where the video settings use one. And the cursor reads them as the game reads any unit
+  now: the game's enemy cursor made a player under it the attack cursor whatever the mode (their stand-in carries
+  the enemy's flag), so merely hovering a player looked like picking a fight - out of the mode, or teamkill off,
+  the plain cursor stands, the attack cursor only where an attack may land. The inspect magnifier (Shift-hover, a
+  KO) is untouched either way.
+- **Fixed the colour settings showing every colour red and blue swapped.** The nameplate colour (and now the
+  attack-player colour too) is a 0xRRGGBB value - but the game's drawing reads its colours the other way about,
+  red in the low byte: the nameplate's default 0xFFFF00 came out cyan, not yellow. The values' meaning is
+  unchanged; what the game does with them is now right (saved colours keep working, and now show as typed). The
+  nameplate colour picks on the same sliders-and-preview row the attack-player colour does.
+- **Fixed: the game's action log could error the moment a blow landed ("trying to index a variable which is not an
+  array")** - the lines a replay of another game's hit or attack makes here are thrown away again, but each of them
+  had also taken a slot in the log's animation queue (the "delay logs" setting, on by default): left counting lines
+  that were gone, the queue ran past the list's start and the log's draw read past it. The queue is put back with
+  the rest of what a replay borrowed.
 - **Added: a container mutex lock, at the host's word** - the multiplayer settings' "Enable Container Mutex Lock"
   (the host's setting is the session's, as the other rules are): when it's on, only one player at a time has a
   container open - another player's opening of one that's someone's stops before it starts (the game's own opening

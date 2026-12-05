@@ -5,6 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **A player's dropped things survive a place's loot respawn, and a "Player item retention" rule (the World section,
+  the host's) can clear each one on its own clock.** The game wipes a place's dropped loot whenever the place
+  respawns it - its respawn timers, a dungeon reset, the caravan moving on - so gear dropped where someone died
+  could be gone when they walked back for it. Player drops (and the gear a death drops) are marked as theirs now
+  and spared that wipe, wherever the place is. And the new rule - how many turns each stays on the ground, counted
+  from its own drop, -1 (the default) never clearing - keeps the ground from filling up: the place's owner's game
+  clears each marked item as its turns run out and tells the others, one past due when a place loads again is gone
+  before it's seen, and nothing of it is looked at while it lies off screen.
 - **Fixed: joining a place another player was already in could stop the game - usually Mannshire's, the one with
   the most to take over.** Two ways a removed or woken unit could be left reading as gone: a passive skill taken
   with its unit was only marked for the frame's end, and a tick of theirs still that frame - a hive's reading its

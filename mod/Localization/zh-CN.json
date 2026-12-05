@@ -43,6 +43,7 @@
   "showOtherPlayersLogs": "顯示其他玩家的日誌",
   "allowTeamkill": "允許隊友傷害",
   "playerInterceptProjectiles": "玩家攔截拋射物",
+  "itemRetention": "玩家物品保留時間",
   "containerMutex": "容器互斥鎖",
   "serverSide.short": "[S]",
   "serverSide": "[伺服端]",
@@ -65,6 +66,7 @@
   "hoverPlayerColor": "懸浮玩家顏色",
   "hoverPlayerColor.tooltip": "通常狀態下，游標指向的玩家身上顯示的顏色。預設為白色（0xFFFFFF）",
   "playerInterceptProjectiles.tooltip": "開啟時，飛行中的拋射物（箭矢、投石、雷矢、火球...）可以鎖定彈道上的玩家，如同對待其他單位。關閉時，未刻意瞄準玩家所在格子的射擊會無視彈道上的玩家，失手的偏移也不會轉嫁到玩家身上。",
+  "itemRetention.tooltip": "玩家掉落物在地上保留多少回合後被世界清除，每件物品從各自掉落（或最後一次回到地面）起算——死亡掉落的裝備也一樣；-1（預設）代表永不清除。無論數值為何，這些物品都不會被地點重生時的掉落物清空所移除。屬主機規則：整場遊戲統一。",
   "containerMutex.tooltip": "開啟時: 一次只能有一位玩家開啟容器或烹飪的火：其他人開啟已被使用的容器會被拒絕，遊戲日誌會告知目前是誰在使用。關閉時（預設）: 容器、烹飪的火與商隊倉庫可供多人同時使用。",
 
   "menu.hostGame": "主持遊戲",

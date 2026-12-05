@@ -102,6 +102,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
     private ServerSettings _serverRules = null!;
+    private ItemRetention _itemRetention = null!;
 
     public void Load(ModContext context)
     {
@@ -118,7 +119,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
         // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
-            settings.PlayerInterceptProjectiles, settings.ContainerMutex, context.Log);
+            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -228,6 +229,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SaveCheck(context);
         // Live ground loot where players are together: the place's owner's is the real one.
         _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // A player's dropped things kept how long the host's "Player item retention" says, spared the game's
+        // wipe of dropped loot where a place respawns it, each cleared as its own turns run out - the place's
+        // owner's watch (ItemRetention).
+        _itemRetention = new ItemRetention(context, _session, _ownership, () => _join.InSharedWorld,
+            () => _serverRules.ItemRetention);
         // What a place is built with to be picked - herbs, mushrooms, sticks, berry bushes: picked once for everyone.
         _gather = new GatherSync(context, _session, _ownership, () => _join.InSharedWorld);
         // A client dying: back to its checkpoint (the host's last save), what it picked up since dropped where it fell.
@@ -278,6 +284,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
                 ("chests", () => _chests.DevSummary),
+                ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
@@ -287,6 +294,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             {
                 _areaUnits.Clear();
                 _loot.Clear();
+                _itemRetention.Rescan();
                 _gather.Clear();
                 _corpses.Clear();
                 _placeables.Clear();
@@ -345,6 +353,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _world.Clear();
         _transitGuard.Clear();
         _loot.Clear();
+        _itemRetention.Clear();
         _gather.Clear();
         _quests.Clear();
         _contracts.Clear();
@@ -371,6 +380,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Who runs our place, before anything that goes by it.)
             Profiler.Measure(_context, "ownership", _ownership.Tick);
             Profiler.Measure(_context, "loot", _loot.Tick);
+            Profiler.Measure(_context, "item retention", _itemRetention.Tick);
             Profiler.Measure(_context, "gather", _gather.Tick);
             Profiler.Measure(_context, "doors", _doors.Tick);
             Profiler.Measure(_context, "entrances", _entrances.Tick);

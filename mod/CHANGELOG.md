@@ -36,7 +36,8 @@ releases them: the release workflow titles that section with the version, sets i
   place, and the nameplates' instance has no sprite to self-draw. A throwing draw is skipped now, its first
   failure logged; the next frame draws what it can.
 - **Middle-click a settings row: that setting is as it shipped** - the one-setting, no-questions cousin of the
-  game's Defaults button (which asks first and does them all). The control is rebuilt showing the value.
+  game's Defaults button (which asks first and does them all). The control is rebuilt showing the value, the
+  page staying where it was scrolled to.
 - **The Settings menu holds the game's input while it's up** - the game's own no-click (o_gui_no_click, as its
   dialogue and overlays make) over the whole menu, all tabs: the mod's page isn't the game's own GUI, and the
   world behind read clicks and keys meanwhile - a slider drag swung the sword.

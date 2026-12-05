@@ -35,6 +35,16 @@ public sealed class MpTab : UIScrollArea
             "turnScale",
             "turnDirection"
         }),
+
+        ("Nameplates", new[] {
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha"
+        }),
+        
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)
@@ -47,15 +57,6 @@ public sealed class MpTab : UIScrollArea
 
         ("World", new[] {
             "containerMutex"
-        }),
-
-        ("Nameplates", new[] {
-            "nameplateEnabled",
-            "nameplateSize",
-            "nameplateOffsetX",
-            "nameplateOffsetY",
-            "nameplateColor",
-            "nameplateAlpha"
         }),
         
         ("Logs", new[] { 
@@ -87,8 +88,13 @@ public sealed class MpTab : UIScrollArea
 
     // Rebuilt each time the tab opens, so the controls show the settings as they are now, in the language the
     // game is on (labels and tooltips by the setting's key, straight from the Localization folder).
-    public void Rebuild()
+    public void Rebuild() => Rebuild(keepScroll: false);
+
+    private void Rebuild(bool keepScroll)
     {
+        // (The area's Clear puts it back at its top - kept here when a one-setting reset rebuilds the page:
+        // the whole page jumping up under the row just clicked is no way to show what changed.)
+        double scroll = ScrollOffset;
         Clear();
         _rows.Clear();
         foreach (var (title, keys) in Sections)
@@ -98,6 +104,8 @@ public sealed class MpTab : UIScrollArea
                 if (_settings.Get<object>(key) is { } setting && Shown(setting))
                     AddSetting(setting);
         }
+        if (keepScroll)
+            ScrollTo(scroll);
     }
 
     // Sits in the menu's right container, whatever the resolution. The container's place is read the game's own
@@ -126,7 +134,7 @@ public sealed class MpTab : UIScrollArea
             if (mx < row.ScreenX || mx >= row.ScreenX + row.Width || my < row.ScreenY || my >= row.ScreenY + row.Height)
                 continue;
             setting.Reset();
-            Rebuild();
+            Rebuild(keepScroll: true);
             break;
         }
     }

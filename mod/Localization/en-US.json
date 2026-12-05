@@ -1,6 +1,7 @@
 {
   "Swap Position": "Swap Position",
   "Multiplayer": "Multiplayer",
+  "MP": "Multiplayer",
   "World": "World",
   "Player": "Player",
   "Hosting": "Hosting",
@@ -79,7 +80,8 @@
   "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share.",
   "turnMultiplier.tooltip": "How the two lengths below are set. Auto: each of them is how many players are in the world now - with three, x3 - so a bigger party plays a longer day with its meals, prayers and trains keeping pace, and the multiplier moves as players come and go. Manual: the sliders below are the rule, whatever the party's size.",
 
-  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it.",
+  "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
+  "menu.mpTab": "Multiplayer",
   "menu.hostGame": "Host Game",
   "menu.joinGame": "Join Game",
   "menu.joinFriend": "Join a Friend",

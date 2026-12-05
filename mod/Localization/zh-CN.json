@@ -33,7 +33,7 @@
   "turnScale": "回合 UI 縮放",
   "turnScale.tooltip": "回合順序的整體大小——頭像與文字一起縮放（0.5-2.0；1：與遊戲 UI 相同）。",
   "turnDirection": "回合 UI 排列",
-  "turnDirection.tooltip": "頭像橫向排成一列，或縱向排成一行（標籤移到旁邊）。",
+  "turnDirection.tooltip": "頭像橫向排成一列，或縱向排成一行（狀態標籤移到左側）。",
   "turnLayout.horizontal": "水平",
   "turnLayout.vertical": "垂直",
   "nameplateOffsetY": "名牌 Y 偏移",

@@ -33,7 +33,7 @@
   "turnScale": "Turn UI scale",
   "turnScale.tooltip": "The turn order's size - the portraits and their text together (0.5-2.0; 1: as the game's UI is).",
   "turnDirection": "Turn UI layout",
-  "turnDirection.tooltip": "The portraits in a row across the screen, or a column down it with the labels beside it.",
+  "turnDirection.tooltip": "The portraits in a row across the screen, or a column down it with the labels to its left.",
   "turnLayout.horizontal": "Horizontal",
   "turnLayout.vertical": "Vertical",
   "nameplateOffsetY": "Nameplate Y offset",

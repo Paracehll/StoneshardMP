@@ -25,8 +25,8 @@ releases them: the release workflow titles that section with the version, sets i
   sizes them - frame, portraits, bars and text together.
 - **The turn order sits, sizes and stacks as it's set** - a new "Turn order" section: X and Y offsets from the
   screen's centre, a scale (0.5-2.0) over the portraits and their text, and the layout - a row across the screen
-  as it always was, or a column down it, whose-turn marker beside the portraits and whose-turn and why text
-  relaid out beside the column.
+  as it always was, or a column down it, whose-turn marker at the column's left edge and whose-turn and why text
+  relaid out to the column's left.
 - **Fixed: the scaled party frames stopped the whole mod UI drawing** - the drawing asked the game's runner for
   draw_set_transform, which this game has no such built-in of: the HUD pass threw, three times, and StoneForge
   paused it ("Reload it from the Mods window to retry"). The frames scale by hand now - offsets and sizes

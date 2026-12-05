@@ -5,6 +5,9 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **The MP settings page opens with a tip: middle-click any setting to reset it to default.** The tip sits at the
+  top of the page in the game's language, and the page's sections can now be arranged freely - a header on its own,
+  or a blank line between sections.
 - **Fixed: one player taking a hit pulled the whole team's morale and sanity down with them.** The psyche counts the
   enemies around the player to decide which of its states gather - Panic, Anxiety, Heroism, Irrationality and the
   rest - and a teammate's stand-in is an enemy to the game (an o_enemy child showing the state they're in), so a fight

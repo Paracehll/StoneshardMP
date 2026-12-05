@@ -5,6 +5,23 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **New "Status effects force turns" rule (the Turn order section, the host's; on by default).** A status effect that
+  burns turns - a bleeding, a burning, a poisoning, acid - holds play in the turn phase while anyone here has one, as
+  combat, bleeding out and burning always did: nobody's moves hurry the world through its turns while one of the
+  party ticks, so a bleed ticked away whole turns while the party hurried somewhere can't bleed them out on the way.
+  The turn order's banner says whose turns the effect is burning. Every game runs the host's value.
+- **New "Day length" rule (the World section, the host's; a 1-8 slider, 1 the default).** How many turns a day takes,
+  over the game's own 2880: each world turn's 30 seconds of the world's time are divided by it - at 2, a move is 15
+  seconds and the day lasts 5760 moves - sleeping's hours untouched. Changed in play, the clock carries on from where
+  it is, at the new rate. Every game runs the host's value, so the sun sets for everyone at the same move.
+- **New "Status length" rule (the World section, the host's; a 1-8 slider, 1 the default).** How many turns the
+  long-lasting status effects take, over their own, wherever they're made - a prayer's blessing, a drug's or a
+  medicine's effect, a training's, the sleep's vigor, an artifact's: at 2, a blessing of 1440 turns lasts 2880. The
+  fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has
+  them. Changed in play, the ones already on are stretched or shrunk by the same share. A save's effects come back
+  with the turns they were saved with. Every game runs the host's value.
+- **Protocol 61:** the host's rules packet (HostSettingsPacket) now carries the three new rules; games of different
+  protocol can't meet, as ever.
 - **Fixed: one player taking a hit pulled the whole team's morale and sanity down with them.** The psyche counts the
   enemies around the player to decide which of its states gather - Panic, Anxiety, Heroism, Irrationality and the
   rest - and a teammate's stand-in is an enemy to the game (an o_enemy child showing the state they're in), so a fight

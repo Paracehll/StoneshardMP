@@ -37,7 +37,7 @@ Error (嚴重影響遊玩)
 (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
 
 
-- 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段
+- (Done) 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段 -> TurnReasons.Dots + 「異常狀態強制進入回合」設定(預設開，host 規則)：凡有玩家帶著會按回合扣血的狀態(bleed/fire/poison/acid 家族或 data 帶 Pure_Damage_Self)即強制回合階段
 - [需驗證] 曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
 - 血肉魔像有概率非主机击杀不会死，会留1%血一直`自爆`
 

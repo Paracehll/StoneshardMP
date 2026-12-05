@@ -3,11 +3,11 @@ using StoneForge;
 
 namespace StoneshardMP.Features.Menu;
 
-// A colour setting: the number a slider picks - 0xRRGGBB, shown in hex - with the colour itself drawn beside the
-// number as a small rectangle, a line of text tall, moving as the slider does (MpTab builds the row and places
-// the preview; this is the value and the drawing of it). StoneForge's setting classes are sealed and register
-// with the mod in their constructors, so this wraps the NumberSetting registered for it (saved as its value)
-// rather than extending one: the page reads the wrapper, the mod's drawing reads its Value.
+// A colour setting: the number three sliders pick - 0xRRGGBB - with the colour itself drawn beside them as a small
+// rectangle, a line of text tall, moving as the sliders do (MpTab builds the row and places the preview; this is the
+// value and the drawing of it). StoneForge's setting classes are sealed and register with the mod in their
+// constructors, so this wraps the NumberSetting registered for it (saved as its value) rather than extending one: the
+// page reads the wrapper, the mod's drawing reads its Value.
 public sealed class ColorSetting
 {
     // The preview rectangle's edge - the game panels' dark border line.
@@ -16,15 +16,18 @@ public sealed class ColorSetting
     // The NumberSetting registered for this colour (saved under its key; labels and tooltip by it).
     public NumberSetting Setting { get; }
 
-    // The last value that had colour in it. Black and the greys carry no hue or depth of their own - HSV loses them
-    // at 0% brightness - so the brightness slider, back up from 0%, takes the colour from here rather than grow a
-    // grey. Set from the value as it loads, and kept up as chromatic values go through.
-    private int _chromatic;
+    // The colour as it was, last lit (brightness over a hair above nothing). Black carries no hue or depth of its own
+    // - HSV loses both there - so the sliders pick up from this when the value has none to give: the brightness
+    // slider, up from 0%, returns the colour it was rather than growing a grey. Set from the value as it loads, and
+    // kept up as lit values go through (a hair, not zero: the steps just before 0% are black to the eye and would
+    // keep nothing to return to).
+    private int _lit;
+    private const double LitThreshold = 0.05;
 
     public ColorSetting(NumberSetting setting)
     {
         Setting = setting;
-        _chromatic = setting.Value;
+        _lit = setting.Value;
     }
 
     // The colour, 0xRRGGBB (the setting's own value).
@@ -34,8 +37,8 @@ public sealed class ColorSetting
         set
         {
             Setting.Value = value;
-            if (Hsv(value).Saturation > 0)
-                _chromatic = value;
+            if (Hsv(value).Brightness > LitThreshold)
+                _lit = value;
         }
     }
 
@@ -46,25 +49,46 @@ public sealed class ColorSetting
     // its to leave alone.
     public double Hue => Hsv(Value).Hue;
 
-    // The colour's brightness (0-1): what the second slider picks. The hue and the depth are its to leave alone.
+    // The colour's saturation (0-1): what the second slider picks - grey at 0, full colour at 1. The hue and the
+    // brightness are its to leave alone.
+    public double Saturation => Hsv(Value).Saturation;
+
+    // The colour's brightness (0-1): what the third slider picks. The hue and the depth are its to leave alone.
     public double Brightness => Hsv(Value).Brightness;
 
     // The colour with its hue set: same depth and brightness, another place around the wheel. A colourless one
-    // (a grey has no hue of its own) takes the hue at full depth, so the slider has something to do.
+    // (a grey has no hue of its own) stays as it is - black, white and the greys between are no slider's to
+    // colour: dragging the hue over one leaves it black-white, as the eye expects.
     public static int WithHue(int rgb, double hue)
     {
         (double _, double saturation, double brightness) = Hsv(rgb);
-        return Rgb(hue, saturation == 0 ? 1 : saturation, brightness);
+        return Rgb(hue, saturation, brightness);
+    }
+
+    // The colour at another depth (0 grey, 1 full): same hue and brightness. While the colour is dark (0% brightness:
+    // black) the value has nothing to colour, and the drag is remembered - onto the colour it was, at this depth - to
+    // be there when the brightness comes back.
+    public int AtSaturation(double saturation)
+    {
+        double depth = Math.Clamp(saturation, 0, 1);
+        (double hue, double _, double brightness) = Hsv(Value);
+        if (brightness == 0)
+        {
+            (hue, _, brightness) = Hsv(_lit);
+            _lit = Rgb(hue, depth, brightness);
+            return Value;
+        }
+        return Rgb(hue, depth, brightness);
     }
 
     // The colour at another brightness: same hue and depth - 0 is black, 1 the brightest the colour is. Coming back
-    // up from 0% the value is black, which has no hue or depth of its own to grow: the last chromatic colour stands
-    // in for it, and the colour is what it was rather than a grey.
+    // up from 0% the value is black, which has no hue or depth of its own to grow: the last lit colour stands in for
+    // it, and the colour is what it was rather than a grey.
     public int AtBrightness(double brightness)
     {
         int rgb = Value;
-        if (Hsv(rgb).Saturation == 0 && brightness > 0)
-            rgb = _chromatic;
+        if (brightness > 0 && Hsv(rgb).Brightness == 0)
+            rgb = _lit;
         (double hue, double saturation, _) = Hsv(rgb);
         return Rgb(hue, saturation, Math.Clamp(brightness, 0, 1));
     }
@@ -100,7 +124,7 @@ public sealed class ColorSetting
     // The colour as the game's drawing reads it: draw_set_colour and friends take red in the low byte ($BBGGRR -
     // what make_color_rgb builds), so the 0xC20202 typed as red goes to them as $0202C2. Everything that hands
     // the value to a game draw call goes through here - the preview too, so it shows what will be drawn.
-    public static int GameColour(int rgb) => Draw.Rgb(rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF);
+    public static int GameColour(int rgb) => Draw.Rgb((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 
     // The live preview: reads the value as it draws, so it moves with the slider. MpTab gives it its place and
     // size; it takes no clicks (the slider under the mouse keeps them).

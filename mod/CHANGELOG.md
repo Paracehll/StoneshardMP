@@ -16,9 +16,12 @@ releases them: the release workflow titles that section with the version, sets i
   own (HSV loses both there), so the brightness slider, up from 0%, grew a grey where the colour was. The last
   colour that had colour in it is kept now, and the slider returns to it: red down to 0% and back is red again.
   A colourless one stays colourless, as it should.
+- **The colour settings pick the saturation on a slider of its own now** - a row is three sliders (hue,
+  saturation, brightness) and no numbers: the first moves the colour around the wheel, the second greys it or
+  fills it, the third darkens or lights it. A grey dragged to full depth takes the hue the hue slider sits on.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
-  picked on the same two sliders as the attack colour is. The attack-select mode itself still wears the attack
+  picked on the same three sliders as the attack colour is. The attack-select mode itself still wears the attack
   colour (and with teamkill off it wears nothing: no offer, no hint of one).
 - **Changed: the multiplayer menus, dialogs and status messages follow the game's language** - the Multiplayer
   screens (Host Game, Join Game, Join a Friend and the rest), the join and Steam dialogs, the players' panel with

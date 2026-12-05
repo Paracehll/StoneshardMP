@@ -38,7 +38,7 @@
   "nameplateSize.tooltip": "名牌文字的大小。",
   "nameplateOffsetX.tooltip": "名牌相對玩家頭上位置的左右偏移（像素，負值向左）。",
   "nameplateOffsetY.tooltip": "名牌相對玩家頭上位置的上下偏移（像素，負值向上）。",
-  "nameplateColor.tooltip": "名牌文字的顏色，以兩條滑桿調整色相與明度並即時預覽（數值為 0xRRGGBB 十六進位；預設：0xFFFF00 水藍色）。",
+  "nameplateColor.tooltip": "名牌文字的顏色，以三條滑桿調整色相、飽和度與明度並即時預覽（數值為 0xRRGGBB 十六進位；預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
   "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。",
   "allowTeamkill.tooltip": "開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態，也可以如對待其他敵人一般攻擊玩家：按住遊戲的攻擊選取模式時，對其點擊左鍵即可近戰揮擊，或讓遠程射擊鎖定其所在格子，按住時其替身會顯示攻擊輪廓。關閉時其他玩家不會受到傷害或異常，也無法被攻擊，但位移法術（蟲洞、維度錯換）仍能對他們生效。",

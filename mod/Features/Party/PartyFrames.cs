@@ -94,7 +94,9 @@ public sealed class PartyFrames
             _screen.Remove(_frames[slot]);
             _frames.Remove(slot);
         }
-        double x = Draw.Width - FrameWidth - RightMargin + Math.Round(_slide * Travel), y = Top;
+        // Where the frames sit: the screen's right edge, from the top, as the offsets have it (negative left / up).
+        double x = Draw.Width - FrameWidth - RightMargin + Math.Round(_slide * Travel) + _settings.PartyOffsetX.Value;
+        double y = Top + _settings.PartyOffsetY.Value;
         foreach (var player in players)
         {
             if (!_frames.TryGetValue(player.Slot, out var frame) || frame.Player != player)
@@ -109,8 +111,8 @@ public sealed class PartyFrames
             y += FrameHeight + Gap;
         }
         _tab.Visible = show;
-        _tab.X = Draw.Width - 6 - TabWidth;
-        _tab.Y = Top + (FrameHeight - TabHeight) / 2;
+        _tab.X = Draw.Width - 6 - TabWidth + _settings.PartyOffsetX.Value;
+        _tab.Y = Top + _settings.PartyOffsetY.Value + (FrameHeight - TabHeight) / 2;
     }
 
     // ---- ours, for the others ----

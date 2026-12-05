@@ -22,7 +22,9 @@ public sealed class MpTab : UIScrollArea
         ("Multiplayer", new[] {
             "name",
             // "showNames",
-            "partyFrames"
+            "partyFrames",
+            "partyOffsetX",
+            "partyOffsetY"
         }),
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an

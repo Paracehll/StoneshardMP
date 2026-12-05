@@ -19,6 +19,9 @@ releases them: the release workflow titles that section with the version, sets i
 - **The colour settings pick the saturation on a slider of its own now** - a row is three sliders (hue,
   saturation, brightness) and no numbers: the first moves the colour around the wheel, the second greys it or
   fills it, the third darkens or lights it. A grey dragged to full depth takes the hue the hue slider sits on.
+- **The party frames sit where you put them** - two new settings (the Multiplayer section, "Party frame X offset"
+  and "Y") move the frames, and their slide-away tab with them, from the screen's right edge by up to 200 pixels
+  each way - out from under the game's own panels, or wherever they're wanted.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
   picked on the same three sliders as the attack colour is. The attack-select mode itself still wears the attack

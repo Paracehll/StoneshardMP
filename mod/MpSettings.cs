@@ -22,6 +22,9 @@ public sealed class MpSettings
     public ToggleSetting PartyFrames { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
+    // Where the frames sit (the game's own place is the screen's right edge, from the top).
+    public SliderSetting PartyOffsetX { get; }
+    public SliderSetting PartyOffsetY { get; }
 
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
     public ChoiceSetting NameplateEnabled { get; }
@@ -82,6 +85,10 @@ public sealed class MpSettings
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
+        PartyOffsetX = settings.Slider("partyOffsetX", texts.Get("partyOffsetX"), 0, min: -2000, max: 200, step: 5, tooltip: texts.Get("partyOffsetX.tooltip"));
+        PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: -200, max: 2000, step: 5, tooltip: texts.Get("partyOffsetY.tooltip"));
+        PartyOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
         // Nameplate settings group. The choice's options are this folder's localization texts, as its other
         // settings' labels are (the Mods window shows them as declared), in NameplateMode's order: 2 (Always)
@@ -115,6 +122,8 @@ public sealed class MpSettings
         _byKey["maxPlayers"] = MaxPlayers;
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
+        _byKey["partyOffsetX"] = PartyOffsetX;
+        _byKey["partyOffsetY"] = PartyOffsetY;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
         _byKey["nameplateSize"] = NameplateSize;

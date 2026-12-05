@@ -19,10 +19,10 @@ releases them: the release workflow titles that section with the version, sets i
   version.
 - **A new "Turn multiplier" rule (the World section, the host's) sets how the day's length and the long statuses'
   length are taken: automatic - each is the count of players in the world now - or manual, the two sliders as the
-  host set them.** On automatic (the choice above the two lengths), a bigger party plays a proportionally longer
-  day with its meals, prayers and trainings keeping pace, and the multiplier moves as players join and leave
-  without the host touching anything; the sliders keep the host's own values, and choosing Manual runs them again.
-  Manual is the default, so nobody's game changes until they pick Auto.
+  host set them.** On automatic (the choice above the two lengths), the host's game writes the count of players in
+  the world into both lengths as it moves - with three, x3, a day of 8640 of the game's turns - and every screen's
+  sliders show the rule as it runs; what the sliders held is kept, and choosing Manual (the default) runs it again.
+  The clock says what it was told: the log carries the multiplier as it lands and the day's turns as they come out.
 - **The MP settings page opens with a tip: middle-click any setting to reset it to default.** The tip sits at the
   top of the page in the game's language, and the page's sections can now be arranged freely - a header on its own,
   or a blank line between sections.

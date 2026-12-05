@@ -30,17 +30,23 @@ public sealed class TurnTime
     // The day's length in turns over the game's own (the host's "Day length", ServerSettings): 2, a day of twice the
     // moves - each world turn's 30 seconds over it.
     private readonly Func<double> _dayLength;
+    // The rate the day runs at, as last logged: the multiplier and the count it's shared by. A move of either is
+    // the event - said once, so the log tells what the clock was told.
+    private double _appliedLength;
+    private int _appliedPlayers = -1;
+    private readonly Action<string>? _log;
     // Whether a world turn's under way (its time is the one shared out), and the part of a second carried over.
     private int _turns;
     private double _carried;
 
     public TurnTime(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> inRound,
-        Func<double> dayLength)
+        Func<double> dayLength, Action<string>? log = null)
     {
         _session = session;
         _inSharedWorld = inSharedWorld;
         _inRound = inRound;
         _dayLength = dayLength;
+        _log = log;
         Scripts.scr_global_turn.Before(context, _ =>
         {
             _turns++;
@@ -100,7 +106,16 @@ public sealed class TurnTime
         double dayLength = Math.Max(1.0, _dayLength());
         if (!shared && dayLength == 1)
             return null;
-        double share = SecondsPerTurn / dayLength / (shared ? Players : 1) + _carried;
+        int sharing = shared ? Players : 1;
+        if (dayLength != _appliedLength || sharing != _appliedPlayers)
+        {
+            _appliedLength = dayLength;
+            _appliedPlayers = sharing;
+            // (Every player's move is one of the day's turns, the time shared by the party: the day takes
+            // 2880 of the game's turns over the multiplier from each of them.)
+            _log?.Invoke($"The day's time: a turn {SecondsPerTurn:0}s over {dayLength:0.0#}, shared by {sharing} - {2880 * dayLength * sharing:0} turns of a day in all, {2880 * dayLength:0} of them a player's own.");
+        }
+        double share = SecondsPerTurn / dayLength / sharing + _carried;
         double whole = Math.Floor(share);
         _carried = share - whole;
         return whole;

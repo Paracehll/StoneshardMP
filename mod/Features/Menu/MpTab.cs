@@ -154,7 +154,7 @@ public sealed class MpTab : UIScrollArea
                 var brightness = row.Add(new UISlider(ControlX + hueWidth + 6, 1, 0, 1, colour.Brightness,
                     sliders - hueWidth)
                 { Format = value => $"{(int)Math.Round(value * 100)}%" });
-                brightness.Changed += value => colour.Value = ColorSetting.WithBrightness(colour.Value, value);
+                brightness.Changed += value => colour.Value = colour.AtBrightness(value);
                 // The preview, a line of the page's text tall, mid the row high - drawn from the value as it
                 // changes, so it moves with the sliders.
                 UIElement preview = row.Add(colour.Preview());

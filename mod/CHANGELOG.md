@@ -12,6 +12,10 @@ releases them: the release workflow titles that section with the version, sets i
   off screen (a broken placeable, a stand-in taken out) stayed in the culling controller's list as it was
   destroyed, whose walk reads each listed instance with no check - it read one that was gone. Skills die with their
   unit at once now, and waking anything takes it out of the culling list as it goes.
+- **Fixed: a colour setting that had been at 0% brightness came back grey** - black keeps no hue or depth of its
+  own (HSV loses both there), so the brightness slider, up from 0%, grew a grey where the colour was. The last
+  colour that had colour in it is kept now, and the slider returns to it: red down to 0% and back is red again.
+  A colourless one stays colourless, as it should.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
   picked on the same two sliders as the attack colour is. The attack-select mode itself still wears the attack

@@ -16,13 +16,27 @@ public sealed class ColorSetting
     // The NumberSetting registered for this colour (saved under its key; labels and tooltip by it).
     public NumberSetting Setting { get; }
 
-    public ColorSetting(NumberSetting setting) => Setting = setting;
+    // The last value that had colour in it. Black and the greys carry no hue or depth of their own - HSV loses them
+    // at 0% brightness - so the brightness slider, back up from 0%, takes the colour from here rather than grow a
+    // grey. Set from the value as it loads, and kept up as chromatic values go through.
+    private int _chromatic;
+
+    public ColorSetting(NumberSetting setting)
+    {
+        Setting = setting;
+        _chromatic = setting.Value;
+    }
 
     // The colour, 0xRRGGBB (the setting's own value).
     public int Value
     {
         get => Setting.Value;
-        set => Setting.Value = value;
+        set
+        {
+            Setting.Value = value;
+            if (Hsv(value).Saturation > 0)
+                _chromatic = value;
+        }
     }
 
     // Whether it's on the settings page (the setting's own).
@@ -43,10 +57,15 @@ public sealed class ColorSetting
         return Rgb(hue, saturation == 0 ? 1 : saturation, brightness);
     }
 
-    // The colour at another brightness: same hue and depth - 0 is black, 1 the brightest the colour is.
-    public static int WithBrightness(int rgb, double brightness)
+    // The colour at another brightness: same hue and depth - 0 is black, 1 the brightest the colour is. Coming back
+    // up from 0% the value is black, which has no hue or depth of its own to grow: the last chromatic colour stands
+    // in for it, and the colour is what it was rather than a grey.
+    public int AtBrightness(double brightness)
     {
-        (double hue, double saturation, double _) = Hsv(rgb);
+        int rgb = Value;
+        if (Hsv(rgb).Saturation == 0 && brightness > 0)
+            rgb = _chromatic;
+        (double hue, double saturation, _) = Hsv(rgb);
         return Rgb(hue, saturation, Math.Clamp(brightness, 0, 1));
     }
 

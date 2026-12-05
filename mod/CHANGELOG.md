@@ -21,8 +21,10 @@ releases them: the release workflow titles that section with the version, sets i
   length are taken: automatic - each is the count of players in the world now - or manual, the two sliders as the
   host set them.** On automatic (the choice above the two lengths), the host's game writes the count of players in
   the world into both lengths as it moves - with three, x3, a day of 8640 of the game's turns - and every screen's
-  sliders show the rule as it runs; what the sliders held is kept, and choosing Manual (the default) runs it again.
-  The clock says what it was told: the log carries the multiplier as it lands and the day's turns as they come out.
+  sliders show the rule as it runs; the two sliders stand down while automatic holds them (the rule writes them),
+  what they held is kept, and choosing Manual (the default) runs it again. The clock says what it was told: the log
+  carries the multiplier as it lands and the day's turns as they come out. And a change of any rule goes out once it
+  has stood - a drag's steps land as one word, not one packet a step.
 - **The MP settings page opens with a tip: middle-click any setting to reset it to default.** The tip sits at the
   top of the page in the game's language, and the page's sections can now be arranged freely - a header on its own,
   or a blank line between sections.

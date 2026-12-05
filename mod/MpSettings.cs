@@ -105,6 +105,9 @@ public sealed class MpSettings
     // way to the default again.)
     public ChoiceSetting TurnMultiplier { get; }
 
+    /// <summary>Whether the two lengths are automatic's to write (their sliders stand down on the page meanwhile).</summary>
+    public bool AutomaticLengths => TurnMultiplier.Value == 0;
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -168,14 +171,14 @@ public sealed class MpSettings
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
-        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("dayLength.tooltip")));
-        DayLength.Format = value => $"{value:0.0}x";
-        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("statusLength.tooltip")));
-        StatusLength.Format = value => $"{value:0.0}x";
-        // (The options' order is the rule's meaning: 0 automatic, 1 manual - ServerSettings reads the index.)
+        // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
-            defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
+            defaultIndex: 0, texts.Get("turnMultiplier.tooltip")));
+        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("dayLength.tooltip")));
+        DayLength.Format = value => $"{value:0.0}x";
+        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("statusLength.tooltip")));
+        StatusLength.Format = value => $"{value:0.0}x";
         SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
             new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial"), texts.Get("sharedIntel.full") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));

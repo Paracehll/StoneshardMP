@@ -240,6 +240,10 @@ public sealed class MpTab : UIScrollArea
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
+                // (The two lengths under an automatic multiplier are the rule's to write - a drag here would be
+                // taken back off the knob the moment it moved - so they stand down till Manual.)
+                if (_settings.AutomaticLengths && (key == "dayLength" || key == "statusLength"))
+                    control.Enabled = false;
                 row = control.Parent;
                 break;
             }
@@ -272,7 +276,15 @@ public sealed class MpTab : UIScrollArea
             {
                 var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
-                control.Changed += index => choice.Value = index;
+                control.Changed += index =>
+                {
+                    choice.Value = index;
+                    // (The multiplier's choice re-lays the page as it's picked - the two lengths' sliders stand
+                    // up or down with it, not at the next time the tab is opened. Only here: in the case body
+                    // it would rebuild the page from its own rebuilding, and the stack would give out.)
+                    if (key == "turnMultiplier")
+                        Rebuild(keepScroll: true);
+                };
                 row = control.Parent;
                 break;
             }

@@ -14,6 +14,8 @@ public sealed class SettingsMenuIntegration
     private readonly ModContext _context;
     private readonly MpSettingsTab _tab;
     private bool _warned;
+    private Instance? _noClick;
+    private bool _ours;
 
     public SettingsMenuIntegration(ModContext context, MpSettings settings)
     {
@@ -29,6 +31,38 @@ public sealed class SettingsMenuIntegration
         screen.Shown += page.Rebuild;
 
         context.OnCode("gml_Object_o_settings_menu_Create_0", after: (menu, _) => AddTab(menu));
+
+        // While the Settings menu is up, the game's own input stands down (o_gui_no_click, as its dialogue and
+        // overlays make): the vanilla page's controls are the game's own GUI, but the mod's page isn't, and the
+        // world behind read clicks and keys meanwhile - a slider drag swung the sword.
+        context.DrawGui += () =>
+        {
+            bool open = MenuOpen();
+            bool blocked = Game.CallBuiltin("instance_exists", (int)GameObjectId.o_gui_no_click).AsBool;
+            if (open && !blocked)
+            {
+                int index = Gm.AssetGetIndex("o_gui_no_click");
+                if (index >= 0)
+                {
+                    _noClick = Gm.Create<GameInstance>(-10000, -10000, 0, (GameObjectId)index).Instance.Persist();
+                    _ours = true;
+                }
+            }
+            else if (!open && _ours)
+            {
+                if (_noClick is { } made && made.Exists)
+                    made.Destroy();
+                _ours = false;
+            }
+        };
+    }
+
+    // The game's Settings menu, any tab of it (the blocker covers the vanilla tabs' pages and the Defaults
+    // question too).
+    private bool MenuOpen()
+    {
+        int menu = Gm.AssetGetIndex("o_settings_menu");
+        return menu >= 0 && Game.CallBuiltin("instance_exists", menu).AsBool;
     }
 
     // Whether the Settings menu is open on the MP tab: the menu remembers the open tab by object.

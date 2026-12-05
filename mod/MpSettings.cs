@@ -92,13 +92,13 @@ public sealed class MpSettings
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
         PartyOffsetX = settings.Slider("partyOffsetX", texts.Get("partyOffsetX"), 0, min: -900, max: 0, step: 1, tooltip: texts.Get("partyOffsetX.tooltip"));
-        PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: 0, max: 500, step: 1, tooltip: texts.Get("partyOffsetY.tooltip"));
+        PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: -250, max: 500, step: 1, tooltip: texts.Get("partyOffsetY.tooltip"));
         PartyOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
         PartyScale.Format = value => $"{value:0.0}x";
         TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
-        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: 0, max: 1000, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
         TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));

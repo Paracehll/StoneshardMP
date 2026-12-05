@@ -35,6 +35,11 @@ releases them: the release workflow titles that section with the version, sets i
   sprite", as a client's first moments in the world did) - a draw that throws let the game's own Draw run in its
   place, and the nameplates' instance has no sprite to self-draw. A throwing draw is skipped now, its first
   failure logged; the next frame draws what it can.
+- **Middle-click a settings row: that setting is as it shipped** - the one-setting, no-questions cousin of the
+  game's Defaults button (which asks first and does them all). The control is rebuilt showing the value.
+- **The Settings menu holds the game's input while it's up** - the game's own no-click (o_gui_no_click, as its
+  dialogue and overlays make) over the whole menu, all tabs: the mod's page isn't the game's own GUI, and the
+  world behind read clicks and keys meanwhile - a slider drag swung the sword.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
   picked on the same three sliders as the attack colour is. The attack-select mode itself still wears the attack

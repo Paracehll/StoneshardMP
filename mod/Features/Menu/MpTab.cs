@@ -20,13 +20,19 @@ public sealed class MpTab : UIScrollArea
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
     private static readonly (string Title, string[] Keys)[] Sections =
     {
-        ("Multiplayer", new[] {
-            "name",
+        ("Party", new[] {
             // "showNames",
             "partyFrames",
             "partyOffsetX",
             "partyOffsetY",
-            "partyScale"
+            "partyScale",
+            "name",
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha"
         }),
 
         ("TurnOrder", new[] {
@@ -36,14 +42,10 @@ public sealed class MpTab : UIScrollArea
             "turnDirection"
         }),
 
-        ("Nameplates", new[] {
-            "nameplateEnabled",
-            "nameplateSize",
-            "nameplateOffsetX",
-            "nameplateOffsetY",
-            "nameplateColor",
-            "nameplateAlpha"
-        }),
+        // ("Nameplates", new[] {
+            
+
+        // }),
         
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an

@@ -117,12 +117,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
-        // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns" and
-        // the two lengths are the server's to set, and every game runs them as the host has them - the host's
-        // word put into the settings themselves as it's heard (ServerSettings).
+        // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
+        // the two lengths and their mode (automatic by the players now, or manual) are the server's to set, and
+        // every game runs them as the host has them - the host's word put into the settings themselves as it's
+        // heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
-            settings.DotForcesTurns, settings.DayLength, settings.StatusLength, context.Log);
+            settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
+            context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,

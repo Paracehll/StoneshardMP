@@ -93,6 +93,12 @@ public sealed class MpSettings
     // longer day by the same share as it always did. The host's word.
     public SliderSetting StatusLength { get; }
 
+    // How the two lengths are set (ServerSettings): automatic - each of them is the count of players in the
+    // world now, so a bigger party gets a longer day and its meals keep pace - or manual, the sliders above as
+    // the host set them. The host's word. (ChoiceSetting saves by the option's text, so a language change gives
+    // way to the default again.)
+    public ChoiceSetting TurnMultiplier { get; }
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu controls can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -119,11 +125,11 @@ public sealed class MpSettings
         PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
         PartyScale.Format = value => $"{value:0.0}x";
-        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
-        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetX = settings.Slider("turnUiOffsetX", texts.Get("turnUiOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnUiOffsetY", texts.Get("turnUiOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetY.tooltip"));
         TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
+        TurnScale = settings.Slider("turnUiScale", texts.Get("turnUiScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnUiScale.tooltip"));
         TurnScale.Format = value => $"{value:0.0}x";
         // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
         TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
@@ -160,6 +166,10 @@ public sealed class MpSettings
         DayLength.Format = value => $"{value:0.0}x";
         StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("statusLength.tooltip")));
         StatusLength.Format = value => $"{value:0.0}x";
+        // (The options' order is the rule's meaning: 0 automatic, 1 manual - ServerSettings reads the index.)
+        TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
+            new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
+            defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -171,9 +181,9 @@ public sealed class MpSettings
         _byKey["partyOffsetX"] = PartyOffsetX;
         _byKey["partyOffsetY"] = PartyOffsetY;
         _byKey["partyScale"] = PartyScale;
-        _byKey["turnOffsetX"] = TurnOffsetX;
-        _byKey["turnOffsetY"] = TurnOffsetY;
-        _byKey["turnScale"] = TurnScale;
+        _byKey["turnUiOffsetX"] = TurnOffsetX;
+        _byKey["turnUiOffsetY"] = TurnOffsetY;
+        _byKey["turnUiScale"] = TurnScale;
         _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
@@ -192,6 +202,7 @@ public sealed class MpSettings
         _byKey["dotForcesTurns"] = DotForcesTurns;
         _byKey["dayLength"] = DayLength;
         _byKey["statusLength"] = StatusLength;
+        _byKey["turnMultiplier"] = TurnMultiplier;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

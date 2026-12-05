@@ -24,6 +24,22 @@ public sealed class MpTab : UIScrollArea
     {
         ("menu.tip.reset"),
 
+        ("World", new[] {
+            "containerMutex",
+            "itemRetention",
+            "dayLength",
+            "statusLength"
+        }), (""),
+
+        ("TurnOrder", new[] {
+            "turnUiOffsetX",
+            "turnUiOffsetY",
+            "turnUiScale",
+            "turnMultiplier",
+            "turnDirection",
+            "dotForcesTurns"
+        }), (""),
+
         ("Party", new[] {
             // "showNames",
             "partyFrames",
@@ -39,14 +55,6 @@ public sealed class MpTab : UIScrollArea
             "nameplateAlpha",
         }), (""),
 
-        ("TurnOrder", new[] {
-            "turnOffsetX",
-            "turnOffsetY",
-            "turnScale",
-            "turnDirection",
-            "dotForcesTurns"
-        }), (""),
-
         // ("Nameplates"),
         
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
@@ -58,13 +66,6 @@ public sealed class MpTab : UIScrollArea
             "allowTeamkill",
             "playerInterceptProjectiles",
             "showOtherPlayersLogs",
-        }), (""),
-
-        ("World", new[] {
-            "containerMutex",
-            "itemRetention",
-            "dayLength",
-            "statusLength"
         }), (""),
         
         // ("Logs", new[] { 
@@ -100,7 +101,7 @@ public sealed class MpTab : UIScrollArea
     {
         _settings = settings;
         _texts = texts;
-        Spacing = 8;
+        Spacing = 4;
     }
 
     // Rebuilt each time the tab opens, so the controls show the settings as they are now, in the language the
@@ -226,7 +227,7 @@ public sealed class MpTab : UIScrollArea
             }
             case ToggleSetting toggle:
             {
-                var group = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
+                var group = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip, HitTest = true });
                 var box = group.Add(new UICheckbox(label, 5, 0, toggle.Value));
                 box.Changed += value => toggle.Value = value;
                 row = group;
@@ -293,10 +294,12 @@ public sealed class MpTab : UIScrollArea
         return TextWrap.Wrap(tooltip, TextWrap.TooltipWidth);
     }
 
-    // A row holds a label and one control, at the game's label / control split.
+    // A row holds a label and one control, at the game's label / control split. The row takes the mouse (a
+    // group doesn't by default, a label never): its tooltip lives on it, so hovering the title - or the air
+    // either side of the control - says what the setting is, as hovering the control does.
     private UIGroup Row(string label, string? tooltip)
     {
-        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
+        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip, HitTest = true });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
     }

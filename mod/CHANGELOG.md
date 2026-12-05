@@ -5,6 +5,15 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Protocol 62:** the host's rules packet (HostSettingsPacket) now carries the two lengths' mode ("Turn
+  multiplier"); games of different protocols refuse each other at the handshake, so every player needs this
+  version.
+- **A new "Turn multiplier" rule (the World section, the host's) sets how the day's length and the long statuses'
+  length are taken: automatic - each is the count of players in the world now - or manual, the two sliders as the
+  host set them.** On automatic (the choice above the two lengths), a bigger party plays a proportionally longer
+  day with its meals, prayers and trainings keeping pace, and the multiplier moves as players join and leave
+  without the host touching anything; the sliders keep the host's own values, and choosing Manual runs them again.
+  Manual is the default, so nobody's game changes until they pick Auto.
 - **The MP settings page opens with a tip: middle-click any setting to reset it to default.** The tip sits at the
   top of the page in the game's language, and the page's sections can now be arranged freely - a header on its own,
   or a blank line between sections.

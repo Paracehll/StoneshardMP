@@ -5,6 +5,7 @@ using System.Text.Json;
 using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
@@ -316,8 +317,11 @@ public sealed class PlaceableSync
         if (!Read().TryGetValue(packet.Object.Key, out var entry) || _copies.Contains(entry.Instance))
             return;
         _broken[packet.Object.Key] = Environment.TickCount64;
+        // Out of the culling controller's list first: broken off screen, it must leave the list as it's woken - a raw
+        // activate would leave its id listed, and destroying it (ours, or the boulder's own dismissal below) would
+        // leave the controller's walk reading a destroyed instance.
         if (entry.Instance.IsCulled)
-            Game.CallBuiltin("instance_activate_object", entry.Instance);
+            CullingList.Release(entry.Instance);
         if (entry.Instance.Get("object_index").AsInt == (int)GameObjectId.o_runic_boulder)
         {
             entry.Instance.Set("HP", 0);
@@ -402,13 +406,15 @@ public sealed class PlaceableSync
 
     private static T Awake<T>(Instance item, Func<T> action)
     {
+        // Out of the culling controller's list as it's woken (a raw activate would leave its id listed - destroyed
+        // in here, the controller's walk would read one that's gone), back deactivated after if it's still with us.
         bool culled = item.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", item);
+            CullingList.Release(item);
         try { return action(); }
         finally
         {
-            if (culled)
+            if (culled && !item.IsNone && item.Exists)
                 Game.CallBuiltin("instance_deactivate_object", item);
         }
     }

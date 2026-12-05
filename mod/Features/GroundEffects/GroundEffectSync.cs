@@ -5,6 +5,7 @@ using System.Text.Json;
 using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
@@ -335,13 +336,15 @@ public sealed class GroundEffectSync
 
     private static T Awake<T>(Instance item, Func<T> action)
     {
+        // Out of the culling controller's list as it's woken (a raw activate would leave its id listed - destroyed
+        // in here, the controller's walk would read one that's gone), back deactivated after if it's still with us.
         bool culled = item.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", item);
+            CullingList.Release(item);
         try { return action(); }
         finally
         {
-            if (culled)
+            if (culled && !item.IsNone && item.Exists)
                 Game.CallBuiltin("instance_deactivate_object", item);
         }
     }

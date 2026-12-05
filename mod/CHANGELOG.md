@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: joining a place another player was already in could stop the game - usually Mannshire's, the one with
+  the most to take over.** Two ways a removed or woken unit could be left reading as gone: a passive skill taken
+  with its unit was only marked for the frame's end, and a tick of theirs still that frame - a hive's reading its
+  health - found its owner gone ("REAL argument incorrect type undefined", the orchard's beehive); and a unit woken
+  off screen (a broken placeable, a stand-in taken out) stayed in the culling controller's list as it was
+  destroyed, whose walk reads each listed instance with no check - it read one that was gone. Skills die with their
+  unit at once now, and waking anything takes it out of the culling list as it goes.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
   picked on the same two sliders as the attack colour is. The attack-select mode itself still wears the attack

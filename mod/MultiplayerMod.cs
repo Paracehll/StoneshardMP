@@ -103,6 +103,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private FrameLogSync _frameLog = null!;
     private ServerSettings _serverRules = null!;
     private ItemRetention _itemRetention = null!;
+    private StatusLength _statusLength = null!;
 
     public void Load(ModContext context)
     {
@@ -116,10 +117,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
-        // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
-        // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
+        // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns" and
+        // the two lengths are the server's to set, and every game runs them as the host has them - the host's
+        // word put into the settings themselves as it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
-            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention, context.Log);
+            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
+            settings.DotForcesTurns, settings.DayLength, settings.StatusLength, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -166,9 +169,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _talk = new TalkSync(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
         // One completed action is one world turn for everyone: a client's moves turn the host's world, the host's own
         // turn the clients' clocks (a place's owner moving its units, streamed to its followers by AreaUnits).
-        // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
-        // with their turn order shown on the HUD.
-        _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
+        // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on
+        // fire, or - the host's "Status effects force turns" - worn by a status effect that burns turns), with their
+        // turn order shown on the HUD.
+        _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot),
+            () => _serverRules.DotForcesTurns);
         // Looking at a unit or another player is not an action: Explore still opens while another player has the turn.
         new InspectInRound(context, _rounds, _players);
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
@@ -201,7 +206,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
-        _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active);
+        _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
+            () => _serverRules.DayLength);
+        // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
+        // over their own as the host's "Status length" says, stretched or shrunk again when it changes in play.
+        _statusLength = new StatusLength(context, () => _serverRules.StatusLength);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);
@@ -416,6 +425,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);
             Profiler.Measure(_context, "clock", _clock.Tick);
+            Profiler.Measure(_context, "status length", _statusLength.Tick);
             Profiler.Measure(_context, "dump", _dump.Tick);
             Profiler.Measure(_context, "dev tools", _dev.Tick);
         }

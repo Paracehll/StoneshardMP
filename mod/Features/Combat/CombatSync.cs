@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Clock;
 using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Sounds;
@@ -811,10 +812,15 @@ public sealed class CombatSync
         Instance target = effect.SummonId >= 0 ? Instance.FromId((int)effect.SummonId) : OurPlayer.Instance;
         if (target.IsNone || !target.Exists || (effect.SummonId >= 0 && !SummonSync.IsOurs(target)))
             return;
-        if (effect.Refresh)
-            UnitEffects.Refresh(effect.Effect, target, effect.Duration, (int)effect.Stage);
-        else
-            UnitEffects.Create(effect.Effect, target, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+        // (The duration is the sender's game's word - the "Status length" rule's work done where it was made:
+        // held, so ours doesn't stretch it again.)
+        using (StatusLength.Hold())
+        {
+            if (effect.Refresh)
+                UnitEffects.Refresh(effect.Effect, target, effect.Duration, (int)effect.Stage);
+            else
+                UnitEffects.Create(effect.Effect, target, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+        }
         _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on us"
             + $"{(effect.SummonId >= 0 ? $" (summon {effect.SummonId})" : "")}{(effect.Refresh ? " (a refresh)" : "")}");
     }
@@ -1051,10 +1057,15 @@ public sealed class CombatSync
         Instance unit = _areaUnits.UnitOf(effect.UnitId);
         if (unit.IsNone)
             return;
-        if (effect.Refresh)
-            UnitEffects.Refresh(effect.Effect, unit, effect.Duration, (int)effect.Stage);
-        else
-            UnitEffects.Create(effect.Effect, unit, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+        // (The duration is the sender's game's word - the "Status length" rule's work done there: held, so ours
+        // doesn't stretch it again.)
+        using (StatusLength.Hold())
+        {
+            if (effect.Refresh)
+                UnitEffects.Refresh(effect.Effect, unit, effect.Duration, (int)effect.Stage);
+            else
+                UnitEffects.Create(effect.Effect, unit, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+        }
         // (A player's effect on it: their part in its death, should it die of it.)
         if (!_hitBy.TryGetValue(effect.UnitId, out var hitters))
             _hitBy[effect.UnitId] = hitters = new();

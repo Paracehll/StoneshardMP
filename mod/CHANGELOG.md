@@ -25,6 +25,17 @@ releases them: the release workflow titles that section with the version, sets i
   from its own drop, -1 (the default) never clearing - keeps the ground from filling up: the place's owner's game
   clears each marked item as its turns run out and tells the others, one past due when a place loads again is gone
   before it's seen, and nothing of it is looked at while it lies off screen.
+- **Fixed: a unit its own passive keeps alive stayed at one health for good when a client's blow was the killing
+  one** - the blood golem's case. Its Flesh Explosion passive catches the health inside the damage and clamps it
+  back to one (its dying throw: two turns standing, then it blows up), so what reached the owner was a blow that
+  had "left one health" - and the real golem's own passive, which only takes over below one, never did. It stood
+  at one forever, while the client's copy blew itself up, the roster built it again whole, and hitting it did
+  nothing at all: a blow that takes one health to one health sends no packet. A blow a unit's own keeper holds up
+  at one is a killing blow now: it's dealt in full on the owner, below one health, and the real unit's own
+  passive takes over there - the golem counts its two turns and explodes, as it does for the host's own blows.
+  The same for every keeper of its unit (a doom thrall's inevitable doom, a chainbound's unbreakable armour, a
+  KO'd NPC), for skills' and spells' blows as for attacks', and the copy's own dying throw is undone on us - the
+  real one's game deals the blast and sends it as a hit on us, so nobody takes it twice.
 - **Fixed: joining a place another player was already in could stop the game - usually Mannshire's, the one with
   the most to take over.** Two ways a removed or woken unit could be left reading as gone: a passive skill taken
   with its unit was only marked for the frame's end, and a tick of theirs still that frame - a hive's reading its

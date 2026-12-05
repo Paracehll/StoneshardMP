@@ -36,14 +36,14 @@ public sealed class MpTab : UIScrollArea
             "nameplateOffsetX",
             "nameplateOffsetY",
             "nameplateColor",
-            "nameplateAlpha"
+            "nameplateAlpha",
         }), (""),
 
         ("TurnOrder", new[] {
             "turnOffsetX",
             "turnOffsetY",
             "turnScale",
-            "turnDirection"
+            "turnDirection",
         }), (""),
 
         // ("Nameplates"),
@@ -55,21 +55,22 @@ public sealed class MpTab : UIScrollArea
             "hoverPlayerColor",
             "attackPlayerColor",
             "allowTeamkill",
-            "playerInterceptProjectiles"
+            "playerInterceptProjectiles",
+            "showOtherPlayersLogs",
         }), (""),
 
         ("World", new[] {
             "containerMutex",
-            "itemRetention"
+            "itemRetention",
         }), (""),
         
-        ("Logs", new[] { 
-            "showOtherPlayersLogs" 
-        }), (""),
+        // ("Logs", new[] { 
+            // "showOtherPlayersLogs" 
+        // }), (""),
 
         ("Hosting", new[] {
             "port",
-            "maxPlayers"
+            "maxPlayers",
         }), (""),
     };
 
@@ -222,9 +223,10 @@ public sealed class MpTab : UIScrollArea
             }
             case ToggleSetting toggle:
             {
-                var box = AddCheckbox(label, toggle.Value, tooltip);
+                var group = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
+                var box = group.Add(new UICheckbox(label, 5, 0, toggle.Value));
                 box.Changed += value => toggle.Value = value;
-                row = box;
+                row = group;
                 break;
             }
             case SliderSetting slider:

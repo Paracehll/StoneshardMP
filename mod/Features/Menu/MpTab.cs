@@ -27,6 +27,7 @@ public sealed class MpTab : UIScrollArea
         ("World", new[] {
             "containerMutex",
             "itemRetention",
+            "turnMultiplier",
             "dayLength",
             "statusLength"
         }), (""),
@@ -35,7 +36,6 @@ public sealed class MpTab : UIScrollArea
             "turnUiOffsetX",
             "turnUiOffsetY",
             "turnUiScale",
-            "turnMultiplier",
             "turnDirection",
             "dotForcesTurns"
         }), (""),
@@ -65,6 +65,7 @@ public sealed class MpTab : UIScrollArea
             "attackPlayerColor",
             "allowTeamkill",
             "playerInterceptProjectiles",
+            "sharedIntel",
             "showOtherPlayersLogs",
         }), (""),
         

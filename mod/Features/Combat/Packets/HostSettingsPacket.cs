@@ -9,13 +9,14 @@ namespace StoneshardMP.Features.Combat;
 // Mutex Lock"), how many turns a player's dropped things last on the ground before the world clears each
 // one (-1: never; "Player item retention"), whether a turn-burning status effect holds play in the turn phase
 // ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day length",
-// "Status length"), and how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
-// players in the world now - or 1 manual, the lengths as they stand). All are the server's to set, so every
-// game runs them as the host has them; the host sends this when a setting changes and to each player as they
-// join (ServerSettings).
+// "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
+// players in the world now - or 1 manual, the lengths as they stand), and how much of what players sense is
+// shared ("Shared intel": 0 none, 1 partial - a "?" over what another player sees, 2 full - their vision
+// counted as ours). All are the server's to set, so every game runs them as the host has them; the host sends
+// this when a setting changes and to each player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool PlayerInterceptProjectiles,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
-    int TurnMultiplier) : IPacket
+    int TurnMultiplier, int SharedIntel) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -31,6 +32,7 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         writer.Write(DayLength);
         writer.Write(StatusLength);
         writer.Write(TurnMultiplier);
+        writer.Write(SharedIntel);
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
@@ -41,5 +43,6 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         DotForcesTurns: reader.ReadBoolean(),
         DayLength: reader.ReadSingle(),
         StatusLength: reader.ReadSingle(),
-        TurnMultiplier: reader.ReadInt32());
+        TurnMultiplier: reader.ReadInt32(),
+        SharedIntel: reader.ReadInt32());
 }

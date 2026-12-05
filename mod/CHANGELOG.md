@@ -5,6 +5,15 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Protocol 63:** the host's rules packet (HostSettingsPacket) now carries how much of what players sense is
+  shared ("Shared intel"); games of different protocols refuse each other at the handshake, so every player needs
+  this version.
+- **A new "Shared intel" rule (the Player section, the host's) sets how much of what the party senses is shared,
+  in three degrees.** None: everyone's eyes are their own - the game's own "?" (a noise, Pathfinder) alone.
+  Partial: an enemy only another player sees or hears stands under the game's own "?" on your screen too (what the
+  mod has done since it began sharing senses). Full: what another player sees shows plainly, their vision counted
+  with yours - while their game reports the enemy among the ones it sees, yours draws it out of the fog, "?" gone.
+  The host's rule: one for the whole game; Partial by default.
 - **Protocol 62:** the host's rules packet (HostSettingsPacket) now carries the two lengths' mode ("Turn
   multiplier"); games of different protocols refuse each other at the handshake, so every player needs this
   version.

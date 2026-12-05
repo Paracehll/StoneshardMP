@@ -118,13 +118,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
         // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
-        // the two lengths and their mode (automatic by the players now, or manual) are the server's to set, and
-        // every game runs them as the host has them - the host's word put into the settings themselves as it's
-        // heard (ServerSettings).
+        // the two lengths and their mode (automatic by the players now, or manual), and how much of what players
+        // sense is shared, are the server's to set, and every game runs them as the host has them - the host's
+        // word put into the settings themselves as it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            context.Log);
+            settings.SharedIntel, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -150,9 +150,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
         // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
-        // or hear but someone else does gets the game's own "?" over it, and another player out of our vision always
-        // has one (Vision\SenseSync).
-        _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld);
+        // or hear but someone else does gets the game's own "?" over it (or shows plainly, "Shared intel" full),
+        // and another player out of our vision always has one (Vision\SenseSync).
+        _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld,
+            () => _serverRules.SharedIntel);
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;

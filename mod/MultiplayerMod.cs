@@ -32,6 +32,7 @@ using StoneshardMP.Features.Map;
 using StoneshardMP.Features.Menu;
 using StoneshardMP.Features.Party;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.Psyche;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Saves;
 using StoneshardMP.Features.Sounds;
@@ -62,6 +63,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private DevTools _dev = null!;
     private DeathSync _death = null!;
     private SleepSync _sleep = null!;
+    private PsycheSync _psyche = null!;
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
@@ -183,6 +185,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
         // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
+        // The psyche's enemy counts see only what fights us: a teammate's stand-in is out of them, so each player's
+        // morale and sanity change on their own.
+        _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
@@ -321,6 +326,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _talk.Clear();
         _death.Clear();
         _sleep.Clear();
+        _psyche.Clear();
         _recipes.Clear();
         _mapFog.Clear();
         _summons.Clear();
@@ -376,6 +382,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "talk", _talk.Tick);
             Profiler.Measure(_context, "death", _death.Tick);
             Profiler.Measure(_context, "sleep", _sleep.Tick);
+            Profiler.Measure(_context, "psyche", _psyche.Tick);
             Profiler.Measure(_context, "recipes", _recipes.Tick);
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);

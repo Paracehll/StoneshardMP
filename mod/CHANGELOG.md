@@ -5,6 +5,18 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: one player taking a hit pulled the whole team's morale and sanity down with them.** The psyche counts the
+  enemies around the player to decide which of its states gather - Panic, Anxiety, Heroism, Irrationality and the
+  rest - and a teammate's stand-in is an enemy to the game (an o_enemy child showing the state they're in), so a fight
+  one player was in wound everyone's triggers up together: the draining states fired off each other's fights, Panic's
+  own per-enemy morale drain counted the team, and no calm state could gather while a teammate was in combat. The
+  psyche counts only enemies actually after you now - the stand-ins are out of its counts - so each player's morale
+  and sanity change on their own.
+- **Fixed: clients got none of a sleep's morale or sanity back.** The host's sleep shared its hours with them, but
+  only a client standing beside the host's bed got the rest's morale and sanity from it; one anywhere else got the
+  plain rates with both at zero - and the host's bed is usually just that, the host's. Everyone sleeps the same hours,
+  so every client rests as the sleep did now, its morale and sanity included; what stays the bed's own is the
+  fresh-vigor buff, still only for one beside it.
 - **Fixed: joining a place another player was already in could stop the game - usually Mannshire's, the one with
   the most to take over.** Two ways a removed or woken unit could be left reading as gone: a passive skill taken
   with its unit was only marked for the frame's end, and a tick of theirs still that frame - a hive's reading its

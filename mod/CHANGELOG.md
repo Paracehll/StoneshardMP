@@ -21,7 +21,20 @@ releases them: the release workflow titles that section with the version, sets i
   fills it, the third darkens or lights it. A grey dragged to full depth takes the hue the hue slider sits on.
 - **The party frames sit where you put them** - two new settings (the Multiplayer section, "Party frame X offset"
   and "Y") move the frames, and their slide-away tab with them, from the screen's right edge by up to 200 pixels
-  each way - out from under the game's own panels, or wherever they're wanted.
+  each way - out from under the game's own panels, or wherever they're wanted. And a "Party frame scale" (0.1-2.0)
+  sizes them - frame, portraits, bars and text together.
+- **The turn order sits, sizes and stacks as it's set** - a new "Turn order" section: X and Y offsets from the
+  screen's centre, a scale (0.5-2.0) over the portraits and their text, and the layout - a row across the screen
+  as it always was, or a column down it, whose-turn marker beside the portraits and whose-turn and why text
+  relaid out beside the column.
+- **Fixed: the scaled party frames stopped the whole mod UI drawing** - the drawing asked the game's runner for
+  draw_set_transform, which this game has no such built-in of: the HUD pass threw, three times, and StoneForge
+  paused it ("Reload it from the Mods window to retry"). The frames scale by hand now - offsets and sizes
+  multiplied, and the text drawn by the game's own text call at the scale it takes in hand.
+- **Fixed: a throw in the nameplates' or a stand-in's draw stopped the game** ("trying to draw non-existing
+  sprite", as a client's first moments in the world did) - a draw that throws let the game's own Draw run in its
+  place, and the nameplates' instance has no sprite to self-draw. A throwing draw is skipped now, its first
+  failure logged; the next frame draws what it can.
 - **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
   game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
   picked on the same three sliders as the attack colour is. The attack-select mode itself still wears the attack

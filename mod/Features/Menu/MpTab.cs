@@ -24,7 +24,15 @@ public sealed class MpTab : UIScrollArea
             // "showNames",
             "partyFrames",
             "partyOffsetX",
-            "partyOffsetY"
+            "partyOffsetY",
+            "partyScale"
+        }),
+
+        ("TurnOrder", new[] {
+            "turnOffsetX",
+            "turnOffsetY",
+            "turnScale",
+            "turnDirection"
         }),
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an

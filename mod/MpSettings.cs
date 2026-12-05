@@ -25,6 +25,12 @@ public sealed class MpSettings
     // Where the frames sit (the game's own place is the screen's right edge, from the top).
     public SliderSetting PartyOffsetX { get; }
     public SliderSetting PartyOffsetY { get; }
+    public SliderSetting PartyScale { get; }
+    // The turn order (under the status effects, screen centre): where it sits, how big, and which way it runs.
+    public SliderSetting TurnOffsetX { get; }
+    public SliderSetting TurnOffsetY { get; }
+    public SliderSetting TurnScale { get; }
+    public ChoiceSetting TurnDirection { get; }
 
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
     public ChoiceSetting NameplateEnabled { get; }
@@ -89,6 +95,18 @@ public sealed class MpSettings
         PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: -200, max: 2000, step: 5, tooltip: texts.Get("partyOffsetY.tooltip"));
         PartyOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
+        PartyScale.Format = value => $"{value:0.0}x";
+        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -400, max: 400, step: 1, tooltip: texts.Get("turnOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -300, max: 300, step: 1, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
+        TurnScale.Format = value => $"{value:0.0}x";
+        // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
+        TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
+            new[] { texts.Get("turnLayout.horizontal"), texts.Get("turnLayout.vertical") },
+            defaultIndex: 0, texts.Get("turnDirection.tooltip"));
 
         // Nameplate settings group. The choice's options are this folder's localization texts, as its other
         // settings' labels are (the Mods window shows them as declared), in NameplateMode's order: 2 (Always)
@@ -124,6 +142,11 @@ public sealed class MpSettings
         _byKey["partyFrames"] = PartyFrames;
         _byKey["partyOffsetX"] = PartyOffsetX;
         _byKey["partyOffsetY"] = PartyOffsetY;
+        _byKey["partyScale"] = PartyScale;
+        _byKey["turnOffsetX"] = TurnOffsetX;
+        _byKey["turnOffsetY"] = TurnOffsetY;
+        _byKey["turnScale"] = TurnScale;
+        _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
         _byKey["nameplateSize"] = NameplateSize;

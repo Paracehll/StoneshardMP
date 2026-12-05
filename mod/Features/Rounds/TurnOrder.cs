@@ -21,18 +21,20 @@ internal sealed class TurnOrder : UIElement
     private readonly Session _session;
     private readonly Func<int> _playerObject;
     private readonly ModLocalization _texts;
+    private readonly MpSettings _settings;
     // The carousel: how many portraits, and where it's turned to (eased towards whose turn it is).
     private int _count;
     private double _pos;
     // Assets by name, looked up once (-1: none).
     private readonly Dictionary<string, int> _assets = new();
 
-    public TurnOrder(TurnRounds rounds, Session session, Func<int> playerObject, ModLocalization texts)
+    public TurnOrder(TurnRounds rounds, Session session, Func<int> playerObject, ModLocalization texts, MpSettings settings)
     {
         _rounds = rounds;
         _session = session;
         _playerObject = playerObject;
         _texts = texts;
+        _settings = settings;
         HitTest = false;
     }
 
@@ -79,7 +81,14 @@ internal sealed class TurnOrder : UIElement
             _pos = current;
         _pos = (_pos % count + count) % count;
 
-        double cx = Draw.Width / 2, top = Top(), midY = top + BoxHeight / 2;
+        // Where it sits and how big: the screen's centre under the status effects, as the offsets have it (negative
+        // left / up), the whole thing - portraits and their text - scaled. Across the screen (horizontal) or down
+        // it (vertical, the labels beside the column).
+        double scale = _settings.TurnScale.Value;
+        bool vertical = _settings.TurnDirection.Value == 1;
+        double cx = Draw.Width / 2 + _settings.TurnOffsetX.Value;
+        double top = Top() + _settings.TurnOffsetY.Value;
+        double midY = top + BoxHeight * scale / 2;
         int enemyIcon = EnemyIcon();
         // Far to near, so the centre one sits on top.
         for (int pass = 2; pass >= 0; pass--)
@@ -94,9 +103,10 @@ internal sealed class TurnOrder : UIElement
                 double ad = Math.Abs(off);
                 if ((pass == 0 && ad >= 0.5) || (pass == 1 && (ad < 0.5 || ad >= 1.5)) || (pass == 2 && ad < 1.5))
                     continue;
-                double scale = Math.Max(0.55, 1 - 0.22 * ad), alpha = Math.Clamp(1 - 0.35 * ad, 0.25, 1);
-                double w = Math.Round(BoxWidth * scale), h = Math.Round(BoxHeight * scale);
-                double bx = Math.Round(cx + off * Gap - w / 2), by = Math.Round(midY - h / 2);
+                double grow = Math.Max(0.55, 1 - 0.22 * ad), alpha = Math.Clamp(1 - 0.35 * ad, 0.25, 1);
+                double w = Math.Round(BoxWidth * scale * grow), h = Math.Round(BoxHeight * scale * grow);
+                double bx = vertical ? Math.Round(cx - w / 2) : Math.Round(cx + off * Gap * scale - w / 2);
+                double by = vertical ? Math.Round(midY + off * Gap * scale - h / 2) : Math.Round(midY - h / 2);
                 Draw.Frame(bx, by, w, h, alpha);
                 Draw.Rectangle(bx + 3, by + 3, bx + w - 4, by + h - 4, Dark, alpha);
                 int sprite = i == enemies ? enemyIcon : Head(seats[i].Slot);
@@ -108,18 +118,31 @@ internal sealed class TurnOrder : UIElement
                     double sw = Draw.SpriteWidth(sprite), sh = Draw.SpriteHeight(sprite);
                     double fit = Math.Min((w - 8) / Math.Max(1, sw), (h - 8) / Math.Max(1, sh));
                     if (i != enemies)
-                        fit = Math.Min(fit, scale);
+                        fit = Math.Min(fit, grow * scale);
                     var origin = Draw.SpriteOrigin(sprite);
                     double ox = (origin.X - sw / 2) * fit, oy = (origin.Y - sh / 2) * fit;
                     Draw.SpriteExt(sprite, 0, bx + w / 2 + ox, by + h / 2 + oy, fit, fit, 0, i == current ? Draw.White : Gray, alpha);
                 }
             }
-        // A marker over the centre one; whose turn, and why.
-        Draw.Rectangle(cx - BoxWidth / 2, top - 3, cx + BoxWidth / 2 - 1, top - 2, titleColour);
-        double ty = top + BoxHeight + 4;
-        Text(cx, ty, title, titleColour);
-        if (Why() is { Length: > 0 } why)
-            Text(cx, ty + 11, why, WhyColour);
+        // A marker over the centre one; whose turn, and why - below the row across the screen, beside the column
+        // down it.
+        if (vertical)
+        {
+            double left = cx - BoxWidth * scale / 2;
+            Draw.Rectangle(left - 4, midY - BoxHeight * scale / 2, left - 3, midY + BoxHeight * scale / 2 - 1, titleColour);
+            double labelX = cx + BoxWidth * scale / 2 + 8;
+            Text(labelX, midY - 3 * scale, title, titleColour, scale, Draw.AlignLeft, Draw.AlignBottom);
+            if (Why() is { Length: > 0 } why)
+                Text(labelX, midY + 3 * scale, why, WhyColour, scale, Draw.AlignLeft, Draw.AlignTop);
+        }
+        else
+        {
+            Draw.Rectangle(cx - BoxWidth * scale / 2, top - 3, cx + BoxWidth * scale / 2 - 1, top - 2, titleColour);
+            double ty = top + BoxHeight * scale + 4;
+            Text(cx, ty, title, titleColour, scale);
+            if (Why() is { Length: > 0 } why)
+                Text(cx, ty + 11 * scale, why, WhyColour, scale);
+        }
     }
 
     // Why play is turn-based: our own reason first, else the first other player's in the round.
@@ -202,8 +225,11 @@ internal sealed class TurnOrder : UIElement
     private static bool UnitIs(GmValue value, Instance unit) => Instance.Of(value) is var other && !other.IsNone
         && other.Persist().Equals(unit.Persist());
 
-    private static void Text(double x, double y, string text, int colour)
-        => Draw.Text(x, y, text, colour, Draw.AlignCenter, Draw.AlignTop, GameFont.Default);
+    // The game's small UI font, centred as the layout asks, at its usual half size of the font times the turn UI's
+    // scale. (The game's own text script takes the scale in hand; this runner has no draw_set_transform to set.)
+    private static void Text(double x, double y, string text, int colour, double scale = 1,
+        int halign = Draw.AlignCenter, int valign = Draw.AlignTop)
+        => Scripts.scr_drawText.Call(null, x, y, text, colour, halign, valign, Game.Global["f_dmg"], 0.5 * scale, 1);
 
     private int Asset(string name)
     {

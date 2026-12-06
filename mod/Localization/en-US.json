@@ -55,7 +55,6 @@
   "sharedIntel": "Shared intel",
   "sharedIntel.none": "None",
   "sharedIntel.partial": "Partial",
-  "sharedIntel.full": "Full",
   "dayLength": "Day length",
   "statusLength": "Status length",
   "serverSide.short": "[S]",
@@ -87,7 +86,7 @@
   "dayLength.tooltip": "How many turns a day takes, over the game's own 2880: at 2 a move is 15 seconds of the world's time instead of 30, and the day lasts twice as many moves. Changed in play, the clock carries on from where it is. The host's rule: the sun sets for everyone at the same move.",
   "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share.",
   "turnMultiplier.tooltip": "How the day's length below is set. Auto: it is how many players are in the world now - with three, x3 - so a bigger party plays a longer day, and the multiplier moves as players come and go. Manual: the day's length slider below is the rule, whatever the party's size. The statuses' length is not touched by this.",
-  "sharedIntel.tooltip": "How much of what the party senses is shared. None: everyone's eyes are their own - the game's own \"?\" (a noise, Pathfinder) alone. Partial: an enemy only another player sees or hears stands under the game's own \"?\" on your screen too. Full: what another player sees shows plainly, their vision counted with yours - the fog lifting where any of you stands watch. The host's rule: one for the whole game.",
+  "sharedIntel.tooltip": "How much of what the party senses is shared. None: everyone's eyes are their own - the game's own \"?\" (a noise, Pathfinder) alone. Partial: an enemy only another player sees or hears stands under the game's own \"?\" on your screen too. The host's rule: one for the whole game.",
 
   "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
   "menu.mpTab": "Multiplayer",

@@ -5,6 +5,8 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **The "Shared intel" rule's "Full" degree is gone** (the option and the fog-lifting behind it): the rule is
+  none or partial now, the game's own "?" marking what only another player sees.
 - **Fixed: a client's attacks of opportunity never triggered** (an enemy stepping out of their melee range stood
   unanswered). The enemy's move reaches the client's game as a replay, and the replay only moved the piece - the
   game's own movement code, which rolls the chance and makes the attack, was the owner's game's to run, and its

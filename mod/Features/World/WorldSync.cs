@@ -204,14 +204,20 @@ public sealed class WorldSync
     {
         // In the host's world now: ask for everything it has - once, as we come into it (not again at each room change: the
         // game's between rooms for a moment then - and a copy of everything again brought back the host's older copies of
-        // the places we'd just been in).
+        // the places we'd just been in). Our own world's data - the locations and tiles of the world we played alone - is
+        // emptied first: its word for a cell reads otherwise than the host's (a tile of ours is a different location in our
+        // world than in theirs), and a crossing that reads it loads the wrong place - a client crossing a tavern's floors
+        // landed in the pine forest their own world had on the cell. (Our own save file keeps our world for our return.)
         if (!_join.ClientInWorld)
             _wasInWorld = false;
         else if (Gm.InGame && !_wasInWorld)
         {
             _wasInWorld = true;
+            foreach (string map in new[] { "locationsRoomsDataMap", "globalmapLocationsDataMap" })
+                if (Game.Global[map].AsDsMap is { Exists: true } world)
+                    Game.CallBuiltin("ds_map_clear", world);
             _session.Send(new WorldDataPacket(WorldData.CopyRequest, SharedWorld.WorldSeed(), Array.Empty<byte>()), to: 0);
-            _context.Log("In the host's world: asking for its copy of the world");
+            _context.Log("In the host's world: our own world's data cleared, asking for its copy of the world");
         }
     }
 

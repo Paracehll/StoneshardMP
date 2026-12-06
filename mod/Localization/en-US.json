@@ -49,7 +49,7 @@
   "containerMutex": "Enable Container Mutex Lock",
   "itemRetention": "Player item retention",
   "dotForcesTurns": "Status effects force turns",
-  "turnMultiplier": "Turn multiplier",
+  "turnMultiplier": "Time multiplier mode",
   "turnMultiplier.auto": "Auto",
   "turnMultiplier.manual": "Manual",
   "sharedIntel": "Shared intel",

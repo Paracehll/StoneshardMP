@@ -48,7 +48,7 @@
   "playerInterceptProjectiles": "玩家攔截拋射物",
   "itemRetention": "玩家掉落物保留時間",
   "dotForcesTurns": "異常狀態進入共享回合",
-  "turnMultiplier": "回合倍率",
+  "turnMultiplier": "時間倍率模式",
   "turnMultiplier.auto": "自動",
   "turnMultiplier.manual": "手動設定",
   "sharedIntel": "玩家共享情報",

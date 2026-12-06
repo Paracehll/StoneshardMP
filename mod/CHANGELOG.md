@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client crossing a building's floors could be loaded into the wrong place** (one client's game read
+  the tile under them as a location from *their own* single-player world, and put them in that place's room).
+  Coming into the host's world copies what its save keeps - and the client's own world's data for every cell the
+  host's save doesn't keep stayed with them: two worlds' data mixed on one map, and a crossing that read the
+  tile's location loaded the visitor's world's answer. The visitor's own world data is emptied as they come in
+  now, and the host's copy fills the map alone. (Their own save file keeps their world for their return.)
 - **Fixed: a crash entering a location after another player had** ("Data structure with index does not exist", in
   the enter marker's step). The location's own data on the world map holds the enter markers' list - a data
   structure this game owns, its number meaningless elsewhere - and the tile's data sync sent that number across,

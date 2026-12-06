@@ -10,8 +10,8 @@ Feat (改善遊玩體驗)
 
 - [需驗證] 探查音效未同步
 - npc 複製
-- npc 已經下班，但是 client 仍然可以進行交易(但是沒任何庫存) => 改為同步 npc 狀態
 - npc 在對話時，其他玩家走動，導致 npc 離開原有格子 => npc 在對話時保持不動
+
 
 
 
@@ -22,15 +22,17 @@ Fix (輕微影響遊玩)
 (Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
 (Done) 不同玩家可以同時打開一個容器，並對物品進行操作(須注意網路競態)
 (Done) 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示(?)圖示
-(Done)客机不能回睡觉的神智和斗志 => 修改 sleep sync
+(Done) 客机不能回睡觉的神智和斗志 => 修改 sleep sync
+(Done) 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能 Pathfinder 的同種問號))
 
-- [需驗證] 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能 Pathfinder 的同種問號))、完全(其他玩家的視野範圍也算作視野距離) 
 - [需驗證] 野外死了装备很快消失 => 新增設定項: 玩家裝備/丟下的物品，獨立標記刪除回合 (可設定 n 回合，-1 不會被清除) => 以 group 為單位優化
 - [需驗證] 情境斗志一个人挨打全队一起掉
 - [需驗證] client 訂房後，host 無法睡覺
 
 - 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)
+- client 訂房，host 無法睡覺
 - sleep sync 可以在所有地方觸發，可以由 client 執行，同步效果由睡覺者決定
+- npc 已經下班，但是 client 仍然可以進行交易(但是沒任何庫存) => 改為同步 npc 狀態
 
 
 Error (嚴重影響遊玩)
@@ -38,17 +40,17 @@ Error (嚴重影響遊玩)
 (Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家) -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
 (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
 (Done) 自動模式下 一天時間倍率並沒有依照玩家數量 scale
+(Done) 同時與商人對話，報錯崩潰 => 強制關閉後打開者即可
 
 - [需驗證] 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段 -> TurnReasons.Dots + 「異常狀態強制進入回合」設定(預設開，host 規則)：凡有玩家帶著會按回合扣血的狀態(bleed/fire/poison/acid 家族或 data 帶 Pure_Damage_Self)即強制回合階段
 - [需驗證] 曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
 - [需驗證] 血肉魔像有概率非主机击杀不会死，会留1%血一直`自爆`
 - [需驗證] 修復: host 打開容器，client 之前放入的物品被複製一次
 - [需驗證] 修復: 自動索敵還是會鎖到玩家
-
 - [需驗證] client無法觸發藉機攻擊(離開攻擊範圍)
 
+- host 端的 npc 有時候會沒有正確生成，但是出入建築刷新後就正常了 (目前只發生在布林)
 
-- [需驗證] 同時與商人對話，報錯崩潰 => 強制關閉後打開者即可
 ___________________________________________
 ############################################################################################
 ERROR in

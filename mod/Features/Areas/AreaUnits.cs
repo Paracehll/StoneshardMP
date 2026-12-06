@@ -106,14 +106,23 @@ public sealed class AreaUnits
             if (!Gm.InGame)
                 return;
             int playerObject = _playerObject();
+            int removed = 0;
+            var names = new List<string>();
             foreach (Instance unit in Instances.All(GameObjectId.o_enemy))
             {
                 int obj = unit.Get("object_index").AsInt;
                 // (Another player's stand-in, or a player's summon: its caster's game runs it.)
                 if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
                     continue;
+                if (removed < 8)
+                    names.Add(Gm.ObjectGetName(obj));
+                removed++;
                 Units.Remove(unit);
             }
+            // (The floor's people taken out: what the save keeps comes back as the floor is built again. When one
+            // is found missing or amiss after, this says what left and how much.)
+            if (removed > 0)
+                _context.Log($"A floor's end: {removed} unit(s) here removed quietly ({string.Join(", ", names)}{(removed > 8 ? ", ..." : "")})");
         });
     }
 

@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a town NPC whose doors weren't loaded kept walking into a building over and over.** The game's word for
+  an NPC whose doors aren't in the loaded rooms is back where it started - and its work then walked it to the door
+  again the moment it was back, for ever. It stays where it stands now, until a door of its is here to take it.
+  What a floor's end takes out and what an NPC's work re-targets are logged, so a town's people tell why they move.
 - **Fixed: a room booked on one player's screen stayed shut to the others' beds.** The tile data's read of what
   a key holds took a bare number for a structure's id and left it home - and a room's rent is a small number, so
   it never reached the tile the others stand on, and their beds read the rent as run out. The game's own marks

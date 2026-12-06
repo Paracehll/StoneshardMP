@@ -66,20 +66,20 @@ public sealed class StatusLength
         // (A remake of what's on - the game's buff trigger and buff change remake an effect with its own current
         // duration as a room or a location loads - isn't a fresh application either: stretching it again was the
         // doubling every enter and exit of a map gave a client's statuses.)
-        if (RemakeOfWhatIsOn(call, duration))
+        if (RemakeOfWhatIsOn(call, 2, 0, duration))
             return false;
         call.Args[1] = duration * Current();
         return false;
     }
 
     // Whether the call remakes an effect that's already on its target with the very turns passed: the game's
-    // preservation of what's on (o_buff_trigger's alarm, scr_buff_change), not a new application of a base the
-    // rule is for.
-    private static bool RemakeOfWhatIsOn(ScriptCall call, double duration)
+    // preservation of what's on (o_buff_trigger's alarm, scr_buff_change, a modifier re-applied as saved), not a
+    // new application of a base the rule is for.
+    private static bool RemakeOfWhatIsOn(ScriptCall call, int targetArg, int objArg, double duration)
     {
-        if (call.Args.Length < 3 || Instance.Of(call.Args[2]) is not { IsNone: false, Exists: true } target)
+        if (call.Args.Length <= targetArg || Instance.Of(call.Args[targetArg]) is not { IsNone: false, Exists: true } target)
             return false;
-        int obj = call.Args[0].Kind == GmKind.Real ? call.Args[0].AsInt : -1;
+        int obj = call.Args[objArg].Kind == GmKind.Real ? call.Args[objArg].AsInt : -1;
         return UnitEffects.On(target).Exists(effect => effect.Object == obj && Math.Abs(effect.Duration - duration) < 0.5);
     }
 
@@ -96,12 +96,17 @@ public sealed class StatusLength
     }
 
     // The turns a modifier is extended by and capped at (scr_modifier_change(target, modifier, add, max)), stretched
-    // by the rule - the cap too, or it would clip what the rule has already stretched.
+    // by the rule - the cap too, or it would clip what the rule has already stretched. A decrement (the vigor's turns
+    // ticked down) is the game's own accounting, never an extension - stretched, the rule doubled what was left on
+    // every tick of it - and a re-making of what's on with the turns it already has (a map crossed, the modifier
+    // re-applied as saved) is the rule's word already. Only a fresh extension stretches.
     private bool StretchModifier(ScriptCall call)
     {
         if (_held > 0 || call.Args.Length < 4 || Current() == 1)
             return false;
         double add = call.Args[2].Kind == GmKind.Real ? call.Args[2].AsReal : -1;
+        if (add <= 0 || RemakeOfWhatIsOn(call, 0, 1, add))
+            return false;
         double max = call.Args[3].Kind == GmKind.Real ? call.Args[3].AsReal : -1;
         if (Math.Max(add, max) < LongDuration || DamagesByTurns(call.Args[1].AsInt))
             return false;

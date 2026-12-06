@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client's long statuses doubled their remaining turns crossing a map** (a fresh vigor quietly twice
+  what it was). Two hands in it: the status-length rule stretches what a status is extended by - and a decrement
+  of what's left, or the modifier re-applied with the turns it already had, went through the same stretch - and
+  the automatic turn multiplier was writing the party's size into the statuses' length too, so every join and
+  leave re-stretched every status on every screen. The statuses' length is the host's own word now (the automatic
+  multiplier writes the day's length alone); a decrement and a re-making with the turns already on stretch
+  nothing; only a fresh extension does.
 - **Fixed: an enemy attacking a client stood still on the host's screen.** An attack on a client isn't resolved on
   the host - the client's game replays it on their character - so the real enemy never took its swing: no turn to
   the target, no hit's deformation on it, an attack read as the enemy standing still. The skipped attack now shows

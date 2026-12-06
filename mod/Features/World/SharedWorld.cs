@@ -163,11 +163,15 @@ internal static class SharedWorld
                 if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
                     continue;
                 GmValue value = saved[key.AsString];
-                // (A data structure's id - the enter markers' list, the game keeps one per location - is this
-                // game's own: the number means nothing to another game, and sent across it points their tile at
-                // a structure that isn't there. Theirs builds its own as its markers enter.)
-                if (LiveStructure(value))
+                // (A data structure - the enter markers' list, the game keeps one per location - travels as its
+                // contents, typed: a bare number naming one of ours would mean nothing to another game, and sent
+                // across it pointed their tile at a structure that isn't there.)
+                if (DsList.From(value) is { Exists: true } list)
+                {
+                    data[key.AsString] = new JsonObject { ["l"] = list.ToJson() };
+                    list.Destroy();
                     continue;
+                }
                 if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;
             }
@@ -215,8 +219,17 @@ internal static class SharedWorld
                 tile[keys[i]!.GetValue<string>()] = seed;
         if (s["data"] is JsonObject data)
             foreach (var (key, value) in data.ToList())
+            {
+                // (A list travels as its contents and is remade here - the game's own setter stores it (a fresh
+                // list; the tile's stale one orphaned), its entries the writer's.)
+                if (value is JsonObject { } typed && typed["l"] is { } listJson && DsList.FromJson(listJson.GetValue<string>()) is { } made)
+                {
+                    Game.CallScript("scr_globaltile_set_list", default, key, made.Id, tile.X, tile.Y);
+                    continue;
+                }
                 if (value is not (JsonObject or JsonArray) && GmValue.FromJsonNode(value) is { } set)
                     tile[key] = set;
+            }
         if (standing || s["dungeon"] is not JsonObject dungeon)
             return;
         // (Through the game's own setters - they make the dungeon if the tile has none yet.)

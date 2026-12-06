@@ -7,6 +7,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 - **The "Shared intel" rule's "Full" degree is gone** (the option and the fog-lifting behind it): the rule is
   none or partial now, the game's own "?" marking what only another player sees.
+- **Fixed: a client crashed when the host woke from a sleep** (an access violation in the game's own per-minute
+  time pass). The wake's clock reached the client as a jump of the sleep's hours, and the game was made to walk
+  through it minute by minute, every per-minute trigger with it - over a faded screen and a world being caught up.
+  A jump past an hour is set exactly now: the clock lands where the host's is, the upkeep ran on the host's game,
+  and the state streams as it does.
 - **Fixed: a client's attacks of opportunity never triggered** (an enemy stepping out of their melee range stood
   unanswered). The enemy's move reaches the client's game as a replay, and the replay only moved the piece - the
   game's own movement code, which rolls the chance and makes the attack, was the owner's game's to run, and its

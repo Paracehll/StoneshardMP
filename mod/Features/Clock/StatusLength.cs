@@ -63,8 +63,24 @@ public sealed class StatusLength
         if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt)
             || (call.Args.Length > 7 && call.Args[7].Kind == GmKind.Real && call.Args[7].AsReal != 0))
             return false;
+        // (A remake of what's on - the game's buff trigger and buff change remake an effect with its own current
+        // duration as a room or a location loads - isn't a fresh application either: stretching it again was the
+        // doubling every enter and exit of a map gave a client's statuses.)
+        if (RemakeOfWhatIsOn(call, duration))
+            return false;
         call.Args[1] = duration * Current();
         return false;
+    }
+
+    // Whether the call remakes an effect that's already on its target with the very turns passed: the game's
+    // preservation of what's on (o_buff_trigger's alarm, scr_buff_change), not a new application of a base the
+    // rule is for.
+    private static bool RemakeOfWhatIsOn(ScriptCall call, double duration)
+    {
+        if (call.Args.Length < 3 || Instance.Of(call.Args[2]) is not { IsNone: false, Exists: true } target)
+            return false;
+        int obj = call.Args[0].Kind == GmKind.Real ? call.Args[0].AsInt : -1;
+        return UnitEffects.On(target).Exists(effect => effect.Object == obj && Math.Abs(effect.Duration - duration) < 0.5);
     }
 
     // The turns an effect is refreshed to (scr_effect_update(effect, target, duration, ...)), stretched by the rule.

@@ -8,6 +8,8 @@ Feat (改善遊玩體驗)
 - 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
 - client 發射的火球動畫只有一發 (實際上有三發火球，只有動畫異常)
 
+- 探查音效未同步
+
 
 Fix (輕微影響遊玩)
 (Done) 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
@@ -21,9 +23,11 @@ Fix (輕微影響遊玩)
 - 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能 Pathfinder 的同種問號))、完全(其他玩家的視野範圍也算作視野距離) 
 - 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)
 
-- (Done) 野外死了装备很快消失 => 新增設定項: 玩家裝備/丟下的物品，獨立標記刪除回合 (可設定 n 回合，-1 不會被清除) => 以 group 為單位優化
-- [需驗證] 客机不能回睡觉的神智和斗志 => 修改 sleep sync
+- [需驗證] 野外死了装备很快消失 => 新增設定項: 玩家裝備/丟下的物品，獨立標記刪除回合 (可設定 n 回合，-1 不會被清除) => 以 group 為單位優化
+(Done)客机不能回睡觉的神智和斗志 => 修改 sleep sync
 - [需驗證] 情境斗志一个人挨打全队一起掉
+
+
 
 
 
@@ -37,12 +41,13 @@ Error (嚴重影響遊玩)
 (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
 
 
-- (Done) 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段 -> TurnReasons.Dots + 「異常狀態強制進入回合」設定(預設開，host 規則)：凡有玩家帶著會按回合扣血的狀態(bleed/fire/poison/acid 家族或 data 帶 Pure_Damage_Self)即強制回合階段
+- [需驗證] 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段 -> TurnReasons.Dots + 「異常狀態強制進入回合」設定(預設開，host 規則)：凡有玩家帶著會按回合扣血的狀態(bleed/fire/poison/acid 家族或 data 帶 Pure_Damage_Self)即強制回合階段
 - [需驗證] 曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
 - [需驗證] 血肉魔像有概率非主机击杀不会死，会留1%血一直`自爆`
 
-- 修復: 自動模式下 一天時間倍率並沒有依照玩家數量 scale
-- 修復: host 打開容器，client 之前放入的物品被複製一次
+(Done) 自動模式下 一天時間倍率並沒有依照玩家數量 scale
+- [需驗證] 修復: host 打開容器，client 之前放入的物品被複製一次
+- 自動索敵還是會鎖到玩家
 
 
 - 同時與商人對話，報錯崩潰 => 強制關閉後打開者即可

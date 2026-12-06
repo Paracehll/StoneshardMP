@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client's long statuses doubled every time they went through a door or a map's edge.** The follower's
+  copies take the owner's effects as they are - the status-length rule's word already in them - but the re-making
+  of an effect went through the game's maker unguarded, and the rule stretched it again: once a map's enter, once
+  its exit, a "fresh vigor" quietly becoming 4x, 8x what it was. The owner's durations are held from the rule now,
+  and the game's own remake of what's on (its buff trigger re-making an effect with the turns it already has) is
+  told from a fresh application, which alone the rule stretches.
 - **Fixed: the day-length multiplier never actually reached the clock.** The turn's time is shared by a hook on
   the game's own per-turn time call (scr_timeUpdate), but the hook first asked a flag of scr_global_turn's - a
   script StoneForge hooks for its own - and that flag never stood, so every turn passed its full 30 seconds and

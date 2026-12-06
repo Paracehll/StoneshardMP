@@ -140,6 +140,7 @@ public static class PacketCodec
             PlayerTeleportedPacket.PacketId => PlayerTeleportedPacket.Read(ref reader),
             PlayerEffectPacket.PacketId => PlayerEffectPacket.Read(ref reader),
             HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
+            StatusesClearPacket.PacketId => StatusesClearPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

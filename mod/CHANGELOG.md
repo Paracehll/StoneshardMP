@@ -5,9 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Protocol 64:** the dev tools' clear-statuses word (StatusesClearPacket); games of different protocols refuse
+  each other at the handshake, so every player needs this version.
 - **The dev tools (Ctrl+Shift+M) open for everyone now**, and their Tools tab gained a "Clear statuses" button:
-  every status effect off every player in the game - the tester's word in that game alone (each player's own game
-  keeps its own, and the next combat's effects land as they land).
+  every status effect off every player, in every game of the session - the buffs destroyed the game's own way
+  (their Destroy events, off the unit's list, its stat changes undone) and the game's states with them.
 - **Fixed: gear in a container doubled when a second player opened it after the first.** Both games roll a
   container's first opening from the same seed, but an equipment's rolled parts - a cloak's enchantment, a chain's
   make - come out of the two rolls reading differently, and the reconciliation took the differing words for two

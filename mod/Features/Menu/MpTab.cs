@@ -64,9 +64,9 @@ public sealed class MpTab : UIScrollArea
         ("Player", new[] {
             "hoverPlayerColor",
             "attackPlayerColor",
+            "sharedIntel",
             "allowTeamkill",
             "playerInterceptProjectiles",
-            "sharedIntel",
             "showOtherPlayersLogs",
         }), (""),
         

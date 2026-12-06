@@ -5,6 +5,15 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: an enemy attacking a client stood still on the host's screen.** An attack on a client isn't resolved on
+  the host - the client's game replays it on their character - so the real enemy never took its swing: no turn to
+  the target, no hit's deformation on it, an attack read as the enemy standing still. The skipped attack now shows
+  its swing (the attacker turns, and the hit's deformation wobbles attacker and stand-in both).
+- **Fixed: two players starting a conversation with the same NPC in the same breath crashed one of their games**
+  ("Variable o_dialogue.topic not set before reading it", at the dialogue window's Destroy). The one who started
+  second yields, and their window was taken down before its conversation had named its topic - the window's
+  destroy reads that name first thing. A window of ours is retired with a topic said now (its own, else nothing -
+  the destroy's only read of it is a debug line), the listener's window with it.
 - **Fixed: a room the client rented at an inn left the host unable to sleep.** A room's rent is kept in the
   location's own data on the world map, written by the game that booked it - the client's - and that word never
   reached the host's map: their bed counted the rent as long expired and refused them, while the client was

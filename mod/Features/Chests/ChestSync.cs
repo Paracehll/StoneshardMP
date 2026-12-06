@@ -274,6 +274,7 @@ public sealed class ChestSync
                     _pending.Remove(key);
                     _held[key] = Math.Max(Held(key), wait.Stamp);
                     applied++;
+                    _context.Log($"Containers here: {key} took what was waiting for it ({Describe(wait.Json)})");
                 }
                 else if (wait.Tries + 1 >= TryLimit)
                 {
@@ -286,6 +287,7 @@ public sealed class ChestSync
             {
                 Send(ChestKind.Contents, key, contents, Session.Everyone, Held(key));
                 sent++;
+                _context.Log($"Containers here: {key} sent as the place's owner has it ({Describe(contents)})");
             }
         }
         StashWatch();
@@ -307,6 +309,7 @@ public sealed class ChestSync
             return;
         string key = KeyOf(container);
         SendPlain(ChestKind.Opened, key);
+        _context.Log($"Containers here: {key} opened here" + (window == null ? "" : " (window in hand)"));
         OpenContainer open = window ?? Containers.Open().FirstOrDefault(o => o.Container.Equals(container));
         if (open.Window.IsNone)
             return;
@@ -316,7 +319,10 @@ public sealed class ChestSync
         foreach (var (cell, item, _) in WindowItems(open))
             baseline[cell] = (item, default);
         if (_pending.Remove(key, out var wait))
+        {
+            _context.Log($"Containers here: {key} had news waiting from another game, taken as it opens");
             TakeSnapshot(key, wait.Json, "another game");
+        }
         if (_inUse.TryGetValue(key, out var users) && users.Count > 0)
         {
             _awaiting.Add(key);
@@ -375,6 +381,7 @@ public sealed class ChestSync
             string key = KeyOf(container);
             _owed[key] = (contents, stamp);
             Send(ChestKind.Closed, key, contents, Session.Everyone, stamp);
+            _context.Log($"Containers here: {key} closed, sent ({Describe(contents)})");
         }
     }
 
@@ -472,7 +479,11 @@ public sealed class ChestSync
             return;
         OpenContainer open = WindowOf(key);
         if (open.Window.IsNone)
-            return;                                     // (not open here: the closing tell will settle what's in it)
+        {
+            // (not open here: the closing tell will settle what's in it)
+            _context.Log($"Containers here: {key} - {from.Name}'s {ops.Count} change(s) came with no window open here, dropped");
+            return;
+        }
         var baseline = Base(key);
         var writers = Writers(key);
         foreach (JsonObject op in ops.OfType<JsonObject>())
@@ -496,6 +507,7 @@ public sealed class ChestSync
                     ItemDestroy(taken.Slot);            // (what they took from the cell is gone here too)
                     baseline.Remove(cell);
                     writers.Remove(cell);
+                    _context.Log($"Containers here: {key} cell {cell}: {taken.Name} gone, as {from.Name} took it");
                 }
                 continue;
             }
@@ -524,6 +536,7 @@ public sealed class ChestSync
                 else
                     baseline[cell] = (saved, default);
                 writers[cell] = from.Slot;
+                _context.Log($"Containers here: {key} cell {cell}: made {NameOf(item)} as {from.Name} has it");
             }
             else
             {
@@ -571,7 +584,10 @@ public sealed class ChestSync
         if (!coming.IsNone && coming.Exists)
             coming["itemID"] = -4;
         if (placed && CellKey(standing.Slot) is int moved)
+        {
             Writers(key)[moved] = _session.Slot;     // (its new cell: our word of it)
+            _context.Log($"{standing.Name} made way in {key} for what {who} put in - to another cell of the window");
+        }
         return true;
     }
 
@@ -623,6 +639,7 @@ public sealed class ChestSync
         OpenContainer open = WindowOf(key);
         if (open.Window.IsNone)
             return;
+        _context.Log($"Containers here: {key} - taking {who}'s window ({items.Count} item(s))");
         var baseline = Base(key);
         var writers = Writers(key);
         var now = WindowItems(open);
@@ -648,9 +665,18 @@ public sealed class ChestSync
                     writers[cell] = said;
             }
             else if (mine.Json != null && !baseline.ContainsKey(cell))
+            {
                 keep.Add(cell);                          // (our put in it, not yet gone: ours stays)
+                _context.Log($"Containers here: {key} cell {cell}: our put stands against {who}'s word, kept");
+            }
             else
+            {
                 load[cell] = item;
+                if (mine.Json != null)
+                    _context.Log($"Containers here: {key} cell {cell}: {NameOf(item)} here reads otherwise than {who} says - theirs will be made, ours makes way (ours {mine.Json.Length} chars, theirs {item.Length})");
+                else if (SlotAt(open, cell) is null)
+                    _context.Log($"Containers here: {key} cell {cell}: empty here, {NameOf(item)} will be made as {who} has it");
+            }
         }
         int made = 0, gone = 0;
         foreach (var (cell, _, slot) in now)
@@ -663,6 +689,7 @@ public sealed class ChestSync
             baseline.Remove(cell);
             writers.Remove(cell);
             gone++;
+            _context.Log($"Containers here: {key} cell {cell}: {new InventoryItem(slot).Name} gone - theirs doesn't have it");
         }
         foreach (var (cell, item) in load)
         {
@@ -718,6 +745,7 @@ public sealed class ChestSync
         else
             return;
         Send(ChestKind.WindowState, key, json, to.Slot);
+        _context.Log($"Containers here: {key} answered to {to.Name} ({Describe(json)})");
     }
 
     // ---- the caravan's storage ----
@@ -967,6 +995,8 @@ public sealed class ChestSync
     {
         if (!Gm.InGame || Rooms.IsChanging || OurPlayer.State()?.Place != packet.Place)
             return;
+        if (packet.Data.Length > 0 && packet.Kind is ChestKind.Closed or ChestKind.Contents or ChestKind.WindowState)
+            _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name}, stamp {packet.Stamp} (held {Held(packet.Key)})");
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
         // has opened it, so the same.)
         _unlock.Add(packet.Key);
@@ -981,6 +1011,8 @@ public sealed class ChestSync
             case ChestKind.WindowState:
                 if (_awaiting.Remove(packet.Key))
                     TakeSnapshot(packet.Key, JoinCompression.Decompress(packet.Data), from.Name, from.Slot);
+                else
+                    _context.Log($"Containers here: {packet.Key} - {from.Name}'s window state came unwanted, dropped");
                 return;
             case ChestKind.Window:
                 ApplyWindowOps(packet.Key, JoinCompression.Decompress(packet.Data), from);
@@ -994,7 +1026,11 @@ public sealed class ChestSync
         if (packet.Kind == ChestKind.Closed && Use(packet.Key) is { } users && users.Remove(from.Slot) && users.Count == 0)
             _inUse.Remove(packet.Key);
         if (packet.Data.Length == 0 || !Newer(packet.Key, packet.Stamp))
+        {
+            if (packet.Data.Length > 0)
+                _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name} is no newer than what we hold, skipped");
             return;
+        }
         string json = JoinCompression.Decompress(packet.Data);
         if (StashTabOf(packet.Key) is int tab)
         {
@@ -1010,12 +1046,18 @@ public sealed class ChestSync
         if (IsOpen(found) && !IsFire(found))
         {
             if (packet.Kind == ChestKind.Closed)
+            {
+                _context.Log($"Containers here: {packet.Key} is open here - {from.Name}'s close taken into the window");
                 TakeSnapshot(packet.Key, json, from.Name, from.Slot);
+            }
             _held[packet.Key] = Math.Max(Held(packet.Key), packet.Stamp);
             return;
         }
         if (Apply(found, json))
+        {
             _held[packet.Key] = Math.Max(Held(packet.Key), packet.Stamp);
+            _context.Log($"Containers here: {packet.Key} made as {from.Name} has it ({Describe(json)})");
+        }
         else
             Keep(packet.Key, json, packet.Stamp);
     }
@@ -1089,6 +1131,7 @@ public sealed class ChestSync
         if (_pending.TryGetValue(key, out var was) && was.Stamp >= stamp)
             return;
         _pending[key] = (json, stamp, 0);
+        _context.Log($"Containers here: {key} has no container here to take the news yet - kept ({Describe(json)})");
     }
 
     // What we believe an open window here holds, cell by cell - started as it opened, kept as our changes and the
@@ -1306,6 +1349,36 @@ public sealed class ChestSync
             && item[3] is { } index && index.GetValueKind() == JsonValueKind.Number
             && container.GetValue<int>() >= 0 && index.GetValue<int>() >= 0
             ? container.GetValue<int>() * 1024 + index.GetValue<int>() : null;
+
+    // A contents telling in short, for the log: how many items, and each as "name x stack @ container.cell".
+    private static string Describe(string json)
+    {
+        try
+        {
+            JsonNode? node = JsonNode.Parse(json);
+            if (node is JsonObject wrapped && wrapped["items"] is JsonArray fire)
+                node = fire;                            // (a fire's telling wraps its items)
+            if (node is not JsonArray items)
+                return "no items";
+            var words = new List<string>();
+            foreach (JsonNode? entry in items)
+            {
+                if (entry is not JsonArray item || item.Count == 0)
+                {
+                    words.Add("?");
+                    continue;
+                }
+                int stack = item.Count > 6 && item[6]?.GetValueKind() == JsonValueKind.Number ? item[6]!.GetValue<int>() : 1;
+                int? cell = ItemCell(item);
+                words.Add($"{NameOf(item)} x{stack} @{(cell is int c ? $"{c / 1024}.{c % 1024}" : "-")}");
+            }
+            return $"{items.Count} item(s): {string.Join(", ", words)}";
+        }
+        catch (Exception)
+        {
+            return "unreadable items";
+        }
+    }
 
     // A saved item's name (its entry's first value, the game's save of it).
     private static string NameOf(JsonArray item)

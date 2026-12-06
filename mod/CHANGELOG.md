@@ -5,7 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **Protocol 64:** the dev tools' clear-statuses word (StatusesClearPacket); games of different protocols refuse
+- **Fixed: a room the client rented at an inn left the host unable to sleep.** A room's rent is kept in the
+  location's own data on the world map, written by the game that booked it - the client's - and that word never
+  reached the host's map: their bed counted the rent as long expired and refused them, while the client was
+  refused by the sleep's own rule - nobody slept, gold spent for nothing. A location's own data keys (its name,
+  its fraction, a room's rent) travel with their tile now, whoever wrote them, the tile the party stands on
+  included.
+- **Fixed: gear in a container doubled when a second player opened it after the first.** Both games roll a
   each other at the handshake, so every player needs this version.
 - **The dev tools (Ctrl+Shift+M) open for everyone now**, and their Tools tab gained a "Clear statuses" button:
   every status effect off every player, in every game of the session - the buffs destroyed the game's own way

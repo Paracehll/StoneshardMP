@@ -10,6 +10,7 @@ using StoneshardMP.Net.Packets;
 
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
+[assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_list))]
@@ -91,6 +92,15 @@ public sealed class WorldSync
             if (SharedWorld.TileSeedValidate(Arg(call, 0), Arg(call, 1), Arg(call, 2)) is { } tile)
                 _changedTiles.Add(tile);
             return true;
+        });
+        // A tile's own value set (scr_globaltile_set: the location's keys - a room's rent among them): its tile to
+        // send, the data map with it now (TileExport). Applied news doesn't go back out (_applying), and out of the
+        // shared world what's queued is dropped (Tick), so a world's own load says nothing.
+        Scripts.scr_globaltile_set.Before(context, call =>
+        {
+            if (!_applying)
+                QueueTile(Arg(call, 2), Arg(call, 3));
+            return false;
         });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>

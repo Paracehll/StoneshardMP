@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a room booked on one player's screen stayed shut to the others' beds.** The tile data's read of what
+  a key holds took a bare number for a structure's id and left it home - and a room's rent is a small number, so
+  it never reached the tile the others stand on, and their beds read the rent as run out. The game's own marks
+  are the only word now: what it writes plainly is a value and goes as it is. A room's booking, its arrival, and
+  what a bed here says of it are logged, so a shut bed tells why.
 - **Fixed: everything in the caravan's storage doubled while a player had it open.** The game saves an open
   storage window back into its list every turn, and that word was taken into the very window it came from -
   where it read otherwise than the window's own (the game's save keeps an item's look out of its data, ours

@@ -11,6 +11,7 @@ using StoneshardMP.Net.Packets;
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
+[assembly: HookScript(nameof(Scripts.scr_bed_get_state))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_list))]
@@ -76,6 +77,7 @@ public sealed class WorldSync
         _session = session;
         _join = join;
         _ownership = ownership;
+        SharedWorld.Logger = context;
         session.On<WorldDataPacket>(Receive);
         ItemLists.GuardLoading(context);
         new PlaceRepair(context);
@@ -95,11 +97,16 @@ public sealed class WorldSync
         });
         // A tile's own value set (scr_globaltile_set: the location's keys - a room's rent among them): its tile to
         // send, the data map with it now (TileExport). Applied news doesn't go back out (_applying), and out of the
-        // shared world what's queued is dropped (Tick), so a world's own load says nothing.
+        // shared world what's queued is dropped (Tick), so a world's own load says nothing. A rent's word set is
+        // said as it happens: a room booked here is the trace of it the others' beds sleep on.
         Scripts.scr_globaltile_set.Before(context, call =>
         {
             if (!_applying)
+            {
+                if (Arg(call, 0).AsString is { } key && key.StartsWith("rent"))
+                    _context.Log($"The room's rent: {key} = {Arg(call, 1).AsReal:0} at the tile we're on");
                 QueueTile(Arg(call, 2), Arg(call, 3));
+            }
             return false;
         });
         // A repair for tiles the data sync's first build poisoned: an enter marker's list is a data structure this
@@ -115,6 +122,31 @@ public sealed class WorldSync
             Game.CallBuiltin("ds_map_delete", saved, "enterMarkersList");
             _context.Log($"The enter markers' list at {tile.Tag} was another game's structure - deleted; the marker makes its own");
             return false;
+        });
+        // What a bed here says, and the word of the rent it read it from (0: the rent refuses it - not booked on
+        // this tile, or run out; 1: wanted here; 2: angered mobs near; 3: a fatal status on us; 4: sleepable). The
+        // trace of a room booked on another screen: if the bed refuses, the word says whether the rent arrived.
+        Scripts.scr_bed_get_state.After(context, call =>
+        {
+            if (WorldMap.PlayerCell is not { } tile)
+                return;
+            string rent = "no saved word on the tile";
+            string days = "";
+            if (tile.Saved is { } saved)
+            {
+                var parts = new List<string>();
+                foreach (GmValue key in saved.Keys)
+                    if (key.Kind == GmKind.String && key.AsString.StartsWith("rent"))
+                    {
+                        GmValue value = saved[key.AsString];
+                        parts.Add(value.Kind == GmKind.Real ? $"{key.AsString}={value.AsReal:0}" : $"{key.AsString}={value}");
+                        if (key.AsString == "rentRoomTimestamp" && value.Kind == GmKind.Real)
+                            days = $", {Game.CallScript("scr_timeGetPassed", default, value, 3).AsReal:0} day(s) since it";
+                    }
+                if (parts.Count > 0)
+                    rent = string.Join(", ", parts);
+            }
+            _context.Log($"A bed here says {call.Result.AsReal:0}: {rent}{days} (tile {tile.Tag})");
         });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>

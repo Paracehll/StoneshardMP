@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the day-length multiplier never actually reached the clock.** The turn's time is shared by a hook on
+  the game's own per-turn time call (scr_timeUpdate), but the hook first asked a flag of scr_global_turn's - a
+  script StoneForge hooks for its own - and that flag never stood, so every turn passed its full 30 seconds and
+  the day ran at the game's own pace whatever the multiplier said (the tooltips counted a stretched day the clock
+  never saw). The turn is known by its call's shape now - the seconds first, 30, everything after undefined, which
+  only the world turn makes - and the log says when the clock is told the rate.
 - **A day clock over the party frames ("Show clock", the Party section, on by default).** The game's own 24 hours
   as the turn multiplier has them - HH:MM on a frame of the party's look, slid away with them - and hovering it
   says the day's progress in turns (n of m, m 2880 of the game's over the multiplier) and the multiplier itself.

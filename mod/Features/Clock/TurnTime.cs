@@ -4,8 +4,9 @@ using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 
-// A world turn (scr_global_turn) and the time it lets pass (scr_timeUpdate): hooked to share a turn's time out.
-[assembly: HookScript(nameof(Scripts.scr_global_turn))]
+// A world turn's time (scr_timeUpdate(30), which scr_global_turn calls): hooked to share a turn's time out.
+// (scr_global_turn itself isn't hooked - StoneForge hooks it for its own Turns.OnTurn, and a second claim of it
+// was taken for granted here for a guard that the call's shape makes redundant: see Share.)
 [assembly: HookScript(nameof(Scripts.scr_timeUpdate))]
 
 namespace StoneshardMP.Features.Clock;
@@ -35,8 +36,9 @@ public sealed class TurnTime
     private double _appliedLength;
     private int _appliedPlayers = -1;
     private readonly Action<string>? _log;
-    // Whether a world turn's under way (its time is the one shared out), and the part of a second carried over.
-    private int _turns;
+    // Whether the hook's liveness has been said (once: a line per turn would be a thousand a minute).
+    private bool _probed;
+    // The part of a second carried over.
     private double _carried;
 
     public TurnTime(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> inRound,
@@ -47,14 +49,13 @@ public sealed class TurnTime
         _inRound = inRound;
         _dayLength = dayLength;
         _log = log;
-        Scripts.scr_global_turn.Before(context, _ =>
-        {
-            _turns++;
-            return false;
-        });
-        Scripts.scr_global_turn.After(context, _ => _turns = Math.Max(0, _turns - 1));
         Scripts.scr_timeUpdate.Before(context, call =>
         {
+            if (!_probed)
+            {
+                _probed = true;
+                _log?.Invoke($"The time hook is live (a call of {call.Args.Length} argument(s), first {call.Args[0].AsReal}).");
+            }
             if (Share(call) is not { } seconds)
                 return false;
             call.Args[0] = seconds;
@@ -69,7 +70,6 @@ public sealed class TurnTime
 
     public void Clear()
     {
-        _turns = 0;
         _carried = 0;
     }
 
@@ -98,9 +98,13 @@ public sealed class TurnTime
     // A world turn's own time (its 30 seconds, nothing else) in a world shared with others or under a stretched day,
     // out of a round: its share, whole seconds; null to leave the call as it is. (The day's stretch holds on its own
     // too - a game of one, online or not - the sharing only where there are others to share with.)
+    // The world turn is known by its call's shape, not by a flag of scr_global_turn's: the game's own code calls
+    // scr_timeUpdate with the seconds first - 30, everything after left undefined (the script defaults it to zero) -
+    // and only there (its other caller, a dialogue's time-set, passes its stretch second). So the shape says whose
+    // time this is, whatever hooks live or don't.
     private double? Share(ScriptCall call)
     {
-        if (_turns == 0 || call.Args.Length != 1 || call.Args[0].AsReal != SecondsPerTurn || _inRound())
+        if (call.Args.Length < 1 || call.Args[0].AsReal != SecondsPerTurn || _inRound())
             return null;
         bool shared = _session.Connected && _inSharedWorld();
         double dayLength = Math.Max(1.0, _dayLength());

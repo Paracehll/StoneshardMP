@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client leaving a building's floors crashed their game** ("Variable set failed is_open - read only
+  variable?", in the game's skill-set machinery). Leaving a room destroys everything in it, and the destruction's
+  cascade ran an enemy's exit bookkeeping - a torch toggled off, its skill sets changed - over skill instances the
+  same destruction had already taken. The units a place streams (the owner's, and a follower's copies) are removed
+  quietly now, before the room's teardown: no Destroy cascade, the state the save keeps untouched.
 - **Fixed: a client crossing a building's floors could be loaded into the wrong place** (one client's game read
   the tile under them as a location from *their own* single-player world, and put them in that place's room).
   Coming into the host's world copies what its save keeps - and the client's own world's data for every cell the

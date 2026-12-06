@@ -96,6 +96,25 @@ public sealed class AreaUnits
         _playerObject = playerObject;
         session.On<AreaUnitsPacket>(Receive);
         ownership.Changed += RoleChanged;
+        // A room's end, before the game tears its instances down: the units we stream - ours (the owner's) and the
+        // copies (a follower's) - removed quietly, their Destroy events skipped. The destruction's cascade ran the
+        // enemy bookkeeping (a torch's toggle, the skill sets it changes) over skill instances the same destruction
+        // had already taken, and the game died reading one (a client leaving a building's floors, the torch-bearing
+        // dark ones among them). The place is saved by now: what's here is what the save keeps.
+        Rooms.OnLeaving(context, _ =>
+        {
+            if (!Gm.InGame)
+                return;
+            int playerObject = _playerObject();
+            foreach (Instance unit in Instances.All(GameObjectId.o_enemy))
+            {
+                int obj = unit.Get("object_index").AsInt;
+                // (Another player's stand-in, or a player's summon: its caster's game runs it.)
+                if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
+                    continue;
+                Units.Remove(unit);
+            }
+        });
     }
 
     public void Clear()

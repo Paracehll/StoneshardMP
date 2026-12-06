@@ -241,9 +241,10 @@ public sealed class MpTab : UIScrollArea
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
-                // (The two lengths under an automatic multiplier are the rule's to write - a drag here would be
-                // taken back off the knob the moment it moved - so they stand down till Manual.)
-                if (_settings.AutomaticLengths && (key == "dayLength" || key == "statusLength"))
+                // (The day's length under an automatic multiplier is the rule's to write - a drag here would be
+                // taken back off the knob the moment it moved - so it stands down till Manual. The statuses'
+                // length the rule never writes: its slider stays live.)
+                if (_settings.AutomaticLengths && key == "dayLength")
                     control.Enabled = false;
                 row = control.Parent;
                 break;

@@ -88,23 +88,21 @@ public sealed class ServerSettings
         _statusLength.Changed += _ => RuleChanged();
         _turnMultiplier.Changed += _ =>
         {
-            // (Into automatic, what the sliders hold is kept for Manual to find again; out of it, back they go -
-            // before the change is put out, so the one packet carries the restored values with the mode.)
+            // (Into automatic, what the day's slider holds is kept for Manual to find again; out of it, back it
+            // goes - before the change is put out, so the one packet carries the restored value with the mode.)
             if (AutomaticLengths)
             {
                 if (!_keeping)
                 {
                     _keptDayLength = _dayLength.Value;
-                    _keptStatusLength = _statusLength.Value;
                     _keeping = true;
                 }
             }
             else if (_keeping)
             {
                 _dayLength.Value = _keptDayLength;
-                _statusLength.Value = _keptStatusLength;
                 _keeping = false;
-                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}, the long statuses' at x{_keptStatusLength:0.0#}.");
+                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}.");
             }
             RuleChanged();
         };
@@ -143,7 +141,7 @@ public sealed class ServerSettings
     private bool AutomaticLengths => _turnMultiplier.Value == Automatic;
 
     // What the two lengths were before automatic took them over, kept for Manual to find again.
-    private double _keptDayLength, _keptStatusLength;
+    private double _keptDayLength;
     private bool _keeping;
 
     // How many turns a day takes, over the game's own 2880 (TurnTime scales each world turn's 30 seconds by it):
@@ -236,7 +234,6 @@ public sealed class ServerSettings
             if (!_keeping)
             {
                 _keptDayLength = _dayLength.Value;
-                _keptStatusLength = _statusLength.Value;
                 _keeping = true;
                 _log($"Turn multiplier: automatic - the day's length follows the players in the world (x{players} now).");
             }
@@ -249,9 +246,8 @@ public sealed class ServerSettings
         else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))
         {
             _dayLength.Value = _keptDayLength;
-            _statusLength.Value = _keptStatusLength;
             _keeping = false;
-            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
+            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}.");
         }
         // (The events might be missed - the settings' own Changed says so, but a look costs nothing: a divergence
         // is a change the same as a drag. Either way the word waits for the value to stand, then goes once.)

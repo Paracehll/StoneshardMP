@@ -35,7 +35,12 @@ public sealed class PartyFrames
     private readonly Session _session;
     private readonly MpSettings _settings;
     private readonly Func<bool> _inSharedWorld;
+    private readonly ModLocalization _texts;
     private readonly PartyTab _tab;
+    private readonly ClockLabel _clock;
+    // The day's progress as the tooltip last said it (a change is what's worth another string).
+    private int _progress = -1;
+    private long _dayTurns = -1;
     private readonly Dictionary<int, PartyFrame> _frames = new();
     private readonly UIScreen _screen;
     // 0: shown, 1: slid off the right edge.
@@ -49,8 +54,10 @@ public sealed class PartyFrames
         _session = session;
         _settings = settings;
         _inSharedWorld = inSharedWorld;
+        _texts = context.Localization;
         _screen = context.UI.Hud;
         _tab = _screen.Add(new PartyTab(this, context.Localization) { Visible = false });
+        _clock = _screen.Add(new ClockLabel(() => _settings.PartyScale.Value) { Visible = false });
         session.On<PartyPacket>((from, packet) => from.Party = PartyInfo.Parse(packet.Values));
         // (A newcomer gets ours at once.)
         session.PlayerJoined += _ => _sent = "";
@@ -70,12 +77,13 @@ public sealed class PartyFrames
         _slide += (target - _slide) * 0.25;
         if (Math.Abs(_slide - target) < 0.01)
             _slide = target;
-        Layout(show);
+        Layout(show, inGame && _settings.ShowClock.Value);
+        TellClock();
     }
 
     public void Clear()
     {
-        Layout(false);
+        Layout(false, false);
         _sent = "";
     }
 
@@ -86,7 +94,8 @@ public sealed class PartyFrames
     }
 
     // A frame for each of the others (in slot order), slid as far as the tab says; none while they're not shown.
-    private void Layout(bool show)
+    // The day's clock rides over them (or where they'd be): shown while it's asked for, slid with them.
+    private void Layout(bool show, bool clock)
     {
         var players = show ? _session.Players.OrderBy(p => p.Slot).ToList() : new List<RemotePlayer>();
         foreach (int slot in _frames.Keys.Where(slot => players.All(p => p.Slot != slot)).ToList())
@@ -119,6 +128,29 @@ public sealed class PartyFrames
         _tab.Visible = show;
         _tab.X = Draw.Width - 6 - TabWidth + _settings.PartyOffsetX.Value;
         _tab.Y = Top + _settings.PartyOffsetY.Value + (FrameHeight * scale - TabHeight) / 2;
+        // The clock, a frame's width of its own over the stack's first frame (or where it would be).
+        _clock.Visible = clock && _slide < 1;
+        _clock.X = x;
+        _clock.Y = Top + _settings.PartyOffsetY.Value - 14 * scale - 4;
+        _clock.Width = FrameWidth * scale;
+        _clock.Height = 14 * scale;
+    }
+
+    // The clock's time and what its hover says: the game's 24 hours as they run, and the day's progress in the
+    // turns the "Day length" rule counts (2880 of the game's over it) - n of m, at the multiplier as it stands.
+    private void TellClock()
+    {
+        if (!_clock.Visible || !Time.Available)
+            return;
+        GameTime now = Time.Now;
+        _clock.Label = $"{now.Hours:00}:{now.Minutes:00}";
+        long dayTurns = (long)(2880 * Math.Max(1.0, _settings.DayLength.Value));
+        int progress = (int)(now.DayFraction * dayTurns);
+        if (progress == _progress && dayTurns == _dayTurns)
+            return;
+        _progress = progress;
+        _dayTurns = dayTurns;
+        _clock.Tooltip = _texts.Get("clock.tooltip", progress, dayTurns, $"x{_settings.DayLength.Value:0.0#}");
     }
 
     // ---- ours, for the others ----

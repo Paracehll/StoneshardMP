@@ -5,6 +5,9 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **A day clock over the party frames ("Show clock", the Party section, on by default).** The game's own 24 hours
+  as the turn multiplier has them - HH:MM on a frame of the party's look, slid away with them - and hovering it
+  says the day's progress in turns (n of m, m 2880 of the game's over the multiplier) and the multiplier itself.
 - **Protocol 63:** the host's rules packet (HostSettingsPacket) now carries how much of what players sense is
   shared ("Shared intel"); games of different protocols refuse each other at the handshake, so every player needs
   this version.

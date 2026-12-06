@@ -43,6 +43,7 @@ public sealed class MpTab : UIScrollArea
         ("Party", new[] {
             // "showNames",
             "partyFrames",
+            "showClock",
             "partyOffsetX",
             "partyOffsetY",
             "partyScale",

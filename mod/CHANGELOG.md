@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: everything in the caravan's storage doubled while a player had it open.** The game saves an open
+  storage window back into its list every turn, and that word was taken into the very window it came from -
+  where it read otherwise than the window's own (the game's save keeps an item's look out of its data, ours
+  carries it), so every item was made a second of itself, and the doubling went out with the next close. The
+  window's own word is never taken into it now, a word of ours nobody wrote loses to theirs as one copy however
+  often it comes, and a tab taken from another game is remembered as it reads back here, not as it was sent -
+  the same news doesn't travel for ever between the two.
 - **Fixed: the host crashed when a client joined** ("Data structure with index does not exist", in the game's
   cursor draw). The world copy's read of a tile's data took a bare number for a structure's id and destroyed
   whatever lived at that number in the host's own game - the game's own cursor collision list among them - and

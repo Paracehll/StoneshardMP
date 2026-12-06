@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: an NPC walked off its cell mid-conversation when other players moved.** The others' turns are skipped
+  for an NPC in talk, but a town NPC's own kind adds its word after the family's, and whatever that walked it off
+  with stood. Its cell is held now: whatever moves it during a talk is undone, and it goes where its word takes it
+  when the window closes.
 - **Fixed: a town NPC whose doors weren't loaded kept walking into a building over and over.** The game's word for
   an NPC whose doors aren't in the loaded rooms is back where it started - and its work then walked it to the door
   again the moment it was back, for ever. It stays where it stands now, until a door of its is here to take it.

@@ -28,7 +28,8 @@ namespace StoneshardMP.Features.Talk;
 // - Two players starting on one NPC at once: whoever started first keeps it (within half a second, the lower slot), and
 //   the other's window turns into a listener's, or their trade closes.
 // - An NPC in a conversation or trade with anyone stays put: its turn is skipped (in single player the world waits for a
-//   conversation; here others' turns go on).
+//   conversation; here others' turns go on), and its cell is held (a town NPC's own kind adds its word after the family's,
+//   and anything that walks it off mid-talk is undone).
 // - A speech cloud bobs over each other player who's talking or trading, and over their NPC (PlayerManager draws them).
 public sealed class TalkSync
 {
@@ -53,6 +54,9 @@ public sealed class TalkSync
     private Instance _panel;
     private string _built = "", _builtText = "";
     private int _builtButtons, _settle;
+    // The NPCs a conversation or trade holds, at the cell it took them at, and whether a walk-off of theirs has been
+    // said (once each hold).
+    private readonly Dictionary<Instance, (Cell Cell, bool Told)> _held = new();
 
     public TalkSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
         Func<bool> inSharedWorld)
@@ -83,6 +87,7 @@ public sealed class TalkSync
         _ourNpc = default;
         _sent = "";
         _sentAt = 0;
+        _held.Clear();
         StopListening();
     }
 
@@ -279,6 +284,7 @@ public sealed class TalkSync
         {
             if (!_session.Connected)
                 _remote.Clear();
+            _held.Clear();
             if (_listenSlot >= 0)
                 CloseListening("");
             return;
@@ -292,6 +298,7 @@ public sealed class TalkSync
         }
         if (++_frame % Interval != 0)
             return;
+        Hold();
         if (_listenSlot >= 0)
         {
             TickListening();
@@ -321,6 +328,46 @@ public sealed class TalkSync
             return;
         }
         Send(kind, panel, npc);
+    }
+
+    // A conversation or trade holds its NPC at the cell it took them at. The others' turns go on, and the game's own
+    // turns are skipped for an NPC in talk (o_NPC's) - but a town NPC's own kind adds its word after the family's
+    // (the patient's "work" again, the leif merc's own march), and anything that lands after ours walks it still:
+    // its cell is ours to hold, whatever moved it undone, till the window closes. Ours alone: a follower's copies go
+    // as the owner's word has them, and the owner holds the real one.
+    private void Hold()
+    {
+        if (_ownership.Role != AreaRole.Owner)
+        {
+            _held.Clear();
+            return;
+        }
+        var talking = new HashSet<Instance>();
+        if (!_ourNpc.IsNone && _ourNpc.Exists)
+            talking.Add(_ourNpc);
+        if (OurPlayer.Place is { } place)
+            foreach (var (_, (talk, _)) in _remote)
+                if (talk.Kind != TalkKind.None && talk.Place == place && talk.NpcId >= 0
+                    && NpcOf(talk.NpcId) is { IsNone: false } npc && npc.Exists)
+                    talking.Add(npc.Persist());
+        foreach (var (npc, (cell, told)) in _held.ToList())
+        {
+            if (!talking.Remove(npc) || !npc.Exists)
+            {
+                _held.Remove(npc);                       // (the talk's done: it goes where its word takes it)
+                continue;
+            }
+            if (Units.CellOf(npc) == cell)
+                continue;
+            Units.Move(npc, cell);
+            if (!told)
+            {
+                _held[npc] = (cell, true);
+                _context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} was walked off mid-talk - held at its cell");
+            }
+        }
+        foreach (Instance npc in talking)                // (a talk just taken up: its NPC held where it stands)
+            _held[npc] = (Units.CellOf(npc), false);
     }
 
     private void TickListening()

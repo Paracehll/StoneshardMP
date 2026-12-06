@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the host crashed when a client joined** ("Data structure with index does not exist", in the game's
+  cursor draw). The world copy's read of a tile's data took a bare number for a structure's id and destroyed
+  whatever lived at that number in the host's own game - the game's own cursor collision list among them - and
+  the next draw read the ruins. What a tile's key holds is the game's own typed word now: a marked list or map
+  travels as its contents and is remade on the other side; a bare number is only ever a number.
 - **The "Shared intel" rule's "Full" degree is gone** (the option and the fog-lifting behind it): the rule is
   none or partial now, the game's own "?" marking what only another player sees.
 - **Fixed: a client crashed when the host woke from a sleep** (an access violation in the game's own per-minute

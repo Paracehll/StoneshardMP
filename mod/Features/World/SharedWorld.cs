@@ -163,15 +163,24 @@ internal static class SharedWorld
                 if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
                     continue;
                 GmValue value = saved[key.AsString];
-                // (A data structure - the enter markers' list, the game keeps one per location - travels as its
-                // contents, typed: a bare number naming one of ours would mean nothing to another game, and sent
-                // across it pointed their tile at a structure that isn't there.)
-                if (DsList.From(value) is { Exists: true } list)
+                // (A key the game marked as holding a structure - the enter markers' list, the settlement's npc
+                // data - travels as its contents, typed: a bare number naming one of ours would mean nothing to
+                // another game, and sent across it pointed their tile at a structure that isn't there. The marks
+                // are the game's own word (ds_map_is_list, ds_map_is_map) and the only word taken: a value that
+                // merely names one of this game's live structures by chance - a small number against a small id -
+                // stays home, for guessing here destroyed one of the game's own lists and the draw reading it.)
+                if (saved.GetList(key.AsString) is { } list)
                 {
                     data[key.AsString] = new JsonObject { ["l"] = list.ToJson() };
-                    list.Destroy();
                     continue;
                 }
+                if (saved.GetMap(key.AsString) is { } map)
+                {
+                    data[key.AsString] = new JsonObject { ["m"] = map.ToJson() };
+                    continue;
+                }
+                if (LiveStructure(value))
+                    continue;
                 if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;
             }
@@ -220,12 +229,20 @@ internal static class SharedWorld
         if (s["data"] is JsonObject data)
             foreach (var (key, value) in data.ToList())
             {
-                // (A list travels as its contents and is remade here - the game's own setter stores it (a fresh
-                // list; the tile's stale one orphaned), its entries the writer's.)
-                if (value is JsonObject { } typed && typed["l"] is { } listJson && DsList.FromJson(listJson.GetValue<string>()) is { } made)
+                // (A structure travels as its contents and is remade here - the game's own setters store it (a
+                // fresh one; the tile's stale one destroyed there), its contents the writer's.)
+                if (value is JsonObject { } typed)
                 {
-                    Game.CallScript("scr_globaltile_set_list", default, key, made.Id, tile.X, tile.Y);
-                    continue;
+                    if (typed["l"] is { } listJson && DsList.FromJson(listJson.GetValue<string>()) is { } made)
+                    {
+                        Game.CallScript("scr_globaltile_set_list", default, key, made.Id, tile.X, tile.Y);
+                        continue;
+                    }
+                    if (typed["m"] is { } mapJson && DsMap.FromJson(mapJson.GetValue<string>()) is { } madeMap)
+                    {
+                        Game.CallScript("scr_globaltile_set_map", default, key, madeMap.Id, tile.X, tile.Y);
+                        continue;
+                    }
                 }
                 if (value is not (JsonObject or JsonArray) && GmValue.FromJsonNode(value) is { } set)
                     tile[key] = set;

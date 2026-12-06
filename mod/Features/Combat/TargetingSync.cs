@@ -51,20 +51,31 @@ public sealed class TargetingSync
             FilterPlayerTargetsFromResult(call);
         });
 
-        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills. One target in, one
-        // out: the game's own answer is what was aimed at, frenzy's retarget aside. Never "no target" (-4): the cast
-        // is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y to discharge
-        // at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment the spell fires).
-        // So: a retarget onto one of ours is undone (back to what was aimed at), and an aim at one of ours stands -
-        // it's a valid target, its hit goes to its player (CombatSync).
+        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills. The game's own
+        // answer re-picks an enemy within the call's range of the LOCAL player when the aim isn't one - but its
+        // pick counts only the enemies already aggroed, and it knows no other player's stand-in, which is an
+        // o_enemy to the game and so a target like any: with a stand-in in range and no aggroed enemy beside it,
+        // the cast locked the stand-in. Ours: when the answer is one of ours, the nearest real enemy within the
+        // range - of the local player, as the game measures it, for a skill's cast - takes it, whatever its temper.
+        // None in range: what was aimed at stands when the aim was one of ours (a valid target, its hit going to
+        // its player, CombatSync), and a swung one goes back to what was aimed at. Never "no target" (-4): the
+        // cast is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y to
+        // discharge at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment the
+        // spell fires).
         Scripts.scr_player_enemy_target_validate.After(context, call =>
         {
-            if (!_inSharedWorld() || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
-                || call.Result.Kind != GmKind.Real)
+            if (!_inSharedWorld() || call.Result.Kind != GmKind.Real || !IsMpUnit(call.Result))
                 return;
-            if (call.Result.AsReal == call.Args[0].AsReal || !IsMpUnit(call.Result))
+            double range = call.Args.Length > 1 && call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : 9999.0;
+            bool skillCast = !call.Self.IsNone && call.Self.Exists
+                && Gm.ObjectIsAncestor(call.Self.Get("object_index").AsInt, (int)GameObjectId.o_skill);
+            if (skillCast && EnemyWithin(range) is { } enemy)
+            {
+                call.Result = enemy;
                 return;
-            call.Result = call.Args[0];
+            }
+            if (call.Args.Length > 0 && call.Args[0].Kind == GmKind.Real && call.Result.AsReal != call.Args[0].AsReal)
+                call.Result = call.Args[0];
         });
 
         // scr_enemy_count_around - used by Mana Crystal and other summons for target selection
@@ -232,6 +243,33 @@ public sealed class TargetingSync
     /// </summary>
     private bool IsMpUnit(GmValue item) => item.Kind == GmKind.Real && item.AsReal > 0
         && (IsMpPlayer(Instance.Of(item.AsReal)) || IsMpSummon(Instance.Of(item.AsReal)));
+
+    // The nearest real enemy within the range of the local player (the origin the game's own validation measures
+    // by): visible, not fleeing, not one of ours - aggroed or not, a shot at a calm one is the shot's to answer
+    // for. None: null.
+    private GmValue? EnemyWithin(double range)
+    {
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
+            return null;
+        GmValue playerId = player.Get("id");
+        GmValue? nearest = null;
+        double nearestDistance = double.MaxValue;
+        foreach (Instance enemy in Instances.All(GameObjectId.o_enemy))
+        {
+            if (!enemy.Exists || !enemy.Get("visible").AsBool || IsMpUnit(enemy.Get("id")))
+                continue;
+            GmValue state = enemy.Get("state");
+            if (state.Kind == GmKind.String && state.AsString == "flee")
+                continue;
+            double distance = Game.CallScript("scr_tile_distance", default, playerId, enemy.Get("id")).AsReal;
+            if (distance > range || distance >= nearestDistance)
+                continue;
+            nearestDistance = distance;
+            nearest = enemy.Get("id");
+        }
+        return nearest;
+    }
 
     /// <summary>
     /// Checks if an instance is a player's summon (has mp_summon).

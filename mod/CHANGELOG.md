@@ -5,6 +5,19 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: gear in a container doubled when a second player opened it after the first.** Both games roll a
+  container's first opening from the same seed, but an equipment's rolled parts - a cloak's enchantment, a chain's
+  make - come out of the two rolls reading differently, and the reconciliation took the differing words for two
+  items: the second opener's copy moved aside, the first opener's made beside it, one piece of gear now in two.
+  The second opener's roll is known for what it is now - the window's own opening word, nobody's put - and where
+  the first opener's word names the cell otherwise, the roll's copy is gone and theirs stands: one of what rolled,
+  the first opener's.
+- **Fixed: auto-targeting skills (Distracting Shot and its kin) could still lock onto a player.** The game's own
+  validation re-picks an enemy within the skill's range when the aim isn't one, but its pick counted only the
+  enemies already in combat with the party and knew no other player's stand-in - which to the game is an enemy
+  like any - so a stand-in in range stood as the target. The stand-in is set aside now: the nearest real enemy
+  within the skill's range takes the cast, in combat with the party or not; only when no enemy at all is in range
+  does what was aimed at stand.
 - **Fixed: a client's long statuses doubled every time they went through a door or a map's edge.** The follower's
   copies take the owner's effects as they are - the status-length rule's word already in them - but the re-making
   of an effect went through the game's maker unguarded, and the rule stretched it again: once a map's enter, once

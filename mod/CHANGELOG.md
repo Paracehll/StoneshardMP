@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client's attacks of opportunity never triggered** (an enemy stepping out of their melee range stood
+  unanswered). The enemy's move reaches the client's game as a replay, and the replay only moved the piece - the
+  game's own movement code, which rolls the chance and makes the attack, was the owner's game's to run, and its
+  adjacency check is its own player's. The replay asks the game's own script now, before the move lands: the
+  chance is rolled on the client's screen, the attack made with the client's real weapon.
 - **Fixed: a client leaving a building's floors crashed their game** ("Variable set failed is_open - read only
   variable?", in the game's skill-set machinery). Leaving a room destroys everything in it, and the destruction's
   cascade ran an enemy's exit bookkeeping - a torch toggled off, its skill sets changed - over skill instances the

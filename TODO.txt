@@ -27,15 +27,11 @@ Fix (輕微影響遊玩)
 (Done)客机不能回睡觉的神智和斗志 => 修改 sleep sync
 - [需驗證] 情境斗志一个人挨打全队一起掉
 
-
+- client 訂房後，host 無法睡覺
 
 
 
 Error (嚴重影響遊玩)
-(Done) client 撿起物品時，host 報錯
-(Done) host 丟下物品時，host 報錯
-(Done) 多重玩家實例錯誤，client離開後沒有清除
-(Done) 修復: client 存檔後進入無法直接互動物體(無法hover物體並點擊左鍵，只能右鍵打開選單並互動)的狀態
 (Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家推擠開
 (Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家) -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
 (Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有

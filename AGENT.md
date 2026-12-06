@@ -252,7 +252,7 @@ The game is GML compiled into C#; StoneForge lets the mod hook its scripts and o
 ## Trying it in game
 
 - Two copies of the game on one PC: put `steam_appid.txt` containing `625960` in the game folder and start it twice.
-- **Dev tools** (Ctrl+Shift+M) are for contributors only - `mod.json`'s `contributors`, StoneForge's `IsContributor` -
+- **Dev tools** (Ctrl+Shift+M) open for anyone -
   and are the main way to see what sync is doing: Session, Area, Inspect, Net, Desync, Log, Tools tabs, each with Copy.
   Net has a simulated delay (set it on both games for both ways); Tools has Resync area, the debug dump (Ctrl+Shift+D),
   teleport and pass-a-turn; Desync compares this game's units with the others here.

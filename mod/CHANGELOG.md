@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a crash entering a location after another player had** ("Data structure with index does not exist", in
+  the enter marker's step). The location's own data on the world map holds the enter markers' list - a data
+  structure this game owns, its number meaningless elsewhere - and the tile's data sync sent that number across,
+  pointing the arrival's tile at a structure that isn't there. Structure ids stay home now (each game's markers
+  make their own list), and a tile the first build poisoned heals itself as a marker touches it.
 - **Fixed: a client's long statuses doubled their remaining turns crossing a map** (a fresh vigor quietly twice
   what it was). Two hands in it: the status-length rule stretches what a status is extended by - and a decrement
   of what's left, or the modifier re-applied with the turns it already had, went through the same stretch - and

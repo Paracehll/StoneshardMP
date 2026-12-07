@@ -243,7 +243,6 @@ public sealed class MpTab : UIScrollArea
                 // length the rule never writes: its slider stays live.)
                 if (_settings.AutomaticLengths && key == "dayLength")
                     control.Enabled = false;
->>>>>>> theirs
                 break;
             }
             case TextSetting text:

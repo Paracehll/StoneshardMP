@@ -117,7 +117,7 @@ public sealed class TurnTime
             _appliedPlayers = sharing;
             // (Every player's move is one of the day's turns, the time shared by the party: the day takes
             // 2880 of the game's turns over the multiplier from each of them.)
-            _log?.Invoke($"The day's time: a turn {SecondsPerTurn:0}s over {dayLength:0.0#}, shared by {sharing} - {2880 * dayLength * sharing:0} turns of a day in all, {2880 * dayLength:0} of them a player's own.");
+            _log?.Invoke($"The day's time: a turn {SecondsPerTurn:0}s over {dayLength:0.0#}, shared by {sharing} - a day of {2880 * dayLength:0} turns to each player ({2880 * dayLength * sharing:0} between them).");
         }
         double share = SecondsPerTurn / dayLength / sharing + _carried;
         double whole = Math.Floor(share);

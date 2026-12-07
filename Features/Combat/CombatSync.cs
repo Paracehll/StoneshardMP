@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Areas;
@@ -42,6 +43,12 @@ namespace StoneshardMP.Features.Combat;
 // - The owner's units' attacks on a follower: its enemies go for the follower's stand-in as for the player (it's in the
 //   "Player" faction list). Their attack on it isn't resolved on the owner: the follower's game has its copy of the unit
 //   attack the follower's character, with the character's real armour, dodge and block.
+// - What the owner's units do to a follower without an attack - a magic shell, an arrow, a thrown item, a skill - never
+//   calls scr_attack: it lands on the follower's stand-in as plain damage (scr_simple_damage), and the stand-in has none
+//   of their health or gear. It goes to their game as a hit on their real character (or summon), which takes it there.
+// - The floating damage and healing text (scr_damage_info) is shared too: it's only the game's own text at the entity
+//   it belongs to, never damage or another action. A text made by a hit we just applied in another game stays there, so
+//   one hit shows one number, not the sender's and the receiver's.
 // - Kills: XP is shared. When a unit any player took part in dies on the owner, every player in that place within 20
 //   tiles gets its XP - a follower's game works it out from its copy of the unit as the game does (o_enemy's Destroy), and
 //   the owner's comes from the game's own death code.
@@ -75,6 +82,9 @@ public sealed class CombatSync
     // Follower: damage being dealt (scr_simple_damage) to one of the owner's units - each with its health before, and
     // whether it's ours (sent to the owner) or not (undone here: the owner's own copy takes it) - or null, any other.
     private readonly Stack<(Instance Target, long HostId, double Health, bool Ours)?> _damages = new();
+    // Owner: plain damage dealt to a player's or summon's stand-in here - its health before, whose stand-in, and the sync
+    // id of one of our units it came from. Nested hits are possible (a hit's own effects), so this is a stack like theirs.
+    private readonly Stack<(Instance Target, double Health, int Slot, long SummonId, long UnitId)?> _standInHits = new();
     private int _ourActions;
     // Follower: inside our Planar Exchange's swap (o_planar_exchange's alarm 0) - what it moves traded places.
     private int _swapping;
@@ -82,6 +92,12 @@ public sealed class CombatSync
     // to the owner's units, and why it isn't sent if it isn't, goes in the log - neither reached the host in a report
     // (#29), with nothing logged on either side.
     private int _tracing;
+    // Showing a health-change text we received (not one to send back).
+    private bool _showingHealthChange;
+    // Recent remote hits on our units (sync id -> when), and on our player: the game makes its own floating text for a
+    // hit applied here, so don't send that one on or show the other game's copy of it as well.
+    private readonly Dictionary<long, long> _recentRemoteHits = new();
+    private long _remotePlayerHitUntil;
 
     public CombatSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
         Func<bool> inSharedWorld)
@@ -188,10 +204,13 @@ public sealed class CombatSync
         Scripts.scr_simple_damage.Before(context, call =>
         {
             _damages.Push(DamageStarted(call));
+            _standInHits.Push(StandInHitStarted(call));
             return false;
         });
         Scripts.scr_simple_damage.After(context, _ =>
         {
+            if (_standInHits.Count > 0 && _standInHits.Pop() is { } standIn)
+                SentToPlayer(standIn);
             if (_damages.Count == 0 || _damages.Pop() is not { } damage)
                 return;
             if (damage.Ours)
@@ -208,8 +227,18 @@ public sealed class CombatSync
         session.On<UnitEffectPacket>(ReceiveEffect);
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
+        session.On<PlayerHitPacket>(ReceivePlayerHit);
         session.On<SummonAttackedPacket>(ReceiveSummonAttack);
         session.On<UnitKilledPacket>(ReceiveKill);
+        session.On<HealthChangePacket>(ReceiveHealthChange);
+
+        // A health-change text made in this game (scr_damage_info -> o_damage): tell the others in the same place, so they
+        // see it on the same entity. Only the visual: no damage/heal, no game logic.
+        context.OnCode("gml_Object_o_damage_Alarm_0", before: (self, _) =>
+        {
+            CaptureHealthChange(self);
+            return false;
+        });
     }
 
     public void Clear()
@@ -221,6 +250,10 @@ public sealed class CombatSync
         _actions.Clear();
         _ourActions = 0;
         _damages.Clear();
+        _standInHits.Clear();
+        _recentRemoteHits.Clear();
+        _remotePlayerHitUntil = 0;
+        _showingHealthChange = false;
     }
 
     // Whether we run the place we're in with others (our units are the real ones), or follow whoever does (ours are copies).
@@ -264,6 +297,60 @@ public sealed class CombatSync
     {
         if (target.Exists && target.Get("HP").AsReal < health)
             target["HP"] = health;
+    }
+
+    // Owner: plain damage to one of our players' stand-ins - the path a projectile, a spell or a thrown item takes, where
+    // no scr_attack is called (AttackOnPlayer only sees attacks). Their stand-in is in the "Player" faction and has a
+    // mp_slot; a summon's stand-in carries its summon's id as well. The damage is the game's final figure, worked out
+    // against the stand-in, so it's that figure the player's own game takes.
+    private (Instance, double, int, long, long)? StandInHitStarted(ScriptCall call)
+    {
+        if (!Owning || !Gm.InGame || !_inSharedWorld() || call.Args.Length < 2)
+            return null;
+        Instance target = Instance.Of(call.Args[0]);
+        if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
+            return null;
+        GmValue slot = target.Get("mp_slot");
+        if (slot.Kind != GmKind.Real || slot.AsInt == _session.Slot)
+            return null;
+        GmValue summon = target.Get("mp_summon");
+        long summonId = summon.Kind == GmKind.Real ? (long)summon.AsReal : -1;
+        if (AttackerId(call.Self) is not { } unitId)
+            return null;
+        return (target, target.Get("HP").AsReal, slot.AsInt, summonId, unitId);
+    }
+
+    // Which of our units dealt it: what called the damage, or what owns it (an arrow's shooter, a shell's caster, a
+    // skill's). None for anything outside our roster - our own player, or another game's summon.
+    private long? AttackerId(Instance source)
+    {
+        for (int depth = 0; depth < 4 && !source.IsNone && source.Exists; depth++)
+        {
+            Instance kept = Handles.Kept(source);
+            if (kept.IsNone || !kept.Exists)
+                return null;
+            if (_areaUnits.SyncIdOf(kept) is { } unitId)
+                return unitId;
+            GmValue owner = kept.Get("owner");
+            if (owner.IsUndefined)
+                return null;
+            source = Handles.Owner(owner);
+        }
+        return null;
+    }
+
+    // Owner: what the hit took off the stand-in goes to its player. The game may have put its effects on the stand-in;
+    // they stay in this game, and the stand-in's health comes from its player's state every step anyway.
+    private void SentToPlayer((Instance Target, double Health, int Slot, long SummonId, long UnitId) hit)
+    {
+        if (!hit.Target.Exists || !_session.Players.Any(p => p.Slot == hit.Slot))
+            return;
+        double damage = hit.Health - hit.Target.Get("HP").AsReal;
+        if (damage <= 0)
+            return;
+        _session.Send(new PlayerHitPacket(hit.UnitId, (float)damage, hit.SummonId), hit.Slot);
+        string on = hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "";
+        _context.Log($"{_session.Players.First(p => p.Slot == hit.Slot).Name} took {damage} damage from our unit {hit.UnitId}{on}");
     }
 
     // Whether an owner as the game keeps it (an instance, its id, or an object - Handles.Owner) is our player, our summon
@@ -337,6 +424,7 @@ public sealed class CombatSync
             _context.Log($"{from.Name} hit unit {hit.UnitId}, which isn't here any more");
             return;
         }
+        _recentRemoteHits[hit.UnitId] = Environment.TickCount64 + 1500;
         if (!_hitBy.TryGetValue(hit.UnitId, out var hitters))
             _hitBy[hit.UnitId] = hitters = new();
         hitters.Add(from.Slot);
@@ -412,6 +500,28 @@ public sealed class CombatSync
         _hostsAttack++;
         try { StoneForge.Combat.Attack(unit, summon, forced: true); }
         finally { _hostsAttack--; }
+    }
+
+    // Follower: one of the owner's units hit us (or our summon) with a projectile, a spell or a thrown item - no attack
+    // was made, so there's nothing to replay: the owner sends the damage its game worked out, and our real character
+    // takes it, as the stand-in would have if it had our health and armour. Not sent back: we're not the owner's unit.
+    private void ReceivePlayerHit(RemotePlayer from, PlayerHitPacket hit)
+    {
+        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame || hit.Damage <= 0)
+            return;
+        Instance unit = _areaUnits.LocalOf(hit.UnitId);
+        Instance target = hit.SummonId >= 0 ? Instance.FromId((int)hit.SummonId) : OurPlayer.Instance;
+        if (unit.IsNone || target.IsNone || !target.Exists || target.Get("HP").AsReal <= 0
+            || (hit.SummonId >= 0 && !SummonSync.IsOurs(target)))
+            return;
+        // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
+        target["last_attacker"] = unit;
+        _remotePlayerHitUntil = Environment.TickCount64 + 1500;
+        _hostsAttack++;
+        try { StoneForge.Combat.Hit(target, hit.Damage, unit); }
+        finally { _hostsAttack--; }
+        _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
+            + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
     }
 
     // ---- what else a follower's actions do to the owner's units ----
@@ -588,6 +698,178 @@ public sealed class CombatSync
             _hitBy[effect.UnitId] = hitters = new();
         hitters.Add(from.Slot);
         _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on unit {effect.UnitId}{(effect.Refresh ? " (a refresh)" : "")}");
+    }
+
+    // ---- health change text ----
+
+    // A floating damage or healing text made here: send it to the others in the same place, at the entity it belongs to,
+    // in the game's own style (text, color, crit). The sender already sees it locally; packets don't echo back.
+    private void CaptureHealthChange(Instance self)
+    {
+        if (_showingHealthChange || !_session.Connected || !_inSharedWorld() || !Gm.InGame || self.IsNone || !self.Exists)
+            return;
+        if (self.Get("mp_remote").AsBool)
+            return;
+        if (OurPlayer.State()?.Place is not { } place)
+            return;
+
+        string text = DamageTextValue(self.Get("damage"));
+        if (text.Length == 0 || text == "0")
+            return;
+        bool crit = self.Get("crit_effect").AsBool;
+        int color = self.Get("col_dmg").IsUndefined ? 16777215 : self.Get("col_dmg").AsInt;
+        if (TryDamageTarget(self.Get("x").AsReal, self.Get("y").AsReal, crit, out var target))
+        {
+            // A remote hit we just applied on the owner: the sender may have already broadcast this text.
+            if (Owning && target.Kind == HealthChangePacket.Unit && _recentRemoteHits.TryGetValue(target.UnitId, out long until))
+            {
+                if (Environment.TickCount64 <= until)
+                {
+                    self["mp_remote"] = true;
+                    return;
+                }
+                _recentRemoteHits.Remove(target.UnitId);
+            }
+            // The other half: a hit sent to us was applied to our real character, which made this text here already.
+            if (!Owning && target.Kind == HealthChangePacket.Player && target.PlayerSlot == _session.Slot
+                && Environment.TickCount64 <= _remotePlayerHitUntil)
+            {
+                self["mp_remote"] = true;
+                return;
+            }
+            _session.Send(new HealthChangePacket(place, target.Kind, target.UnitId, target.PlayerSlot, target.BreakableKey, text, crit, color));
+        }
+    }
+
+    private static string DamageTextValue(GmValue damage)
+    {
+        if (damage.IsUndefined)
+            return "";
+        if (damage.Kind == GmKind.String)
+            return damage.AsString;
+        if (damage.Kind == GmKind.Real)
+            return Math.Round(damage.AsReal).ToString(CultureInfo.InvariantCulture);
+        return damage.ToString();
+    }
+
+    private bool TryDamageTarget(double x, double y, bool crit, out (byte Kind, long UnitId, byte PlayerSlot, string BreakableKey) target)
+    {
+        // scr_damage_info makes o_damage at (target.x [+ jitter], target.y - 26 [- crit offset]).
+        double ty = y + 26 + (crit ? 20 : 0);
+        Instance best = default;
+        double bestScore = double.MaxValue;
+
+        if (OurPlayer.Instance is { IsNone: false } mine && mine.Exists)
+            ConsiderDamageTarget(mine, x, ty, ref best, ref bestScore);
+        foreach (Instance unit in Instances.All(GameObjectId.o_enemy))
+            ConsiderDamageTarget(unit, x, ty, ref best, ref bestScore);
+        foreach (Instance stuff in Instances.All(GameObjectId.o_stuff))
+            if (stuff.Get("can_broke").AsBool || IsGrave(stuff))
+                ConsiderDamageTarget(stuff, x, ty, ref best, ref bestScore);
+
+        if (!best.IsNone && bestScore <= 3600)
+        {
+            if (OurPlayer.Instance is { IsNone: false } local && best.Equals(local.Persist()))
+            {
+                target = (HealthChangePacket.Player, 0, (byte)_session.Slot, "");
+                return true;
+            }
+            int obj = best.Get("object_index").AsInt;
+            if (obj == _players.ObjectIndex && !best.Get("mp_slot").IsUndefined)
+            {
+                target = (HealthChangePacket.Player, 0, (byte)best.Get("mp_slot").AsInt, "");
+                return true;
+            }
+            if (_areaUnits.SyncIdOf(best) is { } ownerId)
+            {
+                target = (HealthChangePacket.Unit, ownerId, 0, "");
+                return true;
+            }
+            if (_areaUnits.OwnerIdOf(best) is { } hostId)
+            {
+                target = (HealthChangePacket.Unit, hostId, 0, "");
+                return true;
+            }
+            if (obj == (int)GameObjectId.o_interactive_grave_abstract || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_interactive_grave_abstract) || best.Get("can_broke").AsBool)
+            {
+                target = (HealthChangePacket.Breakable, 0, 0, BreakableKey(best));
+                return true;
+            }
+        }
+
+        target = default;
+        return false;
+    }
+
+    private static void ConsiderDamageTarget(Instance candidate, double x, double y, ref Instance best, ref double bestScore)
+    {
+        if (candidate.IsNone || !candidate.Exists)
+            return;
+        double dx = candidate.Get("x").AsReal - x;
+        double dy = candidate.Get("y").AsReal - y;
+        double score = dx * dx + dy * dy;
+        if (score < bestScore)
+        {
+            bestScore = score;
+            best = candidate.Persist();
+        }
+    }
+
+    private static bool IsGrave(Instance stuff)
+    {
+        int obj = stuff.Get("object_index").AsInt;
+        return obj == (int)GameObjectId.o_interactive_grave_abstract || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_interactive_grave_abstract);
+    }
+
+    private static string BreakableKey(Instance stuff)
+        => $"{Gm.ObjectGetName(stuff.Get("object_index").AsInt)}_{Math.Floor(stuff.Get("x").AsReal)}_{Math.Floor(stuff.Get("y").AsReal)}";
+
+    private void ReceiveHealthChange(RemotePlayer from, HealthChangePacket packet)
+    {
+        if (!Gm.InGame || !_inSharedWorld() || OurPlayer.State()?.Place != packet.Place)
+            return;
+        // The hit itself was applied here just now: our game's own text is already showing, so don't show it twice.
+        if (Owning && packet.Kind == HealthChangePacket.Unit
+            && _recentRemoteHits.TryGetValue(packet.UnitId, out long until) && Environment.TickCount64 <= until)
+            return;
+        if (Following && packet.Kind == HealthChangePacket.Player && packet.PlayerSlot == _session.Slot
+            && Environment.TickCount64 <= _remotePlayerHitUntil)
+            return;
+
+        Instance target = packet.Kind switch
+        {
+            HealthChangePacket.Unit => Owning ? _areaUnits.UnitOf(packet.UnitId) : _areaUnits.LocalOf(packet.UnitId),
+            HealthChangePacket.Player => packet.PlayerSlot == _session.Slot ? OurPlayer.Instance : _players.UnitOf(packet.PlayerSlot),
+            HealthChangePacket.Breakable => FindBreakable(packet.BreakableKey),
+            _ => default
+        };
+        if (target.IsNone || !target.Exists)
+            return;
+
+        _showingHealthChange = true;
+        try
+        {
+            Instance created = Instance.Of(Game.CallScript("scr_damage_info", default, target, packet.Text, packet.Crit, packet.Color));
+            if (!created.IsNone && created.Exists)
+                created["mp_remote"] = true;
+        }
+        finally
+        {
+            _showingHealthChange = false;
+        }
+    }
+
+    private static Instance FindBreakable(string key)
+    {
+        foreach (Instance stuff in Instances.All(GameObjectId.o_stuff))
+        {
+            if (!stuff.Get("can_broke").AsBool && !(stuff.Get("object_index").AsInt == (int)GameObjectId.o_interactive_grave_abstract
+                || Gm.ObjectIsAncestor(stuff.Get("object_index").AsInt, (int)GameObjectId.o_interactive_grave_abstract)))
+                continue;
+            if (BreakableKey(stuff) == key)
+                return stuff;
+        }
+        return default;
     }
 
     // ---- kills ----

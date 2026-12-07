@@ -211,10 +211,12 @@ public sealed class ServerSettings
             _dotForcesTurns.Value, _dayLength.Value, _statusLength.Value, _turnMultiplier.Value, _sharedIntel.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
-    // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into the
-    // two settings as the session's size moves - what was there first kept for Manual, and given back when the
-    // session is over (the rules ours again) or automatic is off. A client leaves its sliders as the host's word
-    // put them (Sync) while the session stands.
+    // the settings' own Changed says so). The host's automatic day length rides here: the players now written into
+    // the day's setting as the session's size moves - what was there first kept for Manual, and given back when the
+    // session is over (the rules ours again) or automatic is off. The statuses' length is the host's own word at
+    // every moment: it rode the players once, and every join and leave re-stretched every status on every screen -
+    // a client's fresh vigor doubling as a map was crossed. A client leaves its sliders as the host's word put
+    // them (Sync) while the session stands.
     public void Tick()
     {
         if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
@@ -225,13 +227,12 @@ public sealed class ServerSettings
                 _keptDayLength = _dayLength.Value;
                 _keptStatusLength = _statusLength.Value;
                 _keeping = true;
-                _log($"Turn multiplier: automatic - the day's and the long statuses' lengths follow the players in the world (x{players} now).");
+                _log($"Turn multiplier: automatic - the day's length follows the players in the world (x{players} now).");
             }
-            if (_dayLength.Value != players || _statusLength.Value != players)
+            if (_dayLength.Value != players)
             {
                 _dayLength.Value = players;
-                _statusLength.Value = players;
-                _log($"Automatic turn multiplier now x{players}: {players} in the world - the day and the long statuses stretched {players} over the game's own, {2880 * players} turns of a day to each player.");
+                _log($"Automatic day length now x{players}: {players} in the world - a day of {2880 * players} turns to each player.");
             }
         }
         else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))

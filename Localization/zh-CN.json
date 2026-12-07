@@ -213,7 +213,7 @@
   "turnMultiplier.manual": "手動設定",
   "hoverPlayerColor": "懸浮玩家顏色",
   "hoverPlayerColor.tooltip": "通常狀態下，游標指向的玩家身上顯示的顏色。預設為白色（0xFFFFFF）",
-  "turnMultiplier.tooltip": "下方兩個長度的設定方式。\n自動：依照玩家數量，即時變動。\n手動：使用下方兩個倍率的數值，不隨玩家數量變動。",
+  "turnMultiplier.tooltip": "一天的長度設定方式。\n自動：一天的長度 = 2880 × 當前玩家數量，隨玩家加入或離開即時變動。\n手動：使用下方「一天長度倍率」的數值，不隨玩家數量變動。狀態長度不受此設定影響。",
   "menu.mpTab": "多人",
   "sharedIntel": "玩家共享情報",
   "sharedIntel.none": "無",

@@ -136,18 +136,17 @@ public sealed class PartyFrames
         _clock.Height = 14 * scale;
     }
 
-    // The clock's time and what its hover says: the game's 24 hours as they run, and the day's progress in world
-    // turns - one a step, anyone's - out of the day's own: 2880 of the game's over the multiplier, for each player
-    // in the world (the sharing stretches the day by the party as the multiplier stretches it by itself). The
-    // seconds say the progress, not the displayed minute: a step is a turn, and the count moves with it.
+    // The clock's time and what its hover says: the game's 24 hours as they run, and the day's progress in the
+    // turns the "Day length" rule counts - 2880 of the game's over the multiplier, a player's own moves in the
+    // day (the party shares the day's turns, and each player's share is that count). The seconds say the
+    // progress, not the displayed minute: the count moves as the clock does, a turn at a time.
     private void TellClock()
     {
         if (!_clock.Visible || !Time.Available)
             return;
         GameTime now = Time.Now;
         _clock.Label = $"{now.Hours:00}:{now.Minutes:00}";
-        int players = Math.Max(1, 1 + _session.Players.Count(p => p.State != null));
-        long dayTurns = (long)(2880 * Math.Max(1.0, _settings.DayLength.Value) * players);
+        long dayTurns = (long)(2880 * Math.Max(1.0, _settings.DayLength.Value));
         double secondsOfDay = now.Hours * 3600.0 + now.Minutes * 60.0 + now.Seconds;
         int progress = (int)(secondsOfDay * dayTurns / 86400.0);
         if (progress == _progress && dayTurns == _dayTurns)

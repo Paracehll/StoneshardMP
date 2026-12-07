@@ -81,10 +81,9 @@ public sealed class MpSettings
     // hurried somewhere - and the host's word (ServerSettings): the session's phases are everyone's.
     public ToggleSetting DotForcesTurns { get; }
 
-    // How much of what players sense is shared (SenseSync), the host's word (ServerSettings): none; partial - the
-    // game's own "?" over an enemy only another player sees or hears; or full - what another player sees shows
-    // plainly, their vision counted with ours. (ChoiceSetting saves by the option's text, so a language change
-    // gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial, 2 full.)
+    // How much of what players sense is shared (SenseSync), the host's word (ServerSettings): none; or partial - the
+    // game's own "?" over an enemy only another player sees or hears. (ChoiceSetting saves by the option's text, so a
+    // language change gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial.)
     public ChoiceSetting SharedIntel { get; }
 
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
@@ -169,7 +168,7 @@ public sealed class MpSettings
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
             defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
         SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
-            new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial"), texts.Get("sharedIntel.full") },
+            new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.

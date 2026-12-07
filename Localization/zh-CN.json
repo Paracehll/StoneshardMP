@@ -218,7 +218,6 @@
   "sharedIntel": "玩家共享情報",
   "sharedIntel.none": "無",
   "sharedIntel.partial": "部分",
-  "sharedIntel.full": "完全",
-  "sharedIntel.tooltip": "隊伍感知的共享程度。\n無：各憑自己耳目，只有遊戲原生問號（聲響、尋路者）。\n部分：其他玩家看到或聽到的敵人，你這邊也會標上遊戲原生問號。\n完全：其他玩家所見直接顯示，視野合併計算，有人值守之處迷霧即散。",
+  "sharedIntel.tooltip": "隊伍感知的共享程度。\n無：各憑自己耳目，只有遊戲原生問號（聲響、尋路者）。\n部分：其他玩家看到或聽到的敵人也會標上?。",
   "swap.hover": "與 {0} 交換位置"
 }

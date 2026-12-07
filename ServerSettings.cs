@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Combat;
 using StoneshardMP.Net;
@@ -70,7 +71,7 @@ public sealed class ServerSettings
                 packet.ItemRetention, packet.DotForcesTurns, packet.DayLength, packet.StatusLength,
                 packet.TurnMultiplier, packet.SharedIntel);
             Sync();
-            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 2 ? "full" : packet.SharedIntel == 1 ? "partial" : "none")}");
+            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 1 ? "partial" : "none")}");
         });
         // A rule applied - by the host's player or put in as theirs: the host's goes out, ours goes back.
         _allowTeamkill.Changed += _ => RuleChanged();
@@ -148,9 +149,8 @@ public sealed class ServerSettings
     // when the multiplier is automatic, the players now.
     public double StatusLength => _statusLength.Value;
 
-    // How much of what players sense is shared ("Shared intel"): 0 none, 1 partial - the game's "?" over what
-    // another player sees - 2 full, what another player sees showing plainly (SenseSync). The same everywhere,
-    // so nobody's screen knows more than the rule allows.
+    // How much of what players sense is shared ("Shared intel"): 0 none, or 1 partial - the game's "?" over what
+    // another player sees (SenseSync). The same everywhere, so nobody's screen knows more than the rule allows.
     public int SharedIntel => _sharedIntel.Value;
 
     // The host's word made ours: each rule's setting takes the value heard, so the settings page shows the
@@ -200,7 +200,7 @@ public sealed class ServerSettings
         _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.PlayerInterceptProjectiles, now.ContainerMutex,
             now.ItemRetention, now.DotForcesTurns, (float)now.DayLength, (float)now.StatusLength,
             now.TurnMultiplier, now.SharedIntel));
-        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 2 ? "full" : now.SharedIntel == 1 ? "partial" : "none")}");
+        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 1 ? "partial" : "none")}");
     }
 
     private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,

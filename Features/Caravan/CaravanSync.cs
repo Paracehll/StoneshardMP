@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.World;
@@ -21,9 +20,8 @@ namespace StoneshardMP.Features.Caravan;
 //   (global.caravanUpgradesList, global.caravanFollowersList...) stay good. Its camp is in it too (roomMap,
 //   global.caravanRoomMap: what the camp had as it was last left - the foraging spots' harvest, the coop, the horses),
 //   so what one player foraged there is gone for everyone; players at the camp together share its ground loot (LootSync).
-// - Its storage - the four tabs, caravanStashDataList1-4, where its fodder is too - the same way, and one player in it
-//   at a time: someone else's storage window open, ours closes, with who's in it said. Its contents go out as they
-//   change - as the window closes, as fodder is used.
+// - Its storage - the four tabs, caravanStashDataList1-4, where its fodder is too - is shared live, many players in it
+//   at once, cell by cell and tab by tab, as a container is (ChestSync: the storage is one of its windows).
 // - Only the host moves it (the world map's travel button, riding with it or sending it ahead by pigeon - a client's is
 //   refused, with why). When it arrives at a new tile, players at its old camp - on that tile, outdoors on the surface -
 //   come along: they travel to the new camp. Players elsewhere stay where they are. (Its travel time passes for
@@ -31,17 +29,13 @@ namespace StoneshardMP.Features.Caravan;
 public sealed class CaravanSync
 {
     private const int Interval = 30;
-    private static readonly string[] StashLists = { "caravanStashDataList1", "caravanStashDataList2", "caravanStashDataList3", "caravanStashDataList4" };
 
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
-    // What we last had of each - sent, or taken - so a change of ours is told from one we were given.
-    private string _state = "", _stash = "";
+    // What we last had of the state - sent, or taken - so a change of ours is told from one we were given.
+    private string _state = "";
     private string _present = "";
-    // Who's in the storage (a session slot; -1: nobody else), and whether we are.
-    private int _stashHolder = -1;
-    private bool _inStash;
     private int _frame;
     // The caravan keys that have failed to be taken (each said once).
     private readonly System.Collections.Generic.HashSet<string> _failedKeys = new();
@@ -68,13 +62,7 @@ public sealed class CaravanSync
             return false;
         });
         session.On<CaravanDataPacket>(ReceiveData);
-        session.On<CaravanStashUsePacket>(ReceiveUse);
         session.On<CaravanMovedPacket>(ReceiveMoved);
-        session.PlayerLeft += player =>
-        {
-            if (_stashHolder == player.Slot)
-                _stashHolder = -1;
-        };
         // (The world map's caravan travel - riding with it, or sending it by pigeon: only the host's.)
         context.OnCode("gml_Object_o_globalmapInteractiveCaravan_Other_22", before: (_, _) => Refused());
         // (It's arrived somewhere new - the host's: where from and to, for those at its old camp.)
@@ -90,9 +78,7 @@ public sealed class CaravanSync
 
     public void Clear()
     {
-        _state = _stash = _present = "";
-        _stashHolder = -1;
-        _inStash = false;
+        _state = _present = "";
         _hostCamp = null;
         _campFollowed = false;
     }
@@ -100,8 +86,6 @@ public sealed class CaravanSync
     private bool Ready => _session.Connected && _inSharedWorld() && SaveData.Available;
 
     private static DsMap? Caravan() => Game.Global["caravanDataMap"].AsDsMap is { Exists: true } map ? map : null;
-
-    private static DsList? Tab(int i) => Game.Global[StashLists[i]].AsDsList is { Exists: true } list ? list : null;
 
     private string HostName => _session.Players.FirstOrDefault(p => p.Slot == 0)?.Name ?? "the host";
 
@@ -123,32 +107,26 @@ public sealed class CaravanSync
                 Clear();
             return;
         }
-        TickStashWindow();
         if (++_frame % Interval != 0)
             return;
-        // (Someone's come into the world: the host's state and storage again, for them.)
+        // (Someone's come into the world: the host's state again, for them.)
         string present = string.Join(",", _session.Players.Where(p => p.State != null).Select(p => p.Slot).OrderBy(s => s));
         bool fresh = present != _present;
         _present = present;
         if (Caravan() is { } caravan)
-            Share(false, caravan.ToJson(), ref _state, fresh);
-        if (StashJson() is { } stash)
-            Share(true, stash, ref _stash, fresh);
+            Share(caravan.ToJson(), ref _state, fresh);
     }
 
     // Ours to send - if it's changed since we last had it (our action changed it), or, the host, to someone new.
-    private void Share(bool stash, string json, ref string last, bool fresh)
+    private void Share(string json, ref string last, bool fresh)
     {
         bool host = _session.Mode == Session.SessionMode.Host;
         if (json == last && !(host && fresh && _session.Players.Any()))
             return;
-        // (A client in the middle of the host's: the host's goes on - ours is only what we were given.)
-        if (stash && !host && _stashHolder >= 0 && !_inStash)
-            return;
         last = json;
         // (The camp's containers' items as their contents, not our numbers for them: ItemLists.)
-        string sent = stash ? json : WithHostCamp(ItemLists.Portable(json));
-        _session.Send(new CaravanDataPacket(stash, JoinCompression.Compress(sent)), host ? Session.Everyone : 0);
+        string sent = WithHostCamp(ItemLists.Portable(json));
+        _session.Send(new CaravanDataPacket(JoinCompression.Compress(sent)), host ? Session.Everyone : 0);
     }
 
     // A client: the camp as the host sent it, kept (see _hostCamp).
@@ -173,18 +151,6 @@ public sealed class CaravanSync
             state[key] = part?.DeepClone();
         return state.ToJsonString();
     }
-
-    // The storage's four tabs, as one JSON array.
-    private static string? StashJson()
-    {
-        var tabs = new JsonArray();
-        for (int i = 0; i < StashLists.Length; i++)
-        {
-            if (Tab(i) is not { } tab)
-                return null;
-            tabs.Add(tab.ToJsonNode());
-        }
-        return tabs.ToJsonString();
     }
 
     private void ReceiveData(RemotePlayer from, CaravanDataPacket packet)
@@ -193,43 +159,14 @@ public sealed class CaravanSync
         // (The host takes a client's; a client takes only the host's.)
         if (!Ready || (!host && from.Slot != 0))
             return;
-        string json = JoinCompression.Decompress(packet.Data);
-        if (packet.Stash)
-        {
-            // (Ours open: what we have is the latest - it goes out as we close.)
-            if (_inStash)
-                return;
-            if (JsonNode.Parse(json) is not JsonArray tabs || tabs.Count != StashLists.Length)
-                return;
-            for (int i = 0; i < StashLists.Length; i++)
-            {
-                if (Tab(i) is not { } tab || DsList.FromJson(tabs[i]!.ToJsonString()) is not { } given)
-                    continue;
-                tab.AssignFrom(given);
-                given.Destroy();
-            }
-            _stash = StashJson() ?? json;
-        }
-        else
-        {
-            if (!host)
-                KeepHostCamp(json);
-            // (The camp's containers' items made ours - another game's numbers for them are nothing here, or another list:
-            // a campfire's pot read one and the game crashed entering the camp, #82 - and what's null left out.)
-            if (Caravan() is not { } caravan || DsMap.FromJson(ItemLists.LocalAgainst(json, caravan.ToJson())) is not { } given)
-                return;
-            try { Merge(caravan, given, "caravanDataMap"); }
-            finally { given.Destroy(); }
-            _state = caravan.ToJson();
-        }
+        if (Caravan() is not { } caravan || DsMap.FromJson(JoinCompression.Decompress(packet.Data)) is not { } given)
+            return;
+        try { Merge(caravan, given, "caravanDataMap"); }
+        finally { given.Destroy(); }
+        _state = caravan.ToJson();
         // (The host: what a client changed goes on to the others at its next look, now that it's ours.)
         if (host)
-        {
-            if (packet.Stash)
-                _stash = "";
-            else
-                _state = "";
-        }
+            _state = "";
     }
 
     // The given caravan state taken into ours in place, as DsMap.AssignFrom does - a key at a time, nested maps followed
@@ -278,50 +215,6 @@ public sealed class CaravanSync
             if (_failedKeys.Add($"{path}.{key}"))
                 _context.Log($"Caravan data: {path}.{key} couldn't be taken ({e.GetType().Name}: {e.Message}) - skipped");
         }
-    }
-
-    // ---- the storage, one at a time ----
-
-    private void TickStashWindow()
-    {
-        bool open = Gm.InstanceExists(GameObjectId.o_stash_inventory);
-        if (open && !_inStash)
-        {
-            // Someone else is in it: ours closes - the game's own way (its user event 2: off the Esc list, then gone).
-            // Destroyed outright, the Esc list kept it, and the next Esc check stopped the game with "ESCAPE CONTROLLER
-            // ERROR: Instance (o_stash_inventory_right) doesn't exist".
-            if (_stashHolder >= 0)
-            {
-                foreach (Instance window in Instances.All(GameObjectId.o_stash_inventory))
-                    if (window.Exists)
-                        Game.CallBuiltinAs("event_user", window, window, 2);
-                string who = _session.Players.FirstOrDefault(p => p.Slot == _stashHolder)?.Name ?? "Someone";
-                Game.CallScript("scr_actionsLogAddMessage", default, $"{who} is using the caravan's storage.");
-                return;
-            }
-            _inStash = true;
-            _session.Send(new CaravanStashUsePacket(true));
-        }
-        else if (!open && _inStash)
-        {
-            _inStash = false;
-            // (What we left in it, to everyone now - then that we're out.)
-            if (StashJson() is { } stash)
-            {
-                _stash = stash;
-                _session.Send(new CaravanDataPacket(true, JoinCompression.Compress(stash)),
-                    _session.Mode == Session.SessionMode.Host ? Session.Everyone : 0);
-            }
-            _session.Send(new CaravanStashUsePacket(false));
-        }
-    }
-
-    private void ReceiveUse(RemotePlayer from, CaravanStashUsePacket packet)
-    {
-        if (packet.Open)
-            _stashHolder = from.Slot;
-        else if (_stashHolder == from.Slot)
-            _stashHolder = -1;
     }
 
     // ---- moving ----

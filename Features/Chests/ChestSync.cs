@@ -52,8 +52,10 @@ namespace StoneshardMP.Features.Chests;
 // cooking window is open.
 // The caravan's storage - its four tabs (caravanStashDataList1-4, the game keeps them in the save data, not in a
 // container in the world) - is windows too: many may have it open at once, and each tab is shared the way a
-// container's cell is, under its own key (caravan_stash_1 and on). What changes a tab outside any window (fodder
-// taken for the horses, gold counted out of it) is noticed against what we last knew of it and goes out stamped.
+// container's cell is, under its own key (caravan_stash_1 and on). The game saves a tab's open window back into
+// its list every turn; that word is the window's own, never taken into the window it came from. What changes a
+// tab outside any window (fodder taken for the horses, gold counted out of it) is noticed against what we last
+// knew of it and goes out stamped.
 public sealed class ChestSync
 {
     // (Every this many frames. How long, in ms, a race for an item is reckoned in, how long a game answers
@@ -110,10 +112,11 @@ public sealed class ChestSync
     private readonly Dictionary<string, (string Json, long Stamp)> _owed = new();
     private readonly HashSet<string> _awaiting = new();
     private readonly Dictionary<string, long> _closedAt = new();
-    // What a window of ours opened with, cell by cell - the roll's product (or the news that was waiting): the
-    // second game to open a container rolled the same loot again, and where its roll reads otherwise than the
-    // first opener's (an equipment's rolled parts do), the roll's word is a phantom of ours to lose, not a put
-    // of ours to keep.
+    // What each cell of an open window of ours last stood as by nobody's hand of ours - the word it opened with,
+    // or the one another game's word left when ours lost to it: our game tells an item's look in its data where
+    // the game's own save keeps it out, so the same items never read alike across the two forms, and a foreign
+    // word for a cell we didn't write is ours to lose, not a put of ours to keep - gone, and theirs made, however
+    // often the same word comes.
     private readonly Dictionary<string, Dictionary<int, string>> _rolled = new();
     // What we last knew each of the caravan's storage's tabs held: a change against it is one made outside any
     // window (fodder taken for the horses, gold counted out), and is to be sent.
@@ -693,23 +696,25 @@ public sealed class ChestSync
         foreach (var (cell, item) in load)
         {
             InventoryItem? standing = SlotAt(open, cell);
+            bool phantom = false;
             if (standing is { } ours)
             {
                 // (Ours reading otherwise than theirs is one of two things: a put of ours - ours to keep, moved
-                // aside as any window op's is - or the same loot rolled again here, the second opening's word of
-                // a cell the first opener's word now names: a phantom of ours, gone, and theirs made - one copy
-                // of what rolled, where two games' rolls of an equipment's parts read otherwise. A put is known
-                // by its writer: our slot set the cell last; a roll by its being the window's opening word.)
+                // aside as any window op's is - or a word of ours nobody set: the window's opening word, or what
+                // their last word made here, where theirs now reads otherwise - our game tells an item's look in
+                // its data where their save keeps it out, so the same items never read alike across the two forms.
+                // Such a word is ours to lose: gone, and theirs made - one copy, where meeting words would put two.
+                // A put is known by its writer: our slot set the cell last; ours-to-lose by its being the word the
+                // cell opened with, or the one their last word left.)
                 var mineNow = now.FirstOrDefault(n => n.Cell == cell);
-                bool phantom = mineNow.Json != null && writers.TryGetValue(cell, out int writer) is false
+                phantom = mineNow.Json != null && writers.TryGetValue(cell, out int writer) is false
                     && _rolled.TryGetValue(key, out var rolled) && rolled.TryGetValue(cell, out string? was)
                     && was == mineNow.Json;
                 if (phantom)
                 {
                     ItemDestroy(ours.Slot);
                     baseline.Remove(cell);
-                    _rolled[key]?.Remove(cell);
-                    _context.Log($"Containers here: {key} cell {cell}: {new InventoryItem(ours.Slot).Name} was our roll's word, gone as {who}'s stands");
+                    _context.Log($"Containers here: {key} cell {cell}: {new InventoryItem(ours.Slot).Name} was our word of it, gone as {who}'s stands");
                 }
                 else
                     Relocate(open, key, ours, who, cell);        // (ours makes way for theirs, as a window op's does)
@@ -718,14 +723,26 @@ public sealed class ChestSync
             {
                 // (As it reads back here, not as it was sent: the next look at the window won't see a difference to
                 // send again.)
-                if (SlotAt(open, cell) is { } put && SlotJson(put.Slot) is { } read)
-                    baseline[cell] = (read, put.Slot);
+                if (SlotAt(open, cell) is { } put && SlotJson(put.Slot) is { } readBack)
+                {
+                    baseline[cell] = (readBack, put.Slot);
+                    // (And what ours lost to stands as the cell's word now: the same items told again read as this -
+                    // a phantom again, not a put to keep - so one copy stays one, however often the word comes.)
+                    if (phantom)
+                        _rolled[key][cell] = readBack;
+                }
                 else
+                {
                     baseline[cell] = (item, default);
+                    if (phantom)
+                        _rolled[key][cell] = item;
+                }
                 if (fromSlot is int said)
                     writers[cell] = said;
                 made++;
             }
+            else if (phantom)
+                _rolled[key].Remove(cell);                       // (the cell's word went with ours: nothing stands)
             else
             {
                 // (Nothing came of theirs: ours goes back where it stood, so the window stays as it was - a displaced
@@ -830,6 +847,10 @@ public sealed class ChestSync
         _writer.Remove(key);
         foreach (var (cell, item, _) in WindowItems(new OpenContainer(window)))
             baseline[cell] = (item, default);
+        // (What the window opened with, as a container's is: another game's word of a cell that reads otherwise
+        // than our opening word - the game's save keeps an item's look out of its data, ours carries it - is our
+        // phantom to lose, not a put of ours to keep. Without this their word made a second of everything.)
+        _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         if (_inUse.TryGetValue(key, out var users) && users.Count > 0)
         {
             _awaiting.Add(key);
@@ -838,8 +859,9 @@ public sealed class ChestSync
         }
     }
 
-    // A tab of the caravan's storage saved back into its list (the window closed, or another tab come up): what it
-    // holds now goes to the others, stamped - and is said again as players come together.
+    // A tab of the caravan's storage saved back into its list (the window closed, another tab come up, or the
+    // game's own per-turn save of an open one): what it holds now goes to the others, stamped - and is said again
+    // as players come together.
     private void StashSaved(Instance window)
     {
         if (_applying || _place == null || window.IsNone || OurPlayer.State()?.Place != _place
@@ -855,9 +877,9 @@ public sealed class ChestSync
         Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
     }
 
-    // The caravan's storage changed outside any window - a tab's list against what we last knew it held (fodder taken
-    // for the horses, gold counted out, what we ourselves saved going by): the change goes to the others, stamped, and
-    // a tab whose window is open here takes it into its window as well.
+    // The caravan's storage changed outside any window we hold - a tab's list against what we last knew it held
+    // (the game's per-turn save of an open window, fodder taken for the horses, gold counted out): the change goes
+    // to the others, stamped. The window itself is never taken back: its own save is its own word.
     private void StashWatch()
     {
         for (int n = 1; n <= StashTabs.Length; n++)
@@ -868,8 +890,11 @@ public sealed class ChestSync
             string key = StashKey(n);
             long stamp = NewStamp();
             _held[key] = Math.Max(Held(key), stamp);
-            if (WindowOf(key) is { Window.IsNone: false } open)
-                TakeSnapshot(key, json, "the caravan's own use");
+            // (A tab's open window is saved back into its list every turn - the stash window's own upkeep - and
+            // that word is the window's: taking it into the window would meet it reading otherwise than our slots
+            // do (the game's save keeps an item's look out of its data; our telling of a slot carries it) and put
+            // a second copy of everything in. While the window is open it is the truth: what it holds goes to the
+            // others as is, and the list follows it at the close, as the game's own does.)
             _owed[key] = (json, stamp);
             Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
             _context.Log($"{key} changed outside its window: sent");
@@ -895,7 +920,9 @@ public sealed class ChestSync
         }
         finally { given.Destroy(); }
         _held[key] = Math.Max(Held(key), stamp);
-        _tabLast[n - 1] = json;
+        // (As the list reads back, not as it was sent: a copy that reads otherwise than its telling would stand
+        // here as a change of its own and be sent back - the same news for ever between us.)
+        _tabLast[n - 1] = TabJson(list) ?? json;
         _context.Log($"{key} made as {from.Name} has it");
     }
 

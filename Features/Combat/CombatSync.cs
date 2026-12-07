@@ -1026,6 +1026,13 @@ public sealed class CombatSync
             _context.Log($"{from.Name} moved unit {move.UnitId} to {move.Cell}, which isn't free here");
             return;
         }
+        // (Before the move lands: a unit adjacent to us that moves triggers our attack of opportunity - the
+        // game's movement code would have run it on the owner's game, whose own adjacency check is its own
+        // player. The script's own rules decide: the chance, our locks, its combat with us. Then the move
+        // lands, grids only, as it does.)
+        Instance me = OurPlayer.Instance;
+        if (me.Exists && Game.CallScript("scr_tile_distance", default, unit.Get("id"), me.Get("id")).AsReal <= 1)
+            Game.CallScript("scr_penalty_player_attack", unit);
         Units.Move(unit, move.Cell);
         // scr_change_coordinat marks a forced move, but Units.Move deliberately
         // only updates the grids. Interrupt work/sleep/custom animation here as

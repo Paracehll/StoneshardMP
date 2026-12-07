@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using StoneForge;
@@ -23,42 +24,65 @@ public sealed class NpcDoorGuard
     private readonly ModContext _context;
     // The stalls already reported as skipping a step (once each).
     private readonly HashSet<int> _reportedStalls = new();
+    // The town NPCs sent from their doors lately, and when the counting began: one sent back again and again is
+    // walking to a door that never loads, and the word of its doors says why.
+    private readonly Dictionary<int, (long At, int Count)> _bounces = new();
+    private const int BounceLimit = 3;
+    private const long BounceWindowMs = 20000;
 
     public NpcDoorGuard(ModContext context)
     {
         _context = context;
         Scripts.scr_invis_disable_npc.Before(context, call =>
         {
+            Instance npc = call.Self;
+            // (The bounce count: every door-driven send of one npc, the same one, within the window.)
+            if (npc.Exists && (call.Args.Length <= 1 || call.Args[1].IsUndefined
+                    || call.Args[1].Kind == GmKind.Real && call.Args[1].AsReal == -4))
+                CountBounce(npc);
             // (Only when it's to come back through a door: no position given.)
             if (call.Args.Length > 1 && !(call.Args[1].Kind == GmKind.Real && call.Args[1].AsReal == -4))
                 return false;
-            Instance npc = call.Self;
             GmArray? doors = npc.Get("target_array").AsArray;
-            if (doors == null || doors.Length == 0 || HasDoor(npc, doors, call.Args.Length > 2 ? call.Args[2] : GmValue.Undefined))
+            if (doors == null || doors.Length == 0)
+                return false;                        // (no doors at all: the game's own word - back where it started)
+            if (HasDoor(npc, doors, call.Args.Length > 2 ? call.Args[2] : GmValue.Undefined))
             {
-                doors?.Dispose();
-                return false;
+                doors.Dispose();
+                return false;                        // (a door of its is here: the game's own way)
             }
-            using (doors)
-            {
-                context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} had no door here to come back through: back where it started");
-                try
-                {
-                    using (GmArray none = GmArray.Create())
-                        npc["target_array"] = none;
-                    call.Result = Scripts.scr_invis_disable_npc.CallOriginal(call);
-                }
-                finally
-                {
-                    if (npc.Exists)
-                        npc["target_array"] = doors;
-                }
-            }
+            // Its doors are named but none of them is loaded (the rooms they stand in aren't): the game's own word
+            // for this is back where it started - and its work then walks it to the door again the moment it's
+            // back, for ever. It stays where it stands instead, until a door of its is here to take it.
+            string name = Gm.ObjectGetName(npc.Get("object_index").AsInt);
+            context.Log($"{name} has no door of its {doors.Length} here (none of them loaded) - it stays where it is");
+            doors.Dispose();
             return true;
         });
 
         // A stall whose trader has fewer than two doors - for any reason - skips its step rather than stop the game.
         context.OnCode("gml_Object_c_TraidingSpot_Step_0", before: (stall, _) => !TraderHasDoors(stall));
+    }
+
+    // The same npc sent from its door again and again: said once each window, with the word of its doors - which of
+    // them exist, and the floors they name - so the bounce tells what it's bouncing on.
+    private void CountBounce(Instance npc)
+    {
+        int id = npc.Get("id").AsInt;
+        long now = Environment.TickCount64;
+        if (!_bounces.TryGetValue(id, out var seen) || now - seen.At > BounceWindowMs)
+            seen = (now, 0);
+        seen.Count++;
+        _bounces[id] = seen;
+        if (seen.Count < BounceLimit)
+            return;
+        _bounces.Remove(id);
+        using GmArray? doors = npc.Get("target_array").AsArray;
+        string word = doors == null || doors.Length == 0 ? "none named"
+            : string.Join(", ", doors.Select(d => Instance.Of(d) is { IsNone: false } door && door.Exists
+                ? $"a door to {door.Get("target_tag").AsString} (here)"
+                : "a door not loaded"));
+        _context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} was sent from its door {seen.Count} time(s) in {BounceWindowMs / 1000} s - it keeps coming back (its doors: {word})");
     }
 
     // Whether the stall's trader (myNpc) is gone or has the second door its step reads (target_array[1]). Rooms give a

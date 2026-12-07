@@ -36,7 +36,6 @@
   "nameplateColor.tooltip": "Color of the nameplate text as hex (default: 0xFFFF00 yellow).",
   "nameplateAlpha.tooltip": "Opacity of the nameplate text (0 = invisible, 1 = fully opaque).",
   "showOtherPlayersLogs.tooltip": "Whether to show action log messages from other players in your log.",
-
   "menu.hostGame": "Host Game",
   "menu.joinGame": "Join Game",
   "menu.joinFriend": "Join a Friend",
@@ -51,17 +50,14 @@
   "menu.stopHosted": "Stopped hosting",
   "menu.leftGame": "Left the game",
   "menu.disconnected": "Disconnected",
-
   "join.title": "Join a game - the host's address (port {0}):",
   "button.join": "Join",
   "button.cancel": "Cancel",
   "button.refresh": "Refresh",
   "button.disconnect": "Disconnect",
-
   "steam.title": "Join a Friend",
   "steam.notRunning": "Steam isn't running.",
   "steam.noFriends": "No friends are hosting right now.",
-
   "session.notConnected": "Not connected",
   "session.cantHost": "Couldn't host - is port {0} already in use?",
   "session.hosting": "Hosting on port {0} - waiting for players",
@@ -88,7 +84,6 @@
   "session.left": "{0} left",
   "session.receiveFailed": "Packet receive failed: {0}",
   "session.networkError": "Network error ({0}): {1}",
-
   "follow.menu": "Follow",
   "follow.menu.stop": "Stop following",
   "follow.hover": "Walk after {0} wherever they go - click anywhere to stop",
@@ -103,7 +98,6 @@
   "follow.log.exitDoor": "Following {0} out by {1}",
   "follow.log.exitEdge": "Following {0} off the edge of the area",
   "follow.them": "them",
-
   "players.yourGame": "Your game",
   "players.inGame": "In the game",
   "players.count": "{0} players",
@@ -129,7 +123,6 @@
   "players.character.pending": "Character: once a save is picked",
   "players.character.new": "New character",
   "players.character.named": "{0} - level {1}",
-
   "world.theHost": "the host",
   "world.returning": "Returning to your last save...",
   "world.returningTo": "Returning to {0}'s last save...",
@@ -146,7 +139,6 @@
   "world.joining": "Joining {0}'s world",
   "world.inWorld": "In {0}'s world",
   "world.characterMade": "Character made - joining {0}'s world...",
-
   "death.respawn": "Respawn",
   "death.load": "Load",
   "death.load.tooltip": "Load a save. Everyone in your world loads it with you, as that save has them.",
@@ -155,7 +147,6 @@
   "death.respawn.client": "Wake where {0} last saved, as you were then. Everything you picked up since - carried or worn - has dropped where you died.",
   "death.disconnect.host": "Stop hosting, without saving: the world stays as your last save left it - for everyone.",
   "death.disconnect.client": "Leave the game. You'll come back as you were at the last save when you next join.",
-
   "party.showFrames": "Show party frames",
   "party.hideFrames": "Hide party frames",
   "party.frame.level": "Level {0}",
@@ -164,7 +155,6 @@
   "party.frame.unconscious": "Unconscious",
   "party.frame.noWord": "no word",
   "party.frame.notInWorld": "not in the world yet",
-
   "turns.yourTurn": "YOUR TURN",
   "turns.enemiesTurn": "ENEMIES' TURN",
   "turns.playerTurn": "{0}'S TURN",
@@ -173,8 +163,12 @@
   "turns.bleedingOut": "{0} is bleeding out",
   "turns.youOnFire": "You are on fire",
   "turns.onFire": "{0} is on fire",
-
   "sleep.other": "{0} is sleeping...",
   "allowTeamkill.tooltip": "[Server Side] When on, an attack or a spell that reaches another player deals damage or puts a status effect on them - and they can be attacked directly: left-click one for a melee blow, or for a ranged shot locked onto the cell they stand on, as with any enemy. When off, players cannot be harmed or attacked - but movement spells (Wormhole, Planar Exchange) still take them along. Auto-targeting never locks onto players either way. The host's setting is the session's: every player's game runs it as the host has it.",
-  "playerInterceptProjectiles.tooltip": "[Server Side] When on, a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) can take a player standing on its line of fire as its target, as it does any unit. When off, shots that weren't aimed at a player's cell pass them by - and a stray miss never picks one either. The host's setting is the session's: every player's game runs it as the host has it."
+  "playerInterceptProjectiles.tooltip": "[Server Side] When on, a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) can take a player standing on its line of fire as its target, as it does any unit. When off, shots that weren't aimed at a player's cell pass them by - and a stray miss never picks one either. The host's setting is the session's: every player's game runs it as the host has it.",
+  "Follow": "Follow",
+  "Stop following": "Stop following",
+  "Swap Position": "Swap Position",
+  "containerMutex": "Enable Container Mutex Lock",
+  "containerMutex.tooltip": "[Server] When enabled, only one player can open a container; the others cannot interact with it."
 }

@@ -3,6 +3,7 @@ using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.Sounds;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Combat;
@@ -23,9 +24,9 @@ public sealed class CombatFeature
     private readonly FriendlyFire _friendlyFire;
 
     public CombatFeature(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        FrameLogSync frameLog, Func<bool> inSharedWorld)
+        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld)
     {
-        _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, inSharedWorld);
+        _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, sounds, inSharedWorld);
         _noise = new NoiseSync(context, session, ownership, players, inSharedWorld);
         _markStrikes = new MarkStrikes(context);
         _targeting = new EnemyTargeting(context, ownership, players, inSharedWorld);

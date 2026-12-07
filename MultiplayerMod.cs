@@ -136,8 +136,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
         // The action log: each frame's lines go to the others in the same place.
         _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
+        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
+        // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
+        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
         // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
             () => _join.InSharedWorld);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
@@ -168,8 +171,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
-        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games.
-        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
         _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.

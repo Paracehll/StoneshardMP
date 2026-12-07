@@ -218,5 +218,8 @@
   "turnUiScale": "Turn UI scale",
   "turnUiScale.tooltip": "The turn order's size - the portraits and their text together (0.5-2.0; 1: as the game's UI is).",
   "hoverPlayerColor": "Hover player colour",
-  "hoverPlayerColor.tooltip": "Colour of the outline and overlay a player under the cursor wears while the game is not in the attack-select mode - whoever they are and whatever \"Allow teamkill\" says. Defaults to white (0xFFFFFF)."
+  "hoverPlayerColor.tooltip": "Colour of the outline and overlay a player under the cursor wears while the game is not in the attack-select mode - whoever they are and whatever \"Allow teamkill\" says. Defaults to white (0xFFFFFF).",
+  "hostOnlySleep": "Only the host can sleep",
+  "hostOnlySleep.tooltip": "When on, a bed only takes the host's sleep - the mod's older way: a client's is refused with a word and a sound, the others sleep when the host does, and the sleep's vigor goes only to whoever stood beside the bed. When off (the default), anyone may sleep, and everyone fades out with the sleeper and wakes at its clock, resting as it did.",
+  "sleep.onlyHost": "Only {0} can sleep - you'll sleep when they do."
 }

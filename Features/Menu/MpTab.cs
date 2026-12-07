@@ -38,6 +38,7 @@ public sealed class MpTab : UIScrollArea
 
         ("World", new[] {
             "containerMutex",
+            "hostOnlySleep",
             "itemRetention",
             "turnMultiplier",
             "dayLength",

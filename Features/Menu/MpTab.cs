@@ -17,24 +17,37 @@ namespace StoneshardMP.Features.Menu;
 // looks as the game's pages do and the menu's scrollbar logic is left alone.
 public sealed class MpTab : UIScrollArea
 {
-    // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
-    private static readonly (string Title, string[] Keys)[] Sections =
+    // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings. Three
+    // shapes a page may use: ("Title", new[] { keys }) - a header over its keys' rows; ("Title") - a header
+    // alone, no rows under it (a tip); ("") - a blank line, nothing added but the space.
+    private static readonly Section[] Sections =
     {
-        ("Multiplayer", new[] {
-            "name",
+        ("menu.tip.reset"),
+
+        ("Party", new[] {
             // "showNames",
             "partyFrames",
             "partyOffsetX",
             "partyOffsetY",
-            "partyScale"
-        }),
+            "partyScale",
+            "name",
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha"
+        }), (""),
 
         ("TurnOrder", new[] {
             "turnOffsetX",
             "turnOffsetY",
             "turnScale",
             "turnDirection"
-        }),
+        }), (""),
+
+        // ("Nameplates"),
+        
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)
@@ -42,31 +55,31 @@ public sealed class MpTab : UIScrollArea
             "attackPlayerColor",
             "allowTeamkill",
             "playerInterceptProjectiles"
-        }),
+        }), (""),
 
         ("World", new[] {
             "containerMutex",
             "itemRetention"
-        }),
-
-        ("Nameplates", new[] {
-            "nameplateEnabled",
-            "nameplateSize",
-            "nameplateOffsetX",
-            "nameplateOffsetY",
-            "nameplateColor",
-            "nameplateAlpha"
-        }),
+        }), (""),
         
         ("Logs", new[] { 
             "showOtherPlayersLogs" 
-        }),
+        }), (""),
 
         ("Hosting", new[] {
             "port",
             "maxPlayers"
-        }),
+        }), (""),
     };
+
+    // One entry of Sections: a header over the rows of its keys. The conversions let the array be written in
+    // the three shapes its comment lists - a (Title, Keys) pair for a section, the bare title for a header
+    // alone, the empty string for a blank line (a header of no keys, which Rebuild draws as a spacer).
+    private readonly record struct Section(string Title, string[] Keys)
+    {
+        public static implicit operator Section((string Title, string[] Keys) section) => new(section.Title, section.Keys);
+        public static implicit operator Section(string title) => new(title, Array.Empty<string>());
+    }
 
     // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control
     // starts after its label.
@@ -93,12 +106,19 @@ public sealed class MpTab : UIScrollArea
         _rows.Clear();
         foreach (var (title, keys) in Sections)
         {
-            AddHeader(_texts.Get(title));
+            if (title.Length == 0)
+                AddSpacer();
+            else
+                AddHeader(_texts.Get(title));
             foreach (string key in keys)
                 if (_settings.Get<object>(key) is { } setting && Shown(setting))
                     AddSetting(setting);
         }
     }
+
+    // A blank line between sections: a group draws nothing, so this is just a stretch of air, one spacing tall
+    // on top of the spacing the layout puts either side of it.
+    private void AddSpacer() => Add(new UIGroup(0, 0, 0, Spacing));
 
     // Sits in the menu's right container, whatever the resolution. The container's place is read the game's own
     // way (scr_guiScreenInstanceX/Y: an instance's x is its whole layout through the menu, and the menu is

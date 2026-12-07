@@ -68,6 +68,7 @@
   "containerMutex.tooltip": "When on, only one player at a time has a container or a cooking fire open: another player's opening of one that's someone's is refused, and the game's log tells them who's looking in it. When off (the default), containers, cooking fires and the caravan's storage are shared by many at once.",
   "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included; -1, the default, never clears them. Either way they are spared the game's clearing of dropped loot where a place respawns it. The host's rule: one for the whole game.",
 
+  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it.",
   "menu.hostGame": "Host Game",
   "menu.joinGame": "Join Game",
   "menu.joinFriend": "Join a Friend",

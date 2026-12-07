@@ -33,6 +33,7 @@ using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Talk;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Traps;
+using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 namespace StoneshardMP.Net;
 
@@ -142,6 +143,7 @@ public static class PacketCodec
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
             SwapPacket.PacketId => SwapPacket.Read(ref reader),
             SoundPacket.PacketId => SoundPacket.Read(ref reader),
+            SensePacket.PacketId => SensePacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

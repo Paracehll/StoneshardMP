@@ -20,7 +20,7 @@ public sealed class SettingsMenuIntegration
     public SettingsMenuIntegration(ModContext context, MpSettings settings)
     {
         _context = context;
-        _tab = new MpSettingsTab();
+        _tab = new MpSettingsTab(context.Localization);
         context.Objects.Add(_tab);
 
         // The page lives on a screen of its own, shown while the menu is open on the MP tab; rebuilt each time

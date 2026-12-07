@@ -16,7 +16,6 @@ namespace StoneshardMP.Features.Menu;
 public sealed class MpTab : UIScrollArea
 {
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
-    // (The nameplates and logs sections return here with the features they belong to - not implemented yet.)
     private static readonly (string Title, string[] Keys)[] Sections =
     {
         ("Multiplayer", new[] {
@@ -25,22 +24,21 @@ public sealed class MpTab : UIScrollArea
             "partyFrames"
         }),
 
+        ("Nameplates", new[] {
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateColor",
+            "nameplateAlpha"
+        }),
+
+        ("Logs", new[] {
+            "showOtherPlayersLogs"
+        }),
+
         ("Hosting", new[] {
             "port",
             "maxPlayers"
         }),
-
-        // Start Drafts (Not implemented yet)
-        // ("Nameplates", new[] {
-        //     "nameplateEnabled",
-        //     "nameplateSize",
-        //     "nameplateColor",
-        //     "nameplateAlpha"
-        // }),
-        // ("Logs", new[] {
-        //     "showOtherPlayersLogs"
-        // }),
-        // End Drafts
     };
 
     // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control

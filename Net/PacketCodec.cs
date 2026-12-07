@@ -28,6 +28,7 @@ using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Recipes;
 using StoneshardMP.Features.Rounds;
+using StoneshardMP.Features.Sounds;
 using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Talk;
 using StoneshardMP.Features.Trade;
@@ -140,6 +141,7 @@ public static class PacketCodec
             StandInHitPacket.PacketId => StandInHitPacket.Read(ref reader),
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
             SwapPacket.PacketId => SwapPacket.Read(ref reader),
+            SoundPacket.PacketId => SoundPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

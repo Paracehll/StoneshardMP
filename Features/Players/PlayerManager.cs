@@ -8,6 +8,14 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
 
+// How another player's nameplate shows: the "nameplateEnabled" setting's three choices, in their order.
+public enum NameplateMode 
+{
+    Off,
+    OnHover,
+    Always,
+}
+
 // The other players on our screen: our state sent every other frame and our look when it changes (and to newcomers); each
 // player in the same place as us gets a Player object, made again after a room change, gone when they leave or go
 // elsewhere. Ctrl+Shift+G: the mirror test - our own player copied two cells to the right, for trying it with one game.
@@ -49,12 +57,19 @@ public sealed class PlayerManager
     private const int MirrorSlot = 99;
     // A stand-in's cell is also settled now and then, for one whose target was occupied before.
     private const int SettleEvery = 30;
+    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
+    // later, standing together is a swap's or a follow's doing, theirs to manage.)
+    private const long ArrivedMs = 4000;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<NameplateMode> _nameplateMode;
+    private readonly Func<double> _nameplateSize;
+    private readonly Func<int> _nameplateColor;
+    private readonly Func<double> _nameplateAlpha;
     private readonly Player _object;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
@@ -64,13 +79,22 @@ public sealed class PlayerManager
     private string _sentLook = "";
     private string _sentProfile = "";
     private bool _wasInGame;
+    // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
+    private string? _place;
+    private long _enteredAt;
+    private bool _steppedAsideLog;
 
-    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld)
+    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
+        _nameplateMode = nameplateMode;
+        _nameplateSize = nameplateSize;
+        _nameplateColor = nameplateColor;
+        _nameplateAlpha = nameplateAlpha;
         _object = new Player(this);
         context.Objects.Add(_object);
         session.On<StatePacket>( (from, r) =>
@@ -139,6 +163,14 @@ public sealed class PlayerManager
         if (inGame)
         {
             mine = OurPlayer.State();
+            // (Come into a place - joined, through a door, across the map: another player already on the cell we
+            // landed on has us step aside, below.)
+            if (mine?.Place != _place)
+            {
+                _place = mine?.Place;
+                _enteredAt = Environment.TickCount64;
+                _steppedAsideLog = false;
+            }
             // (Just in - joined, or a world (re)loaded with other gear: our look goes first, every time, so the others
             // don't draw us where we are now in what we wore before.)
             bool entering = !_wasInGame;
@@ -174,11 +206,17 @@ public sealed class PlayerManager
                 _mirror.StateAt = Environment.TickCount64;
             }
         }
-        else if (_wasInGame || _frame % 60 == 0)
-            // Out of the game: the others' copies of us go.
-            _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
+        else
+        {
+            // (Out of the game: coming back is an arrival again.)
+            _place = null;
+            if (_wasInGame || _frame % 60 == 0)
+                // Out of the game: the others' copies of us go.
+                _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
+        }
         _wasInGame = inGame;
         Place(mine);
+        StepAside(mine);
     }
 
     // Each player in our place has a live Player object; nobody else has one.
@@ -194,9 +232,13 @@ public sealed class PlayerManager
                 _views[player.Slot] = view = new View { Player = player };
             var state = player.State;
             bool here = mine != null && state != null && state.Place == mine.Place && now - player.StateAt < StaleMs;
-            bool exists = !view.Unit.IsNone && view.Unit.Exists;
+            // Off-screen stand-ins can be culled, not gone: Exists is false for those too, and making another then left
+            // the culled one behind. There is one stand-in per player until it has really left the world.
+            bool exists = !view.Unit.IsNone && !view.Unit.IsGone;
             if (here && !exists && _object.Index >= 0)
             {
+                // Clear any duplicate left by an earlier culled stand-in before making its replacement.
+                RemoveProxies(player.Slot);
                 // A dummy unit starts centred in the remote player's occupied cell. Its own x/y then remain the
                 // unit position; VisX/VisY below stay independent, for the player's smooth drawn movement.
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
@@ -208,11 +250,48 @@ public sealed class PlayerManager
                 // Taken out quietly (legacy: scr_mp_unit_remove): out of the grids and the turn list, the effects on it
                 // with it, and no Destroy event. Left in the turn list, the units' turn - held in a round - reads a
                 // unit that's gone, and the game crashes.
-                Units.Remove(view.Unit);
+                RemoveProxies(player.Slot);
                 view.Unit = default;
             }
         }
     }
+
+    // Another player was on the cell we came into the place on: they were there first - we step aside onto the free
+    // cell nearest ours, as the game's swap moves a character out of the way (scr_change_coordinat). Only just after
+    // coming in: later, sharing a cell is a swap's or a follow's doing, theirs to manage. (The game keeps one unit to
+    // a cell in its position grid; two on one is what it reads wrong - and what crossing a map onto a player looked
+    // like before it stopped the game.)
+    private void StepAside(PlayerState? mine)
+    {
+        if (mine == null || Rooms.IsChanging || _frame % 10 != 0
+            || Environment.TickCount64 - _enteredAt > ArrivedMs)
+            return;
+        long now = Environment.TickCount64;
+        RemotePlayer? squatter = _session.Players.FirstOrDefault(p => p.State is { } state
+            && now - p.StateAt < StaleMs && state.Place == mine.Place && state.Cell == mine.Cell);
+        if (squatter == null)
+            return;
+        Instance me = OurPlayer.Instance;
+        if (me.IsNone || !Idle(me))
+            return;
+        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
+        {
+            if (!_steppedAsideLog)
+            {
+                _steppedAsideLog = true;
+                _context.Log($"{squatter.Name} is on the cell we came in on, and there's no free cell beside it");
+            }
+            return;
+        }
+        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
+        _steppedAsideLog = true;
+        _context.Log($"Stepped aside to {free} - {squatter.Name} was on the cell we came in on");
+    }
+
+    // Standing still: no path, not moving, on its cell, free to move (Follow's, for our own player here).
+    private static bool Idle(Instance me)
+        => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
+            && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
 
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
     // steady walk however the states come - and at once for jumps.
@@ -341,9 +420,21 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
-        // Their name over them, in the world's font, with a shadow.
-        if (_showNames())
-            StoneForge.Draw.PlainText(view.VisX, view.VisY - 36, view.Player.Name, Aqua, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom);
+        // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
+        // only while the cursor is over them (their cell, as the game's position grid has it), or always.
+        NameplateMode mode = _nameplateMode();
+        if (_showNames() && mode != NameplateMode.Off
+            && (mode == NameplateMode.Always || Mouse.Unit.Equals(view.Unit)))
+        {
+            double size = _nameplateSize();
+            int color = _nameplateColor();
+            double alpha = _nameplateAlpha();
+            // Scale the Y offset based on size
+            double yOffset = 36 * size;
+            // Combine color and alpha into ARGB (PlainText doesn't support alpha/scale separately)
+            int argb = (color & 0x00FFFFFF) | ((int)Math.Round(alpha * 255) << 24);
+            StoneForge.Draw.PlainText(view.VisX, view.VisY - yOffset, view.Player.Name, argb, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom, true);
+        }
         // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
         if (TalkingTo?.Invoke(view.Player.Slot) is { } npc)
         {
@@ -403,13 +494,33 @@ public sealed class PlayerManager
 
     private void Forget(int slot)
     {
-        if (!_views.Remove(slot, out var view))
+        _views.Remove(slot, out var view);
+        view?.Sprites?.Dispose();
+        if (Game.Running)
+            RemoveProxies(slot);
+    }
+
+    // Every stand-in for a leaving player, including duplicates stranded off screen. Summons use the same object but
+    // belong to SummonSync, which removes them from its own list when their caster leaves.
+    private void RemoveProxies(int slot)
+    {
+        foreach (Instance unit in Instances.All(_object, includeCulled: true))
+        {
+            if (IsSummon(unit) || unit.Get("mp_slot") is not { Kind: GmKind.Real } value || value.AsInt != slot)
+                continue;
+            RemoveProxy(unit);
+        }
+    }
+
+    // Units.Remove ignores a deactivated unit. Bring a culled stand-in back first so it also leaves the grids, turns,
+    // factions and effects, without running the inherited Destroy event. SummonSync uses this for its stand-ins too.
+    internal static void RemoveProxy(Instance unit)
+    {
+        if (unit.IsNone || unit.IsGone)
             return;
-        if (!Game.Running)
-            return;
-        if (!view.Unit.IsNone && view.Unit.Exists)
-            Units.Remove(view.Unit);
-        view.Sprites?.Dispose();
+        if (unit.IsCulled)
+            Game.CallBuiltin("instance_activate_object", unit);
+        Units.Remove(unit);
     }
 
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>

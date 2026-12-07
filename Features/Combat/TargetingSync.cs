@@ -24,12 +24,19 @@ public sealed class TargetingSync
     private readonly PlayerManager _players;
     private readonly SummonSync _summons;
     private readonly Func<bool> _inSharedWorld;
+    // Whether a shot in flight may take a player standing on its line of fire as its target (the "Player intercept
+    // projectiles" setting). On, the game's own scan picks us as it picks any unit; off, players are filtered out of
+    // it - a shot aimed elsewhere passes them by, and a stray miss never swings onto one (an aim at the cell we stand
+    // on still finds us: the game's own answer for an aimed target is returned past the scan either way).
+    private readonly Func<bool> _playerIntercept;
 
-    public TargetingSync(ModContext context, PlayerManager players, SummonSync summons, Func<bool> inSharedWorld)
+    public TargetingSync(ModContext context, PlayerManager players, SummonSync summons, Func<bool> inSharedWorld,
+        Func<bool> playerIntercept)
     {
         _players = players;
         _summons = summons;
         _inSharedWorld = inSharedWorld;
+        _playerIntercept = playerIntercept;
 
         // scr_enemy_find_ally_target - used by many skills for ally/enemy targeting
         Scripts.scr_enemy_find_ally_target.After(context, call =>
@@ -93,13 +100,15 @@ public sealed class TargetingSync
         });
 
         // scr_projectile_scan_tiles - the units a missile, a throw or a skill's pick can land on, along the line of
-        // fire: what a shot "locks onto" by itself. Players out: a shot whose aim was elsewhere must not swing onto
-        // one of us standing near its line (the caller falls back to what was aimed at, or to the bare trajectory,
-        // as if we weren't there). An aim at one of us is ours to keep: it never goes through this scan - it's the
-        // caller's own target, passed past the scan and returned as such.
+        // fire: what a shot "locks onto" by itself, and what a stray miss is swung onto. Players out only when the
+        // "Player intercept projectiles" setting is off: then a shot whose aim was elsewhere must not swing onto one
+        // of us standing near its line (the caller falls back to what was aimed at, or to the bare trajectory, as if
+        // we weren't there), and a miss's deflection never picks us either. An aim at one of us is ours to keep
+        // either way: it never goes through this scan - it's the caller's own target, passed past the scan and
+        // returned as such.
         Scripts.scr_projectile_scan_tiles.After(context, call =>
         {
-            if (!_inSharedWorld() || call.Result.AsArray is not { } array)
+            if (!_inSharedWorld() || _playerIntercept() || call.Result.AsArray is not { } array)
                 return;
             var kept = new List<GmValue>();
             bool filtered = false;

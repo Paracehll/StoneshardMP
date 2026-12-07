@@ -24,6 +24,13 @@ public sealed class MpTab : UIScrollArea
             "partyFrames"
         }),
 
+        // (The rules of playing together - who may harm whom, whether shots take us in flight: the host's to
+        // set, as their tooltips say.)
+        ("Player", new[] {
+            "allowTeamkill",
+            "playerInterceptProjectiles"
+        }),
+
         ("Nameplates", new[] {
             "nameplateEnabled",
             "nameplateSize",

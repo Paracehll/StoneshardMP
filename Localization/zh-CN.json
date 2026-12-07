@@ -1,4 +1,10 @@
 {
+  "Follow": "跟隨",
+  "Stop following": "停止跟隨",
+  "Swap Position": "交換位置",
+  "Player": "玩家",
+  "playerInterceptProjectiles": "玩家攔截拋射物",
+  "playerInterceptProjectiles.tooltip": "[伺服端] 開啟時，飛行中的拋射物（箭矢、投石、雷矢、火球...）可以鎖定彈道上的玩家，如同對待其他單位。關閉時，未刻意瞄準玩家所在格子的射擊會無視彈道上的玩家，失手的偏移也不會轉嫁到玩家身上。以主機的設定為準：所有玩家的遊戲都依照主機的設定運作。",
   "Multiplayer": "多人連線",
   "Hosting": "主持",
   "Nameplates": "名牌",

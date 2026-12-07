@@ -85,6 +85,7 @@ public static class PacketCodec
             LootPacket.PacketId => LootPacket.Read(ref reader),
             UnitHitPacket.PacketId => UnitHitPacket.Read(ref reader),
             EnemyAttackPacket.PacketId => EnemyAttackPacket.Read(ref reader),
+            PlayerHitPacket.PacketId => PlayerHitPacket.Read(ref reader),
             UnitKilledPacket.PacketId => UnitKilledPacket.Read(ref reader),
             UnitMovedPacket.PacketId => UnitMovedPacket.Read(ref reader),
             UnitEffectPacket.PacketId => UnitEffectPacket.Read(ref reader),
@@ -134,6 +135,8 @@ public static class PacketCodec
             PlayerHitPacket.PacketId => PlayerHitPacket.Read(ref reader),
             PlayerMovedPacket.PacketId => PlayerMovedPacket.Read(ref reader),
             PlayerBlockPacket.PacketId => PlayerBlockPacket.Read(ref reader),
+            HealthChangePacket.PacketId => HealthChangePacket.Read(ref reader),
+            StandInHitPacket.PacketId => StandInHitPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

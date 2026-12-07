@@ -42,8 +42,9 @@ public sealed class MpTab : UIScrollArea
             "turnOffsetX",
             "turnOffsetY",
             "turnScale",
-            "turnDirection"
-        }), (""),
+            "turnDirection",
+            "dotForcesTurns"
+        }),
 
         // ("Nameplates"),
         
@@ -58,7 +59,9 @@ public sealed class MpTab : UIScrollArea
 
         ("World", new[] {
             "containerMutex",
-            "itemRetention"
+            "itemRetention",
+            "dayLength",
+            "statusLength"
         }),
 
         ("Nameplates", new[] {

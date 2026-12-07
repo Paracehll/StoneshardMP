@@ -195,5 +195,13 @@
   "serverSide": "[Server Side]",
   "itemRetention": "Player item retention",
   "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included; -1, the default, never clears them. Either way they are spared the game's clearing of dropped loot where a place respawns it. The host's rule: one for the whole game.",
-  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it."
+  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it.",
+  "dotForcesTurns": "Status effects force turns",
+  "dayLength": "Day length",
+  "statusLength": "Status length",
+  "dotForcesTurns.tooltip": "When on, a status effect that burns turns (a bleeding, a burning, a poisoning...) holds play in the turn phase while anyone here has one, so another player's moves can't hurry the world through its turns and skip the effect's ticks. When off, only combat, bleeding out and burning do. The host's rule: one for the whole game.",
+  "dayLength.tooltip": "How many turns a day takes, over the game's own 2880: at 2 a move is 15 seconds of the world's time instead of 30, and the day lasts twice as many moves. Changed in play, the clock carries on from where it is. The host's rule: the sun sets for everyone at the same move.",
+  "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share. The host's rule: one for the whole game.",
+  "turns.youDots": "A status effect burns your turns",
+  "turns.dots": "{0}'s turns are burned by a status effect"
 }

@@ -14,6 +14,9 @@ namespace StoneshardMP.Features.Clock;
 // player's move is one (WorldClock) - so with more players the day went by that many times as fast. Each turn's time is
 // 30 seconds over the number of players in the world now: with two, a move is 15 seconds; with three, 10. What's left
 // of a second carries to the next turn (the game keeps whole seconds), so time still adds up exactly.
+// The host's "Day length" rule stretches the day: its turns' time is 30 seconds over that too, so at 2 a turn is 15
+// seconds before the sharing and a day (2880 turns of the game's own) takes twice as many moves. Changed in play, the
+// rate just carries on from now - the clock doesn't jump.
 // Not in a round (TurnRounds): there everyone acts and then the world takes one turn - the round's - which keeps its 30.
 // Only a turn's own time: sleeping, travelling and the rest let their time pass as ever.
 // A move somewhere else - by a player in another place - is only that time passing here (PassTurnTime): not a world
@@ -24,15 +27,20 @@ public sealed class TurnTime
 
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld, _inRound;
+    // The day's length in turns over the game's own (the host's "Day length", ServerSettings): 2, a day of twice the
+    // moves - each world turn's 30 seconds over it.
+    private readonly Func<double> _dayLength;
     // Whether a world turn's under way (its time is the one shared out), and the part of a second carried over.
     private int _turns;
     private double _carried;
 
-    public TurnTime(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> inRound)
+    public TurnTime(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> inRound,
+        Func<double> dayLength)
     {
         _session = session;
         _inSharedWorld = inSharedWorld;
         _inRound = inRound;
+        _dayLength = dayLength;
         Scripts.scr_global_turn.Before(context, _ =>
         {
             _turns++;
@@ -71,27 +79,28 @@ public sealed class TurnTime
         Instance player = OurPlayer.Instance;
         if (player.IsNone || !player.Exists)
         {
-            _carried += SecondsPerTurn / Math.Max(1, Players);
+            _carried += SecondsPerTurn / Math.Max(1.0, _dayLength()) / Math.Max(1, Players);
             return;
         }
-        double share = SecondsPerTurn / Math.Max(1, Players) + _carried;
+        double share = SecondsPerTurn / Math.Max(1.0, _dayLength()) / Math.Max(1, Players) + _carried;
         double whole = Math.Floor(share);
         _carried = share - whole;
         if (whole > 0)
             Game.CallScript("scr_timeUpdate", player, whole);
     }
 
-    // A world turn's own time (its 30 seconds, nothing else) in a world shared with others, out of a round: its share,
-    // whole seconds; null to leave the call as it is.
+    // A world turn's own time (its 30 seconds, nothing else) in a world shared with others or under a stretched day,
+    // out of a round: its share, whole seconds; null to leave the call as it is. (The day's stretch holds on its own
+    // too - a game of one, online or not - the sharing only where there are others to share with.)
     private double? Share(ScriptCall call)
     {
-        if (_turns == 0 || call.Args.Length != 1 || call.Args[0].AsReal != SecondsPerTurn || !_session.Connected
-            || !_inSharedWorld() || _inRound())
+        if (_turns == 0 || call.Args.Length != 1 || call.Args[0].AsReal != SecondsPerTurn || _inRound())
             return null;
-        int players = Players;
-        if (players <= 1)
+        bool shared = _session.Connected && _inSharedWorld();
+        double dayLength = Math.Max(1.0, _dayLength());
+        if (!shared && dayLength == 1)
             return null;
-        double share = SecondsPerTurn / players + _carried;
+        double share = SecondsPerTurn / dayLength / (shared ? Players : 1) + _carried;
         double whole = Math.Floor(share);
         _carried = share - whole;
         return whole;

@@ -64,7 +64,12 @@ public sealed class MpSettings
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
-    public ToggleSetting ContainerMutex { get; }
+
+    // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
+    // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // (ServerSettings): one rule for the session, wherever the drops are made.
+    public NumberSetting ItemRetention { get; }
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -126,6 +131,7 @@ public sealed class MpSettings
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
         PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -153,6 +159,7 @@ public sealed class MpSettings
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
+        _byKey["itemRetention"] = ItemRetention;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

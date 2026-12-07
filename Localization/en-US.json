@@ -187,10 +187,12 @@
   "Stop following": "Stop following",
   "Swap Position": "Swap Position",
   "containerMutex": "Enable Container Mutex Lock",
-  "containerMutex.tooltip": "When on (the host's setting), only one player at a time has a container or a cooking fire open: another player's opening of one that's someone's is refused, and the game's log tells them who's looking in it. When off (the default), containers, cooking fires and the caravan's storage are shared by many at once.",
+  "containerMutex.tooltip": "When on, only one player at a time has a container or a cooking fire open: another player's opening of one that's someone's is refused, and the game's log tells them who's looking in it. When off (the default), containers, cooking fires and the caravan's storage are shared by many at once.",
   "attackPlayerColor": "Attack player colour",
   "attackPlayerColor.tooltip": "The colour of the attack outline and overlay a player under the cursor wears in the attack-select mode, and of the attack cursor over them then. Its hue and brightness picked on two sliders and previewed beside them (the value is hex 0xRRGGBB); defaults to the game's attack red (0xC20202). What the colour is on your screen is yours alone.",
   "World": "World",
   "serverSide.short": "[S]",
-  "serverSide": "[Server Side]"
+  "serverSide": "[Server Side]",
+  "itemRetention": "Player item retention",
+  "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included; -1, the default, never clears them. Either way they are spared the game's clearing of dropped loot where a place respawns it. The host's rule: one for the whole game."
 }

@@ -35,6 +35,7 @@ using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Saves;
 using StoneshardMP.Features.Sounds;
+using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
@@ -53,6 +54,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private EffectManager _effects = null!;
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
+    private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
     private CrimeSync _crimes = null!;
@@ -124,6 +126,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
+        // or hear but someone else does gets the game's own "?" over it, and another player out of our vision always
+        // has one (Vision\SenseSync).
+        _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld);
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
@@ -272,6 +278,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _effects.Clear();
         _ownership.Clear();
         _areaUnits.Clear();
+        _sense.Clear();
         _combat.Clear();
         _rounds.Clear();
         _turnTime.Clear();
@@ -356,6 +363,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);
             Profiler.Measure(_context, "area units", _areaUnits.Tick);
+            Profiler.Measure(_context, "senses", _sense.Tick);
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);
             Profiler.Measure(_context, "clock", _clock.Tick);

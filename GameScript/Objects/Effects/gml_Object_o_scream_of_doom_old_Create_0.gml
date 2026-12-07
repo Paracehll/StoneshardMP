@@ -1,0 +1,13 @@
+event_inherited();
+scr_damage_init();
+Psionic_Damage = 7;
+image_alpha = 0;
+image_yscale = 0;
+image_speed = 1;
+image_index = random(image_number);
+speed = random_range(0, 1);
+play_impact = true;
+count_of_bolts = 1;
+is_created = false;
+scr_set_lt();
+scr_set_lt_event(11);

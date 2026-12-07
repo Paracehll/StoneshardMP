@@ -1,0 +1,10 @@
+event_inherited();
+var _tile = ds_grid_get(global.terrainGrid, gridX, gridY);
+ds_map_set(ds_map_find_value(_tile, "SpawnerSettings"), "Influence", 4);
+influence = 4;
+tier = 1;
+mobTier = new Range(1, 5);
+su = 5;
+isSpecial = false;
+ds_list_add(global.dungeons, gridX);
+ds_list_add(global.dungeons, gridY);

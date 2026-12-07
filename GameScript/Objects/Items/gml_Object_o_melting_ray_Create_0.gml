@@ -1,0 +1,10 @@
+event_inherited();
+scr_damage_init();
+is_execute = false;
+Fire_Damage = 12;
+image_speed = 1;
+speed = 0;
+play_impact = true;
+first_ball = true;
+scr_set_lt();
+scr_set_lt_event(11);

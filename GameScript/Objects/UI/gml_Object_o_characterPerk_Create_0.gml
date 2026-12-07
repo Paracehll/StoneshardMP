@@ -1,0 +1,13 @@
+event_inherited();
+image_alpha = 0.3;
+image_blend = make_colour_rgb(80, 80, 87);
+image_xscale = 126;
+image_yscale = 13;
+drawHeader = true;
+text = "N/A";
+hoverID = -4;
+simpleHoverText = "N/A";
+simpleHoverColor = make_colour_rgb(157, 154, 154);
+hoverPlacementsArray = [2, 1, 0, 0, 0, 1, 0, 0];
+scr_guiInteractiveEventUpdate(id, 0);
+scr_guiInteractiveStateUpdate(id, 0, 1);

@@ -1,0 +1,11 @@
+event_inherited();
+scr_consum_atr(57);
+drop_gui_sound = 1117;
+pickup_sound = 1118;
+is_execute = false;
+price_durability_change = false;
+charge = 600;
+sec_charge = charge;
+max_charge = charge;
+duration = 0;
+durability_change = false;

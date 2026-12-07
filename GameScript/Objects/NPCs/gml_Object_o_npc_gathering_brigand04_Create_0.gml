@@ -1,0 +1,12 @@
+event_inherited();
+idle_state = false;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+time_period_evening = do_animation;
+scr_create_skill_map("Advance");
+scr_create_skill_map("Cleave");
+scr_create_skill_map("Fencer_Stance");
+scr_create_skill_map("Seize_the_Initiative");
+scr_create_skill_passive(6434);
+scr_enemy_create_invisible_consum(6185, 40, choose(1, 2));
+scr_enemy_create_invisible_consum(6186, 20, choose(1, 2));

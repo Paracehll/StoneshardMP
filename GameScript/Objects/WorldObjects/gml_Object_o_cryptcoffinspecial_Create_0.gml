@@ -1,0 +1,15 @@
+event_inherited();
+size = "medium";
+name = ds_list_find_value(global.inv_text, 4);
+is_lock = false;
+is_execute = false;
+in_grid = true;
+x = xstart;
+y = ystart;
+draw_x = x;
+draw_y = y;
+xx = x;
+yy = y;
+image_index = random(4);
+image_speed = 0;
+loot_script_key = "cryptTreasureTomb";

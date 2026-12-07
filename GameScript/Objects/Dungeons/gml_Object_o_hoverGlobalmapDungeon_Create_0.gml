@@ -1,0 +1,13 @@
+event_inherited();
+title = "N/A";
+titleHeight = 0;
+dangerLevel = -1;
+dangerWidth = 0;
+modificationsText = "N/A";
+modificationsHeight = 0;
+modificationsTextMap = __dsDebuggerMapCreate();
+description = "N/A";
+descriptionHeight = 0;
+descriptionTextMap = __dsDebuggerMapCreate();
+cartPathTextDataArray = -1;
+cartPathTextDataHeight = 0;

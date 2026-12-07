@@ -1,0 +1,10 @@
+event_inherited();
+scr_buff_atr();
+buff_snd = 1821;
+stack = 0;
+stage = 1;
+binding_target = -4;
+restore_owner = true;
+sigil_target_effect_id = -4;
+sigil_caster_effect_id = -4;
+sigil_loop = -4;

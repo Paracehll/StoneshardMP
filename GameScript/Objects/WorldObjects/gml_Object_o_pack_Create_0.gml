@@ -1,0 +1,12 @@
+event_inherited();
+size = "small";
+particles = array_create(0);
+scr_particle_init(22, random_range(3, 5), 3781);
+scr_particle_init(68, random_range(2, 2), 3781);
+scr_particle_init(60, random_range(4, 8), 3781);
+image_speed = 0;
+alarm[0] = 2;
+scr_material_wood();
+HP = 125;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 38);

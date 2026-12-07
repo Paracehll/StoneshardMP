@@ -1,0 +1,10 @@
+event_inherited();
+skill = "Step_Aside";
+info = ds_list_find_value(global.skill_info_text, 13);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"), ds_map_find_value(global.attribute, "PRC"));
+scr_skill_atr(140);
+startcast_sprite_tag = "s_stepasidecast_";
+click_snd = 1207;
+target_group = 3805;
+delete_on_line = true;
+filter = scr_line_filter;

@@ -1,0 +1,13 @@
+event_inherited();
+startcast_sprite_tag = "s_wormhole_cast_";
+skill = "Wormhole";
+save_counter = 0;
+scr_skill_atr(1);
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Arcanistic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+self_cast = true;
+filter = scr_planar_exchange_filter;
+ignore_interact = true;
+target_group = 3804;
+ignore_giant = true;
+ignore_stationary = true;
+click_snd = 253;

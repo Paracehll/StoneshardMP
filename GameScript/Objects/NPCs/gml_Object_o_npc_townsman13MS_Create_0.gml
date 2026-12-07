@@ -1,0 +1,11 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T2", "T2");
+time_period_morning = do_animation;
+time_period_night = do_sleep;
+occupation = "townsman";
+idle_state = false;
+scr_selling_loot_category(choose("food", "beverage", "alcohol", "junk"), irandom_range(0, 1));
+scr_buying_loot_category("alcohol", "beverage", "medicine", "food", "jewelry", "valuable");
+trade_tags = "aldor common";
+chat = true;

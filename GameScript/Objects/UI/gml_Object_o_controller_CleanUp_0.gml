@@ -1,0 +1,17 @@
+__dsDebuggerGridDestroy(wallgrid);
+__dsDebuggerGridDestroy(ext_wall_grid);
+__dsDebuggerGridDestroy(NPC_road_grid);
+scr_light_grid_refresh();
+astar_cache_clear();
+scr_astar_debug_clear();
+scr_faction_map_clear();
+astar_grid_destroy(cleangrid);
+astar_grid_destroy(newgrid);
+newgrid = -4;
+global.astar_type_grid = astar_type_grid_destroy(global.astar_type_grid);
+__dsDebuggerGridDestroy(markgrid);
+__dsDebuggerGridDestroy(posgrid);
+__dsDebuggerGridDestroy(treesGrid);
+__dsDebuggerGridDestroy(waterGrid);
+__dsDebuggerGridDestroy(seaGrid);
+__show_debug_message("CLEAN UP - " + scr_locationRoomGenerateTag());

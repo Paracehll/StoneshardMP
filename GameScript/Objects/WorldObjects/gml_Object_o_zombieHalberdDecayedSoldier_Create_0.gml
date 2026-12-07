@@ -1,0 +1,11 @@
+event_inherited();
+enemyTag = "Decayed Soldier Halberd";
+scr_param(enemyTag);
+loot_script = scr_loot_zombieHalberdDecayed;
+is_two_hand_drop = true;
+shadow_spr = 1981;
+scr_create_skill_map("Nail_Down");
+scr_create_skill_map("Piercing_Lunge");
+scr_create_skill_map("Strangling_Grasp");
+scr_create_skill_passive(6196);
+scr_create_skill_passive(8277);

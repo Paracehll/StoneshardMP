@@ -1,0 +1,10 @@
+event_inherited();
+alpha = 0;
+lumalpha = 0;
+image_speed = 1;
+scr_guiAnimation_ext(x, y, sprite_index, 1, image_speed, 0, 16777215, 0);
+is_flying = false;
+cast_frame = image_number - 1;
+spell = 5432;
+scr_audio_play_at(693);
+scr_set_lt();

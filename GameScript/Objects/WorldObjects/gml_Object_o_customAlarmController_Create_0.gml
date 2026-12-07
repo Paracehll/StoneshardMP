@@ -1,0 +1,1 @@
+global.currentFrame = 0;

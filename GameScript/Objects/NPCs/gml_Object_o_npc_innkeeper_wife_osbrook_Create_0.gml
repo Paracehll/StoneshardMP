@@ -1,0 +1,14 @@
+event_inherited();
+sex = "female";
+occupation = "hostess";
+scr_npc_gold_init(25, 100);
+can_trade_array = [1, 0, 1, 1];
+id_name = "osbrook_innkeeper_wife";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T3", "T1", "T1");
+myfloor = "T1";
+time_period_morning = do_animation;
+time_period_day = do_sleep;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+dialog_id = "osbrook_innkeeper_wife";

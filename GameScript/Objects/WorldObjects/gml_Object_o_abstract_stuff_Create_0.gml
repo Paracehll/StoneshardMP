@@ -1,0 +1,15 @@
+event_inherited();
+destroyDustAvailable = true;
+hasOwner = false;
+is_lock = false;
+critDeathAnimationFraction = "";
+check_interaction = true;
+hitted_arrows = 0;
+size = "medium";
+diss = 0;
+ediss = 0;
+can_broke = false;
+in_grid = true;
+interract_event = 0;
+name = object_get_name(object_index);
+name_color_tag = "~w~";

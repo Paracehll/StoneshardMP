@@ -1,0 +1,15 @@
+event_inherited();
+id_name = "mannshire_oldwoman";
+avatar = 7430;
+name = ds_list_find_value(global.npc_constant_name, 26);
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+town = "Mannshire";
+occupation = "old_woman";
+sex = "female";
+dialog_id = "mannshire_old_woman";
+idle_state = false;
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_sleep;

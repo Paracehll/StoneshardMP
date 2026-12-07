@@ -1,0 +1,14 @@
+white_col = shader_get_uniform(sh_whiteblend, "u_alpha");
+event_inherited();
+scr_material_wood();
+part_obj = 3781;
+grid_x = x / 26;
+grid_y = y / 26;
+HP = 5;
+max_hp = HP;
+is_execute = false;
+image_speed = 0;
+image_index = 0;
+temp = 1;
+name = ds_list_find_value(global.inv_text, 29);
+death_sound = -4;

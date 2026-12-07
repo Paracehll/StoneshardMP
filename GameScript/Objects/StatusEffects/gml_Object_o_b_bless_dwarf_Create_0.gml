@@ -1,0 +1,11 @@
+event_inherited();
+stack = 1;
+max_duration = 1200;
+delay = duration;
+save_counter = 0;
+stage = 1;
+max_stage = 6;
+scr_buff_atr();
+have_duration = false;
+draw_duration = false;
+have_stages = true;

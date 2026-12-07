@@ -1,0 +1,16 @@
+event_inherited();
+occupation = "delivery";
+voice_tag_crimeKill = "";
+voice_tag_admiration = "";
+voice_tag_amity = "";
+voice_tag_crimeAlarm = "";
+voice_tag_crimeBrawl = "";
+voice_tag_crimeGeneric = "";
+voice_tag_crimeKill = "";
+voice_tag_crimeTheft = "";
+voice_tag_dislike = "";
+voice_tag_hatred = "";
+voice_tag_neutral = "";
+voice_tag_respect = "";
+is_quest = true;
+scr_npc_gold_init(15, 50);

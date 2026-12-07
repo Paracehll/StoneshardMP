@@ -1,0 +1,16 @@
+event_inherited();
+depth = -12104;
+image_alpha = 0.3;
+image_blend = make_colour_rgb(80, 80, 87);
+active = false;
+hoverID = -4;
+hoverPlacementsArray = [0, 1, 0, 0];
+attributeKey = "N/A";
+attributeName = "N/A";
+attributeDescription = "N/A";
+attributeValue = 0;
+attributeColor = make_color_rgb(157, 121, 105);
+simpleHoverText = "N/A";
+simpleHoverColor = make_colour_rgb(149, 121, 106);
+scr_guiInteractiveEventUpdate(id, 0);
+scr_guiInteractiveStateUpdate(id, 0, 1);

@@ -1,0 +1,14 @@
+event_inherited();
+cast_speech = "melting_ray";
+xx = 0;
+button = "4";
+skill = "Melting_Ray";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(70);
+startcast_sprite_tag = "s_meltingraycast_";
+ignore_interact = true;
+damage_type = "Fire_Damage";
+can_scale_range = true;
+indication_enemy = true;
+always_visible = true;
+click_snd = 1983;

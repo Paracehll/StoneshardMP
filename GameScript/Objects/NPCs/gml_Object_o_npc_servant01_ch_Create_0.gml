@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T1");
+occupation = "servant_CH";
+scr_selling_loot_category(choose("dish", "beverage", "alcohol"), irandom_range(0, 2));
+scr_buying_loot_category("alcohol", "beverage", "medicine", "food", "jewelry", "valuable");
+Selling_Prices -= 0.1;
+trade_tags = "aldor common";
+chat = false;
+name = ds_list_find_value(global.npc_constant_name, 108);

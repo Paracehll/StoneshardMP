@@ -1,0 +1,15 @@
+event_inherited();
+id_name = "osbrook_foodtrader";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H2");
+is_fair_greeting = true;
+name = ds_list_find_value(global.npc_constant_name, 8);
+target = -4;
+scr_buying_loot_category("alcohol", "valuable", "jewelry");
+occupation = "vegetable_trader";
+sex = "female";
+scr_npc_gold_init(100, 250);
+trade_tags = "common raw";
+avatar = 7348;
+scr_set_hl();
+voice_tag = "npc_vegetable_trader";

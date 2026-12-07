@@ -1,0 +1,6 @@
+event_inherited();
+identified = true;
+image_speed = 0;
+image_index = irandom(image_number - 1);
+inv_object = 3326;
+number = 0;

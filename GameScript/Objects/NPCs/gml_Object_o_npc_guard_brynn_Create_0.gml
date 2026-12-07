@@ -1,0 +1,17 @@
+event_inherited();
+town = "Brynn";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+myfloor = "S1";
+village_index = 4;
+chat = true;
+can_trade_array = [0, 0, 0, 0];
+voice_tag = "";
+voice_tag_respect = "";
+voice_tag_amity = "";
+voice_tag_admiration = "";
+voice_tag_neutral = "";
+voice_tag_dislike = "";
+voice_tag_hatred = "";
+dialog_id = "npc_generic";
+is_water_ignore = true;

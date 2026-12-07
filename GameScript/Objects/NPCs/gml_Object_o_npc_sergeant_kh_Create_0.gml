@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+time_period_night = do_animation;
+occupation = "guard_sergeant";
+village_index = 5;
+can_give_contract = true;
+dialog_id = "kenrick_captain";
+chat = true;
+Selling_Prices = 1.35;

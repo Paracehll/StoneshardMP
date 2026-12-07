@@ -1,0 +1,14 @@
+event_inherited();
+light = scr_light_constructor(x, y, 0, 5290);
+light.lumalpha = light.alpha;
+light.blend = color;
+startdepth = -15;
+image_alpha = 0;
+image_speed = 1;
+snd = scr_audio_play_at_loop(2022, 130);
+depth = -y - 5;
+light.lumalpha = 0;
+light.depth = depth - 1;
+myNpc = -4;
+mySmoke = -4;
+startdepth = 26;

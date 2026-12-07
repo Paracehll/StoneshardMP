@@ -1,0 +1,11 @@
+var _kd = math_round(150 + (30 * save_counter));
+scr_psy_set("DeathWishCD", _kd, "negative_state_KD");
+scr_psy_set("FrenzyCD", _kd, "negative_state_KD");
+scr_psy_set("MegalomaniaCD", _kd, "negative_state_KD");
+scr_psy_set("PanicCD", _kd, "negative_state_KD");
+scr_psy_set("AnxietyCD", _kd, "negative_state_KD");
+scr_psy_set("PessimismCD", _kd, "negative_state_KD");
+scr_psy_set("CatharsisCD", _kd, "negative_state_KD");
+scr_psy_set("IrrationalityCD", _kd, "negative_state_KD");
+scr_psy_set("ParanoiaCD", _kd, "negative_state_KD");
+event_inherited();

@@ -1,0 +1,15 @@
+event_inherited();
+culling = 2;
+is_broke = false;
+is_lock = false;
+is_enemy = false;
+depth = -y;
+scr_set_hl();
+sound_open = 1844;
+image_speed = 0;
+grid_x = round(x div 26);
+grid_y = round(y div 26);
+in_grid = true;
+can_broke = false;
+event_user(10);
+scr_cursorInteractionSpriteGeneric(2125);

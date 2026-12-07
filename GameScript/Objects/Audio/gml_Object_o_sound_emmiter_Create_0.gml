@@ -1,0 +1,9 @@
+voice_sound_list = __dsDebuggerListCreate();
+loop_asset = 2134;
+sound = -4;
+loop_sound = -4;
+alarm_range_min = room_speed * 15;
+alarm_range_max = room_speed * 30;
+alarm[0] = random_range(alarm_range_min, alarm_range_max);
+voice_object = -4;
+additional_object = -4;

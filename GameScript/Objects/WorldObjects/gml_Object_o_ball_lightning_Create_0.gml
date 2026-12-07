@@ -1,0 +1,16 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogAOE, "ball_lightning", "ball_lightning");
+alpha = 0;
+alarm[2] = 40;
+scr_set_lt();
+blend = make_color_rgb(205, 0, 101);
+duration = 1;
+loop_start = 6;
+loop_end = 6;
+scr_collision_add(o_controller.newgrid, x / 26, y / 26);
+scr_light_grid_set(grid_x, grid_y, 2);
+is_spotlight = false;
+snd = scr_audio_play_at_loop(525);
+is_tile_grid_region = true;
+tile_region_size = 2;
+scr_tile_mark_region_define(tile_region_size);

@@ -1,0 +1,13 @@
+event_inherited();
+is_work = false;
+town = "Denbrie";
+__dsDebuggerListClear(myfloor_list);
+myfloor = "S1";
+village_index = 5;
+id_name = object_get_name(object_index);
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+Selling_Prices = 1.3;
+chat = false;
+rumors = false;
+radius = 7;

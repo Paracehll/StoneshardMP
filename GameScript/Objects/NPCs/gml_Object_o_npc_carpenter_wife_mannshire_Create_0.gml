@@ -1,0 +1,13 @@
+event_inherited();
+tavern_sprite = 7366;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+id_name = "mannshire_carpenter_wife";
+myfloor = "H1";
+avatar = 7464;
+name = ds_list_find_value(global.npc_constant_name, 33);
+town = "Mannshire";
+sex = "female";
+time_period_day = do_animation;
+time_period_morning = do_animation;
+time_period_evening = do_animation;

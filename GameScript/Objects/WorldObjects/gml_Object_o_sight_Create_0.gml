@@ -1,0 +1,13 @@
+event_inherited();
+scr_locationRoomEntityInit(id);
+depth = -y + 18;
+image_speed = 0;
+can_broke = false;
+is_broke = false;
+grid_x = x div 26;
+grid_y = y div 26;
+in_grid = false;
+text = "N/A";
+placelist = [0, 0];
+scr_set_hl(-4, make_color_rgb(254, 228, 108));
+scr_cursorInteractionSpriteGeneric(5973);

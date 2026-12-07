@@ -1,0 +1,10 @@
+event_inherited();
+image_speed = 0;
+enter = false;
+pressed = false;
+action_key = -4;
+action_key_pressed = false;
+click_snd = -4;
+snd = -4;
+scr_guiInteractiveEventUpdate(id, 15);
+scr_guiInteractiveStateUpdate(id, 0, 1, 2, 4);

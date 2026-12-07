@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+occupation = "servant";
+idle_state = false;
+scr_selling_loot_category(choose("food", "beverage", "alcohol", "junk"), irandom_range(0, 1));
+scr_buying_loot_category("alcohol", "beverage", "medicine", "food", "jewelry", "valuable");
+trade_tags = "aldor common";
+chat = false;
+voice_tag = "npc_citizen_idle";

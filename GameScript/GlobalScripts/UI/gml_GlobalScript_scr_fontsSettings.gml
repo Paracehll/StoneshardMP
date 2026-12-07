@@ -1,0 +1,15 @@
+global.f_dmg = -4;
+global.f_dmgCH = -4;
+global.f_dmgJP = -4;
+global.f_digits = -4;
+global.f_digitsCH = -4;
+global.f_digitsJP = -4;
+global.f_LocationName = -4;
+global.f_LocationNameCH = -4;
+global.f_LocationNameJP = -4;
+global.f_dmg_height = 0;
+global.f_digits_height = 0;
+global.f_LocationName_height = 0;
+global.charsNumber = "+-1234567890";
+global.charsLineStartExclusives = "";
+global.charsLineEndExclusives = "";

@@ -1,0 +1,10 @@
+event_inherited();
+alarm[0] = 1;
+need_info = 0;
+info_height = 0;
+buff_snd = 1235;
+have_duration = true;
+is_positive_state = false;
+triggerMacro = "TrigNoEnemies";
+stateMacro = "Optimism";
+stateMoraleSanity = "HighMoraleHighSanity";

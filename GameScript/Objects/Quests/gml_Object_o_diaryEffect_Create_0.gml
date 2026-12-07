@@ -1,0 +1,17 @@
+event_inherited();
+image_alpha = 0;
+alphaMultiplier = 1;
+text = "N/A";
+textColor = 16777215;
+textColorShadow = 0;
+effectStarted = false;
+effectFinished = true;
+effectDestroy = false;
+effectImageIndex = 0;
+effectImageNumber = sprite_get_number(s_diaryEffectStartBG);
+effectImageSpeed = 0.3;
+squareDraw = true;
+squareFrame = 0;
+alpha = 0;
+maxAlpha = 0;
+audio = -4;

@@ -1,0 +1,12 @@
+event_inherited();
+headerHeight = 26 * surfaceScale;
+spaceHeight = 2 * surfaceScale;
+borderSpaceSize = 4 * surfaceScale;
+textSpaceWidth = 1 * surfaceScale;
+textWidth = 0;
+classHeader = "N/A";
+classDescription = "N/A";
+classDescriptionHeight = 0;
+raceHeader = "N/A";
+raceDescription = "N/A";
+raceDescriptionHeight = 0;

@@ -1,0 +1,14 @@
+event_inherited();
+minWidth = 160 * surfaceScale;
+fluctuationsTitle = ds_map_find_value_ext(global.trade_tooltip, "headerFluctuations", "headerFluctuations");
+fluctuationsTitleHeight = 0;
+fluctuationsAttributesDataList = __dsDebuggerListCreate();
+fluctuationsAttributesHeight = 0;
+sellingTitle = ds_map_find_value_ext(global.trade_tooltip, "headerSelling", "headerSelling");
+sellingTitleHeight = 0;
+sellingAttributesDataList = __dsDebuggerListCreate();
+sellingAttributesHeight = 0;
+buyingTitle = ds_map_find_value_ext(global.trade_tooltip, "headerBuying", "headerBuying");
+buyingTitleHeight = 0;
+buyingAttributesDataList = __dsDebuggerListCreate();
+buyingAttributesHeight = 0;

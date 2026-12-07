@@ -1,0 +1,10 @@
+event_inherited();
+id_name = "mannshire_veget_husband";
+avatar = 7320;
+name = ds_list_find_value(global.npc_constant_name, 21);
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+town = "Mannshire";
+can_trade_array = [1, 1, 0, 0];
+tavern_sprite = 7314;
+ai_script = scr_enemy_choose_state;

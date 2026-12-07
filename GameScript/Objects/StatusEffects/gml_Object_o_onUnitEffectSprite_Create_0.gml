@@ -1,0 +1,10 @@
+event_inherited();
+spriteIndexStart = 9502;
+spriteIndexLoop = 9502;
+spriteIndexEnd = 9502;
+spriteIndexPlayOnce = -1;
+imageIndexStartRandom = false;
+imageIndexLoopRandom = false;
+imageIndexEndRandom = false;
+spriteIndexDraw = true;
+hasLoop = true;

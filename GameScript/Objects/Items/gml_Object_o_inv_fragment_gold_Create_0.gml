@@ -1,0 +1,4 @@
+event_inherited();
+scr_consum_atr(30);
+drop_gui_sound = 1137;
+pickup_sound = 1138;

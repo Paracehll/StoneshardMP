@@ -1,0 +1,16 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T2");
+sex = "female";
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_peasant_work;
+time_period_night = do_sleep;
+occupation = "maid_GS";
+scr_selling_loot_category(choose("dish", "beverage", "alcohol"), irandom_range(2, 4));
+scr_buying_loot_category("alcohol", "beverage", "medicine", "food", "jewelry", "valuable");
+Selling_Prices += 0.25;
+trade_tags = "aldor elven common uncommon rare cooked";
+chat = false;
+point = 0;
+dialog_id = "brynn_golden_grain_maid";

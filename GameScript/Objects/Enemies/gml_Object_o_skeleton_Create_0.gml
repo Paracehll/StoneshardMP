@@ -1,0 +1,13 @@
+event_inherited();
+critDeathAnimationFraction = "Skeleton";
+corpse_type = 3795;
+Poison_Immunity = true;
+blood_ext = false;
+inside_particles = 3781;
+__dsDebuggerListClear(blood_sound);
+ds_list_add(blood_sound, -4);
+__dsDebuggerListClear(emo_sound);
+ds_list_add(emo_sound, 1356, 1357, 1358);
+emo_death_sound = choose(1347, 1348, 1350, 1352);
+death_sound = choose(1343, 1344, 1345, 1346);
+alert_snd = choose(1353, 1354, 1355);

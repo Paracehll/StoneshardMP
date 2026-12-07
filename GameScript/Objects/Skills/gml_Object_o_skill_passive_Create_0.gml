@@ -1,0 +1,17 @@
+event_inherited();
+image_speed = 0;
+info_height = 0;
+yshift = 25;
+type = ds_list_find_value(global.skill_category, 2);
+target = -4;
+crit_attack = 0;
+save_counter = 0;
+xshift = 226;
+yy = 78;
+weapon = "any";
+type_col = make_color_rgb(163, 183, 25);
+class = "passive";
+passive = true;
+text_map = __dsDebuggerMapCreate();
+is_skill = false;
+attack_result = "";

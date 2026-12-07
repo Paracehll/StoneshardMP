@@ -1,0 +1,11 @@
+event_inherited();
+array_push(interactiveMarksArray, 6249, 858, 3195);
+scr_guiInteractiveStateUpdate(id, 2);
+scr_guiInteractiveEventUpdate(id, 15);
+coachmanGridX = global.playerGridX;
+coachmanGridY = global.playerGridY;
+coachmanAstarGridX = (coachmanGridX * 3) + 1;
+coachmanAstarGridY = (coachmanGridY * 3) + 1;
+coachmanPath = new ctr_CartPathCoachman();
+coachmanLocations = ["Osbrook", -1, "Mannshire", -1, "Denbrie", -1, "RottenWillow", -1, "Homestead", -1, "NewOrchard", -1, "Mill", -1, "Winery", -1, "BrynnSuburbs", -1, "TheDrunkenWoodsmanTavern", -1, "RoadsideInn", -1, "CoalBurners", -1, "OakenGrove", -1, "OsbrookBrewery", -1, "KendricksHomestead", -1, "SouthernOutpost", -1, "BridgeCamp", -1, "RoadsideTower", -1, "RoadsideCemetery", 1056];
+gold = scr_gold_count(false);

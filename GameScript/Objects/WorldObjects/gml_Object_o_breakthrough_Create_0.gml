@@ -1,0 +1,11 @@
+event_inherited();
+scr_damage_init();
+is_execute = false;
+cast_frame = 1;
+speed = 0;
+image_speed = 1;
+image_xscale = 0;
+destroy_on_cast_frame = false;
+alarm[10] = 1;
+scr_set_lt();
+scr_audio_play_at(1227);

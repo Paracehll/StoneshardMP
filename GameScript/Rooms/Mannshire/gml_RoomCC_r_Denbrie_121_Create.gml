@@ -1,0 +1,10 @@
+myfloor_counter = "S1";
+target_array = [273579, 273579, 273579, 273579];
+scr_npc_guard_choose_sprite("1", "_01", "s_guard");
+id_name = "DenbrieReinforcements_guard04";
+paramID = "Village Guard Spear";
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+idle_state = false;

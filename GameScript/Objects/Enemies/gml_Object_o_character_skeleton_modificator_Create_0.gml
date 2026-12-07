@@ -1,0 +1,10 @@
+event_inherited();
+image_speed = 0;
+modificatorID = -4;
+modificatorObjectsArray = false;
+is_enemy_modificator = false;
+have_stages = false;
+effectDestroyer = -4;
+hoverID = -4;
+scr_guiInteractiveEventUpdate(id, 15);
+scr_guiInteractiveStateUpdate(id, 0, 1);

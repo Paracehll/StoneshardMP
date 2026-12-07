@@ -1,0 +1,13 @@
+event_inherited();
+alpha = 0;
+angle = 0;
+len = 0;
+depth = -y - 10;
+image_speed = 1;
+is_crit = false;
+is_created = false;
+scr_damage_init();
+owner = -4;
+category = "";
+skip_turn = false;
+always_visible = false;

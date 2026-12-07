@@ -1,0 +1,18 @@
+event_inherited();
+name = ds_map_find_value_ext(global.consum_name, "torch", "N/A");
+name_color_tag = "~w~";
+is_execute = -1;
+is_lock = true;
+sprite_index_next = -1;
+actions_log_next = "N/A";
+skip_turn_next = false;
+sound_index = 1694;
+sound_id = -4;
+light = -4;
+grid_x = x div 26;
+grid_y = y div 26;
+placelist = [0, 1];
+in_grid = true;
+mask_index = s_torch_lit;
+alarm[1] = 10;
+scr_cursorInteractionSpriteTorch();

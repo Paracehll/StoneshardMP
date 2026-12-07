@@ -1,0 +1,15 @@
+event_inherited();
+corpse_type = 3781;
+scr_param("Skeleton Manticore");
+combat_array = ["Player"];
+duration = 24;
+scr_setside(5376);
+hostile_voice_tag = "";
+attack_voice_tag = "";
+skill_voice_tag = "";
+dead_voice_tag = "";
+movement_voice_tag = "";
+injury_voice_tag = "";
+death_sound = 214;
+critDeathAnimationFraction = "";
+interruption_voice_tag = "";

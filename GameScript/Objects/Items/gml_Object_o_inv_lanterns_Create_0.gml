@@ -1,0 +1,12 @@
+event_inherited();
+char_sprite_torch_name = "lantern";
+price_durability_change = false;
+charge = 800;
+sec_charge = charge;
+max_charge = charge;
+duration = 0;
+durability_change = false;
+Fire_Damage = 0;
+Blunt_Damage = 0;
+pickup_sound = 227;
+drop_gui_sound = 2061;

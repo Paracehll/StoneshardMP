@@ -1,0 +1,10 @@
+event_inherited();
+town = "Mannshire";
+occupation = "peasant";
+scr_buying_loot_category("alcohol", "beverage", "jewelry", "food");
+scr_npc_gold_init(20, 50);
+scr_npc_stock_size_init(1.03, 1.05);
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H2");
+ai_script = scr_enemy_choose_state;
+scr_mannshire_questNewOrchardHive_init_npc();

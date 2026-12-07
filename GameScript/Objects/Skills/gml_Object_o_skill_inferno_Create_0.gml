@@ -1,0 +1,13 @@
+event_inherited();
+cast_speech = "inferno";
+xx = 0;
+button = "4";
+skill = "Inferno";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(72);
+startcast_sprite_tag = "s_infernocast_";
+ignore_interact = true;
+main_spell = 5489;
+damage_type = "Fire_Damage";
+click_snd = 1983;
+filter = scr_water_barier_filter;

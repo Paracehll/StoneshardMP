@@ -1,0 +1,14 @@
+event_inherited();
+depth -= 13;
+HP = 1000000;
+is_lock = true;
+isQuest = false;
+LVL = 1;
+destroyed = false;
+can_broke = false;
+image_speed = 0;
+Damage_Received = undefined;
+open_skill = 6419;
+open_consume = 5234;
+scr_cursorInteractionSpriteGeneric(2124);
+name = ds_list_find_value(global.inv_text, 91);

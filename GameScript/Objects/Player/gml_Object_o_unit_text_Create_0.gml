@@ -1,0 +1,12 @@
+depth = -11015;
+owner = -4;
+text = "N/A";
+color = 16777215;
+states = 1;
+target = 1;
+width = 0;
+height = 0;
+spaceX = 1;
+spaceY = 0;
+isStatic = false;
+force_visible = false;

@@ -1,0 +1,10 @@
+surface_free(fog);
+surface_free(mainFog);
+surface_free(upperFog);
+surface_free(upperFogTemp);
+scr_list_destructor(drawFogTiles, bresenhemsTileList, circleTilesList);
+fogTiles = __dsDebuggerGridDestroy(fogTiles);
+fogmap = __dsDebuggerGridDestroy(fogmap);
+fogMask = __dsDebuggerGridDestroy(fogMask);
+tempTiles = __dsDebuggerListDestroy(tempTiles);
+scr_fogrender_clear();

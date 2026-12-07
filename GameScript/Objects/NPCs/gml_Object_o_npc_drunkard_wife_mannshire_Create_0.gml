@@ -1,0 +1,18 @@
+event_inherited();
+id_name = "mannshire_drunkard_wife";
+work_KD = 0;
+target = -4;
+occupation = "mourner";
+town = "Mannshire";
+idle_state = false;
+scr_npc_gold_init(1, 10);
+name = ds_list_find_value(global.npc_constant_name, 23);
+sex = "female";
+animation_CD = 0;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "S1", "S1", "H1");
+avatar = 7450;
+myfloor = "H1";
+rumors = false;
+chat = false;
+can_trade_array = [0, 0, 0, 0];

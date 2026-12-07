@@ -1,0 +1,12 @@
+event_inherited();
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_sleep;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+id_name = "mann_vine_man2";
+town = "Mannshire";
+idle_state = false;
+ai_script = scr_enemy_choose_state;
+dialog_id = "mannshire_vineyard_peasant1";

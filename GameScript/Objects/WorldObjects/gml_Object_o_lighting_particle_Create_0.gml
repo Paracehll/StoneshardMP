@@ -1,0 +1,12 @@
+event_inherited();
+yy = ystart + random_range(30, -4);
+image_xscale = 0.1 + (random(40) / 100);
+image_yscale = image_xscale;
+alpha = 1;
+lunalpha = 1;
+blend = 16711680;
+light_scale_x = 0.15;
+light_scale_y = light_scale_x;
+gravity = 0.8;
+gravity_direction = 270;
+depth = -y + 22;

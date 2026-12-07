@@ -1,0 +1,11 @@
+event_inherited();
+isBatchBreaker = true;
+ghostEffectAlpha = 0;
+ghostEffectAlphaMax = 0;
+ghostEffectAlphaStep = 0;
+ghostEffectColor = 16777215;
+ghostEffectColorPercent = 0;
+ghostEffectColorPercentMax = 0;
+ghostEffectCopyNumberMax = 0;
+ghostEffectPercent = 0;
+ghostEffectOffsetsArray = -1;

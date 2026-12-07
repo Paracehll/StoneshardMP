@@ -1,0 +1,14 @@
+event_inherited();
+minWidth = 160 * surfaceScale;
+title = "N/A";
+titleHeight = 0;
+type = "N/A";
+typeHeight = 0;
+attributesArray = [];
+attributesHeight = 0;
+attributesDuration = 0;
+middleText = "N/A";
+middleTextHeight = 0;
+middleTextMap = __dsDebuggerMapCreate();
+description = "N/A";
+descriptionHeight = 0;

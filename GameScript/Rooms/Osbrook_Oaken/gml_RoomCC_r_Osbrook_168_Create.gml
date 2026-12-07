@@ -1,0 +1,9 @@
+myfloor_counter = "S1";
+can_trade_array = [0, 0, 0, 0];
+is_work = false;
+voice_tag = "";
+radius = 3;
+target_array = [110078, 110078, 110894, 110894];
+work = 110078;
+time_period_morning = do_peasant_work;
+time_period_day = do_peasant_work;

@@ -1,0 +1,10 @@
+event_inherited();
+spell = 4405;
+image_speed = 1;
+is_crit = false;
+first_target = -4;
+target_x = x + 26;
+target_y = y + 26;
+visible = false;
+cast_frame = 2;
+target_array = [];

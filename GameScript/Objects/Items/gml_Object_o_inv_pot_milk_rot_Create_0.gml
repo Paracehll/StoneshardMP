@@ -1,0 +1,13 @@
+event_inherited();
+charge = 8;
+drop_gui_sound = 1109;
+pickup_sound = 1110;
+dishes_object = 5259;
+is_pot = true;
+sec_charge = charge;
+max_charge = charge;
+delete_after_use = false;
+scr_consum_atr(1);
+can_merge = true;
+dishes_object_milk = 5259;
+bar_color = 14671312;

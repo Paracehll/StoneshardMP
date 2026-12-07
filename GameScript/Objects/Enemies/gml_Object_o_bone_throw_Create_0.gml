@@ -1,0 +1,12 @@
+event_inherited();
+scr_damage_init();
+image_alpha = 1;
+image_yscale = 1;
+image_speed = 1;
+speed = 8;
+play_impact = true;
+count_of_bolts = 0;
+is_created = false;
+alarm[2] = room_speed * 5;
+scr_set_lt();
+is_missile = true;

@@ -1,0 +1,9 @@
+var _time = 6;
+alarm[0] = _time;
+owner = -4;
+slot = 4780;
+destroy_after_hit = false;
+play_animation = false;
+event_call = false;
+attack_mod = false;
+crowdcontrol_set_turn = true;

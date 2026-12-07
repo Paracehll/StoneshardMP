@@ -1,0 +1,10 @@
+event_inherited();
+alpha = 0;
+lumalpha = 0;
+image_speed = 1;
+scr_set_lt();
+cast_frame = 8;
+is_flying = false;
+spell = 3982;
+scr_audio_play_at(2180);
+always_visible = true;

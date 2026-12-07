@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+occupation = "herbalist";
+scr_buying_loot_category("alcohol", "beverage", "drug", "ingredient", "jewelry", "valuable", "medicine", "potion");
+scr_npc_gold_init(200, 600);
+Restock_Time = 48;
+Ingredient_BP += 0.05;
+Herb_BP += 0.15;
+Selling_Prices += 0.1;
+chat = true;
+rumors = true;
+voice_tag = "npc_herbalist_brynn";

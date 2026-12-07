@@ -1,0 +1,11 @@
+event_inherited();
+isPhysicalDamage = false;
+depth = -y + 18;
+dmg = 0;
+debuff_chance = 0;
+debuff_duration = irandom_range(6, 10);
+disarm_chance = 70;
+is_broken = false;
+name = ds_list_find_value(global.inv_text, 59);
+sound_dmg = 1737;
+gain_XP = 5;

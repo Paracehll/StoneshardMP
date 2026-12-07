@@ -1,0 +1,14 @@
+event_inherited();
+enter_snd = 1172;
+pre_click_snd = 1180;
+positionPercent = 0;
+position = 0;
+positionMin = -4;
+positionMax = 146;
+value = 0;
+valueMin = 0;
+valueMax = 1;
+fixed = false;
+fixedSteps = 0;
+scr_guiLayoutOffsetUpdate(id, 0, -2);
+scr_guiInteractiveStateUpdate(id, 20, 37);

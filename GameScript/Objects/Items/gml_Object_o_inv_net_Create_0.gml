@@ -1,0 +1,13 @@
+event_inherited();
+scr_consum_atr(69);
+drop_gui_sound = 1156;
+pickup_sound = 1157;
+is_execute = false;
+draw_charges = false;
+durability_change = true;
+duration = 12;
+Hit_Bonus = 80;
+slot = "hand";
+char_sprite = 16211;
+can_equip = true;
+is_tactical_gear = true;

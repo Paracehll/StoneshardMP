@@ -1,0 +1,11 @@
+event_inherited();
+scr_light_off();
+scr_damage_init();
+image_speed = 1;
+angle = 0;
+depth = -y + 2;
+image_yscale = 1;
+luft = 0;
+is_created = false;
+xx = 0;
+yy = 0;

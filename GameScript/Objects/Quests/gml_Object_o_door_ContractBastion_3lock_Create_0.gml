@@ -1,0 +1,18 @@
+event_inherited();
+sound_open = 1707;
+sound_close = 1708;
+depth -= 5;
+alarm[1] = 10;
+culling = 2;
+is_lock = 3;
+HP = 1000000;
+isQuest = true;
+LVL = 100;
+destroyed = false;
+can_broke = false;
+image_speed = 0;
+Damage_Received = undefined;
+data = __dsDebuggerMapCreate();
+ds_map_add(data, "is_quest_item", true);
+is_vision_blocking = false;
+locksArray = [16390, 16048, 6700, 6076];

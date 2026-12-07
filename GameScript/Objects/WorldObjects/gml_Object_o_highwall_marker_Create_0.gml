@@ -1,0 +1,17 @@
+event_inherited();
+fogCutSprite = true;
+grid_x = x div 26;
+grid_y = y div 26;
+wallgrid_add(grid_x, grid_y, 5);
+cut_sprite = -4;
+cut_image_index = 0;
+cut_draw_x = 0;
+cut_draw_y = 0;
+cut_x = 0;
+cut_y = 9;
+cut_w = 0;
+cut_h = 0;
+objects_to_cut = [2490, 3446, 3120, 2071];
+instance_to_cut = -4;
+instance_to_cut_checked = false;
+alarm[0] = 2;

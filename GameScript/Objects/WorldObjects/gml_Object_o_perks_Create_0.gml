@@ -1,0 +1,14 @@
+event_inherited();
+duration = 0;
+have_duration = false;
+persistent = true;
+var _perkTextArray = scr_perkGetText(object_index);
+name = _perkTextArray[0];
+desc = _perkTextArray[1];
+data = __dsDebuggerMapCreate();
+trigger_list = [];
+trigger_callbacks = [];
+have_stages = false;
+stage = 1;
+max_stage = 4;
+previousStage = stage;

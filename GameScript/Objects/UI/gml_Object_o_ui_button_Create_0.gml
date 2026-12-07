@@ -1,0 +1,16 @@
+image_speed = 0;
+persistent = false;
+_x = 0;
+_y = 0;
+_target = -4;
+_text = "";
+drawText = true;
+textColor = 16777215;
+event = 0;
+drawText = true;
+enter = false;
+pressed = false;
+click_snd = -4;
+is_activate = true;
+mouse_press = false;
+alarm[0] = 1;

@@ -1,0 +1,10 @@
+event_inherited();
+draw_x = x;
+draw_y = y;
+scr_steam_achivment("Some_Kind_Of_Monster");
+scr_animation_blocker_create();
+depth = -y + 18;
+scr_set_lt();
+scr_audio_play_at(2489);
+name = ds_map_find_value(global.enemy_name, "Manticore");
+scr_random_speech("manticoreDeath", 100, id, true);

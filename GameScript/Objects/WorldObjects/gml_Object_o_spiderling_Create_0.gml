@@ -1,0 +1,17 @@
+event_inherited();
+shadow_spr = 9502;
+scr_param("Spiderling", true, "Crawler");
+isIdleAnimation = true;
+image_speed = 1;
+is_life = false;
+__dsDebuggerListClear(weapon_impact);
+__dsDebuggerListClear(emo_sound);
+__dsDebuggerListClear(cought_list);
+scr_create_skill_passive(1083);
+alert_snd = choose(523, 2161, 665, 2563);
+death_sound = choose(1132, 2229, 632, 639);
+ds_list_add(weapon_impact, 643, 2529, 277, 2400);
+ds_list_add(cought_list, 448, 1915, 4, 134);
+ds_list_add(emo_sound, 2460, 646, 2461, 2151);
+ds_list_add(sound_animation_list, 611, 113, 561, 460);
+footsteps_sprite = 16677;

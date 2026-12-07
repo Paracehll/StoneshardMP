@@ -1,0 +1,13 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H2", "H2");
+occupation = "fogt";
+name = ds_list_find_value(global.npc_constant_name, 83);
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+Material_Spec[0] = "cloth";
+Material_Spec[1] = "leather";
+Equipment_Tier_Min = 2;
+Equipment_Tier_Max_Base = 2;
+scr_npc_gold_init(1000, 2000);
+trade_tags = "aldor brynn common uncommon rare";
+dialog_id = "brynn_vogt_tailor";

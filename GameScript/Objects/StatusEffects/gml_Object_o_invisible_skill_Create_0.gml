@@ -1,0 +1,10 @@
+event_inherited();
+parent = -4;
+interact_id = -4;
+show = true;
+is_change_duration = true;
+delete_parent = true;
+alarm[1] = room_speed / 2;
+play_cancel_sound = true;
+parent_is_instance = true;
+log_text = "";

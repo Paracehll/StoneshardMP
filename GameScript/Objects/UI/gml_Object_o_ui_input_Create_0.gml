@@ -1,0 +1,11 @@
+input_list = __dsDebuggerListCreate();
+keyboardString = "";
+_x = 0;
+_y = 0;
+_target = -4;
+_width = 70;
+_height = 15;
+_inFocus = false;
+c_focus = make_colour_rgb(67, 66, 77);
+image_xscale = _width;
+image_yscale = _height;

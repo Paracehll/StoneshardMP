@@ -1,0 +1,10 @@
+event_inherited();
+number = 0;
+image_speed = 0;
+effects_data_array = [];
+lights_data_array = [];
+s_index_torch = sprite_index;
+s_index_torch_lit = sprite_get_index(sprite_get_name(sprite_index) + "_lit", sprite_index);
+light_radius = 4;
+light_blend_color = -1;
+alarm[3] = 1;

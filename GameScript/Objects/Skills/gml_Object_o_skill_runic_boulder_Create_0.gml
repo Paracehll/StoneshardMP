@@ -1,0 +1,14 @@
+event_inherited();
+cast_speech = "runic_boulder";
+startcast_sprite_tag = "s_bouldercast_";
+xx = 0;
+button = "4";
+skill = "Runic_Boulder";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Geomantic_Power"), ds_map_find_value(global.attribute, "Bonus_Range"));
+scr_skill_atr(87);
+ignore_interact = true;
+skill_single_tile_check = false;
+filter = scr_water_full_collision_barrier_filter;
+check_collision = true;
+click_snd = 2025;
+cast_snd = 2041;

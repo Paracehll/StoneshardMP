@@ -1,0 +1,10 @@
+event_inherited();
+Wolf3SpawnChance = 30;
+Wolf45SpawnChance = 15;
+Bandit23SpawnChance = 15;
+Bandit45SpawnChance = 5;
+BearSpawnChance = 5;
+final_generation = true;
+pattern = 0;
+scr_camp_generation();
+alarm[2] = 1;

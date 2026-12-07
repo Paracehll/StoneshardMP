@@ -1,0 +1,18 @@
+event_inherited();
+transform = 0;
+rotation_y = 1;
+rotation_x = 1;
+diss = random(7) / 10;
+sprite_on_floor = sprite_index;
+index = random(sprite_get_number(sprite_on_floor));
+image_speed = 0;
+image_index = random(image_number);
+speed = 3 + random(9);
+image_xscale = 1;
+image_yscale = image_xscale;
+gravity = 0.8;
+gravity_direction = 270;
+direction = random_range(25, 40);
+border = (ystart + random_range(5, 20)) - (direction / 10);
+is_animation_end = false;
+scr_set_lt();

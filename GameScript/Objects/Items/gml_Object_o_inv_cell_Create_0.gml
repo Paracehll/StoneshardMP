@@ -1,0 +1,10 @@
+event_inherited();
+owner = -4;
+index = 0;
+row = -1;
+column = -1;
+itemID = -4;
+itemName = "N/A";
+image_speed = 0;
+image_index = 1;
+is_deactivated = false;

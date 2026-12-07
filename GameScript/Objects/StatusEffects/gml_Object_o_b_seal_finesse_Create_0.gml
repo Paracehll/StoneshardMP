@@ -1,0 +1,10 @@
+event_inherited();
+scr_buff_atr();
+max_duration = 16;
+turn_count = 0;
+buff_snd = 2432;
+stage = 1;
+max_stage = 5;
+target_x = 0;
+target_y = 0;
+have_stages = true;

@@ -1,0 +1,14 @@
+event_inherited();
+depth_add = 0;
+idle_spr = spr;
+name = ds_list_find_value(global.npc_constant_name, 39);
+id_name = "npc_mannshire_scribe";
+occupation = "scribe";
+avatar = 7616;
+change_stock = false;
+can_trade_array = [1, 1, 1, 1];
+Selling_Prices = 1.1;
+town = "Mannshire";
+time_period_night = time_period_day;
+idle_state = false;
+dialog_id = "mannshire_scribe";

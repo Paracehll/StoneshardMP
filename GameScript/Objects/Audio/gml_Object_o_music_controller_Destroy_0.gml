@@ -1,0 +1,1 @@
+scr_list_destructor(crypt_instrumental, crypt_hor, main_theme, dungeon_music, dungeon_music_layer, village_music_afternoon, village_music_dawn, encounter_music, village_music_night, bandit_fort_music_layer, bandit_fort_music, cave_music_list);

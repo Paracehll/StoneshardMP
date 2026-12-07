@@ -1,0 +1,10 @@
+event_inherited();
+image_speed = 0;
+is_execute = false;
+duration = 2;
+alarm[6] = 5;
+unit_only = true;
+category = "weapon";
+is_visisble_lock = true;
+type = "sword";
+target_array = array_create(0);

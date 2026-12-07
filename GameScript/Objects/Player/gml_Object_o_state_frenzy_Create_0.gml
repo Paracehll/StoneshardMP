@@ -1,0 +1,11 @@
+event_inherited();
+scr_states_atr("o_state_frenzy");
+need_info = 0;
+turns = 0;
+actionsLogType = "frenzy";
+actionsLogDrop = false;
+stage = 0;
+save_counter = 0;
+triggerMacro = "TrigHighHP";
+stateMacro = "Frenzy";
+stateMoraleSanity = "HighMoraleLowSanity";

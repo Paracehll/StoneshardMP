@@ -1,0 +1,16 @@
+__dsDebuggerMapClear(data);
+ds_map_add(data, "Slashing_Resistance", 75);
+ds_map_add(data, "Piercing_Resistance", 75);
+ds_map_add(data, "Rending_Resistance", 75);
+ds_map_add(data, "Blunt_Resistance", 50);
+ds_map_add(data, "Nature_Resistance", 100);
+ds_map_add(data, "Magic_Resistance", 50);
+ds_map_add(data, "Bleeding_Resistance", 100);
+ds_map_add(data, "Knockback_Resistance", 100);
+ds_map_add(data, "EVS", -125);
+ds_map_add(data, "CTA", -100);
+ds_map_add(data, "PRR", -100);
+ds_map_add(data, "Block_Recovery", -100);
+ds_map_add(data, "Block_Recovery", -100);
+ds_map_add(data, "Swimming_Cost", 50);
+event_inherited();

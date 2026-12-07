@@ -1,0 +1,58 @@
+if (!surface_exists(surface))
+{
+    var _maxWidth = global.cameraWidth - 200;
+    var _sepSpace = 35;
+    surfaceWidth = scr_stringGetWidthExt(text, _maxWidth, global.f_LocationName, 1, _sepSpace);
+    surfaceHeight = scr_stringGetHeightExt(text, _maxWidth, global.f_LocationName, 1, _sepSpace);
+    var _bufferSurface = surface_create(surfaceWidth, surfaceHeight);
+    var _maskSurface = surface_create(surfaceWidth, surfaceHeight);
+    var _textX = surfaceWidth / 2;
+    var _textY = 0;
+    var _previousFont = draw_get_font();
+    surface = surface_create(surfaceWidth, surfaceHeight);
+    draw_set_halign(fa_center);
+    draw_set_font(global.f_LocationName);
+    surface_set_target(_bufferSurface);
+    draw_clear_alpha(c_black, 0);
+    draw_set_color(c_black);
+    draw_text_ext_transformed(_textX, _textY, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX + 1, _textY, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX - 1, _textY, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX, _textY + 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX, _textY - 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX - 1, _textY + 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX - 1, _textY - 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX + 1, _textY + 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_text_ext_transformed(_textX + 1, _textY - 1, text, _sepSpace, _maxWidth, 1, 1, 0);
+    draw_set_color(c_white);
+    __surface_reset_target();
+    surface_set_target(_maskSurface);
+    draw_clear_alpha(c_black, 0);
+    draw_surface(_bufferSurface, 0, 0);
+    draw_surface(_bufferSurface, 1, 0);
+    draw_surface(_bufferSurface, -1, 0);
+    draw_surface(_bufferSurface, 0, 1);
+    draw_surface(_bufferSurface, 0, -1);
+    draw_surface(_bufferSurface, -1, 1);
+    draw_surface(_bufferSurface, -1, -1);
+    draw_surface(_bufferSurface, 1, 1);
+    draw_surface(_bufferSurface, 1, -1);
+    __surface_reset_target();
+    surface_set_target(surface);
+    draw_clear_alpha(c_black, 0);
+    draw_sprite_ext(s_point, 0, 0, surfaceHeight - 9, surfaceWidth, 2, 0, c_white, 1);
+    __gpu_set_blendmode(3);
+    draw_surface(_maskSurface, 0, 0);
+    __gpu_set_blendmode(0);
+    draw_text_ext_transformed(_textX, _textY, text, _sepSpace, _maxWidth, 1, 1, 0);
+    __surface_reset_target();
+    draw_set_font(_previousFont);
+    draw_set_halign(fa_left);
+    surface_free(_bufferSurface);
+    surface_free(_maskSurface);
+}
+
+surfaceX = (x + (global.cameraWidth / 2)) - (surfaceWidth / 2);
+surfaceY = y + textOffsetY;
+draw_surface_ext(surface, surfaceX + 1, surfaceY + 1, 1, 1, 0, c_black, image_alpha);
+draw_surface_ext(surface, surfaceX, surfaceY, 1, 1, 0, textColor, image_alpha);

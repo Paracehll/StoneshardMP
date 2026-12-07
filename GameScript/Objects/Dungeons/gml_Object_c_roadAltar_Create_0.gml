@@ -1,0 +1,11 @@
+event_inherited();
+raceKey = "N/A";
+blessType = -1;
+blessDuration = 0;
+candlesArray = -1;
+candlesArrayLength = 0;
+candlesScan = true;
+drawShadow = true;
+alarm[1] = 10;
+name = ds_list_find_value(global.inv_text, 93);
+highsign = -4;

@@ -1,0 +1,2 @@
+deactivatedInstancesList = __dsDebuggerListDestroy(deactivatedInstancesList);
+hiddenInstancesList = __dsDebuggerListDestroy(hiddenInstancesList);

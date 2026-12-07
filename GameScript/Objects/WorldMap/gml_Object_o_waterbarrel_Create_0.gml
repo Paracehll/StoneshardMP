@@ -1,0 +1,14 @@
+event_inherited();
+event_perform_object(c_broken, ev_create, 0);
+scr_material_wood();
+particles = array_create(0);
+corpse_type = 3781;
+inside_particles = 5742;
+size = "medium";
+HP = 15;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 29);
+depth = -y + 18;
+image_speed = 1;
+actionsLogName = "barrel";
+placelist = [0, 0];

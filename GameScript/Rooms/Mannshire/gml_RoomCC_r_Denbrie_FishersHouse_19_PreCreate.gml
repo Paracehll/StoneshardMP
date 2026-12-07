@@ -1,0 +1,1 @@
+paramID = "GM NPC Dagger";

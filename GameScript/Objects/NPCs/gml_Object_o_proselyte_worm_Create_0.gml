@@ -1,0 +1,16 @@
+event_inherited();
+scr_unit_wound_names_init("limbless", "limbless", "limbless", "limbless");
+scr_unit_wound_sprites_init("limbless", "limbless", "limbless", "limbless");
+scr_param("Proselyte Worm");
+critDeathAnimationFraction = "";
+netSize = "small";
+isIdleAnimation = true;
+image_speed = 1;
+is_life = true;
+death_sound = 283;
+corpse_type = 3781;
+alert_snd = 2119;
+can_speak = false;
+shadow_spr = 9502;
+ds_list_add(emo_sound, 210);
+scr_create_skill_passive(2147);

@@ -1,0 +1,14 @@
+event_inherited();
+image_speed = 1;
+is_execute = false;
+duration = 1;
+depth -= 20;
+unit_only = true;
+category = "weapon";
+is_visisble_lock = true;
+type = "2hmace";
+is_buff_exist = false;
+position_check = true;
+delay = 0;
+is_next_turn = true;
+restore_owner = true;

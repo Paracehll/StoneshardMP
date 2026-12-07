@@ -1,0 +1,10 @@
+event_inherited();
+alpha = 0;
+lumalpha = 0;
+depth = -y + 18;
+image_speed = 0.3;
+is_execute = false;
+turn = o_controller.turns;
+scr_collision_add(o_controller.newgrid, x / 26, y / 26);
+is_play = false;
+block_player = false;

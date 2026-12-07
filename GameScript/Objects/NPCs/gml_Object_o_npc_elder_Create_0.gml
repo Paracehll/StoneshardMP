@@ -1,0 +1,11 @@
+event_inherited();
+is_quest_npc = true;
+target = -4;
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+scr_npc_gold_init(150, 250);
+occupation = "elder";
+can_give_contract = true;
+id_name = "osbrook_elder";
+voice_tag = "npc_elder";
+village_index = 1;
+rumors = true;

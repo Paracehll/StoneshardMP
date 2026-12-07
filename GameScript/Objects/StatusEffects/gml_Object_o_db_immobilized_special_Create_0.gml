@@ -1,0 +1,10 @@
+event_inherited();
+scr_buff_atr("o_db_immob", "o_db_immob");
+buff_snd = -4;
+stack = 1;
+draw_duration = false;
+destroy_anim = false;
+integrate = 0;
+actionsLogDrop = false;
+have_duration = false;
+is_next_turn = true;

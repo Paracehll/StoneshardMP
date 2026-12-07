@@ -1,0 +1,12 @@
+surfaceRecreate = true;
+width = 0;
+height = 0;
+contentWidth = 0;
+contentHeight = 0;
+contentX = contentSpaceX * surfaceScale;
+contentY = contentSpaceY * surfaceScale;
+textScale = 0.5 * surfaceScale;
+event_user(10);
+width = contentWidth + (contentSpaceX * surfaceScale * 2);
+height = contentHeight + (contentSpaceY * surfaceScale * 2);
+event_user(1);

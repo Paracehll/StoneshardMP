@@ -1,0 +1,11 @@
+event_inherited();
+turn_change = true;
+x = scr_round_cell(x);
+y = scr_round_cell(y);
+alarm0_delay = 2;
+alarm[1] = 1;
+type = "";
+set_tile = -4;
+player_x = x;
+player_y = y;
+is_noise_produce = false;

@@ -1,0 +1,11 @@
+depth = -11001;
+var _resolutionDataArray = scr_cameraResolutionGet();
+gameWidth = _resolutionDataArray[0];
+gameHeight = _resolutionDataArray[1];
+gameScale = _resolutionDataArray[2];
+distortionSurface = -4;
+mainSurface = -4;
+shaderRef = 33;
+uDistortionNormalMap = shader_get_sampler_index(shaderRef, "uDistortionNormalMap");
+resolutionScale = 0.5;
+texel = [0, 0];

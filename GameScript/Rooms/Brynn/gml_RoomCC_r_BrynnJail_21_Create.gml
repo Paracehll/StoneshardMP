@@ -1,0 +1,14 @@
+id_name = "brynn_guard_jail";
+target_array = [188894, 188894, 188894, 188894];
+myfloor_counter = "H2";
+myfloor = "H2";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H2", "H2", "H2", "H2");
+jail_target = 188893;
+scr_npc_guard_choose_sprite("7", "_02", "s_cguard");
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+paramID = "Brynn Guard Sword";
+idle_state = false;

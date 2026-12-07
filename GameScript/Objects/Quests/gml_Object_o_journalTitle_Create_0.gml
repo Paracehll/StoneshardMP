@@ -1,0 +1,13 @@
+event_inherited();
+text = "N/A";
+icon = -4;
+iconWidth = 0;
+iconHeight = 0;
+iconX = 0;
+iconY = 0;
+textWidth = 0;
+textHeight = 0;
+textX = 0;
+textY = 0;
+textSep = 22;
+lineHeight = 8;

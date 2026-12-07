@@ -1,0 +1,44 @@
+event_inherited();
+branchKey = "Cooking";
+var _firepit = scr_caravanUpgradeCreate(id, "Firepit", [], 88, 38);
+var _workbench = scr_caravanUpgradeCreate(id, "Workbench", [7488, 1, 5251, 2], 10, 125);
+var _pot = scr_caravanUpgradeCreate(id, "Pot", [5350, 1, 5254, 1, 5269, 2], 88, 125);
+var _alchemy = scr_caravanUpgradeCreate(id, "Alchemy", [4101, 1], 166, 125);
+var _foraging = scr_caravanUpgradeCreate(id, "Foraging", [1697, 1, 5240, 1, "Sickle", 1], 10, 212);
+var _coop = scr_caravanUpgradeCreate(id, "Coop", [1340, 1, 776, 1, 5267, 1], 88, 212);
+var _spices = scr_caravanUpgradeCreate(id, "Spices", [980, 1, 4974, 2, 5159, 2, 4945, 2, 4952, 2, 4948, 2], 166, 212);
+
+with (_alchemy)
+    is_lock = true;
+
+var _firepitPoint = new ctr_SkillPoint(connectionsRender, _firepit, 88, 38);
+var _workbenchPoint = new ctr_SkillPoint(connectionsRender, _workbench, 10, 125);
+var _potPoint = new ctr_SkillPoint(connectionsRender, _pot, 88, 125);
+var _alchemyPoint = new ctr_SkillPoint(connectionsRender, _alchemy, 166, 125);
+var _foragingPoint = new ctr_SkillPoint(connectionsRender, _foraging, 10, 212);
+var _coopPoint = new ctr_SkillPoint(connectionsRender, _coop, 88, 212);
+var _spicesPoint = new ctr_SkillPoint(connectionsRender, _spices, 166, 212);
+var _line1 = new ctr_SkillLine(connectionsRender, 15408, 106, 78);
+var _line2 = new ctr_SkillLine(connectionsRender, 1254, 106, 78);
+var _line3 = new ctr_SkillLine(connectionsRender, 6925, 106, 78);
+var _line4 = new ctr_SkillLine(connectionsRender, 15408, 106, 165);
+var _line5 = new ctr_SkillLine(connectionsRender, 1254, 106, 165);
+var _line6 = new ctr_SkillLine(connectionsRender, 6925, 106, 165);
+_workbenchPoint.addConnectedPoints([_firepitPoint]);
+_workbenchPoint.addConnectedLines([_line1]);
+_potPoint.addConnectedPoints([_firepitPoint]);
+_potPoint.addConnectedLines([_line2]);
+_alchemyPoint.addConnectedPoints([_firepitPoint]);
+_alchemyPoint.addConnectedLines([_line3]);
+_foragingPoint.addConnectedPoints([_potPoint]);
+_foragingPoint.addConnectedLines([_line4]);
+_coopPoint.addConnectedPoints([_potPoint]);
+_coopPoint.addConnectedLines([_line5]);
+_spicesPoint.addConnectedPoints([_potPoint]);
+_spicesPoint.addConnectedLines([_line6]);
+_line1.addConnectedPoints([_firepitPoint]);
+_line2.addConnectedPoints([_firepitPoint]);
+_line3.addConnectedPoints([_firepitPoint]);
+_line4.addConnectedPoints([_potPoint]);
+_line5.addConnectedPoints([_potPoint]);
+_line6.addConnectedPoints([_potPoint]);

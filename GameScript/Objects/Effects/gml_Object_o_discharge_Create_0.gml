@@ -1,0 +1,15 @@
+event_inherited();
+name = ds_map_find_value_ext(global.actionsLogMissile, "jolt", "jolt");
+is_missile = true;
+scr_damage_init();
+image_alpha = 1;
+image_yscale = 1;
+image_speed = 1;
+speed = 8;
+play_impact = true;
+count_of_bolts = 0;
+is_created = false;
+alarm[0] = 1;
+alarm[2] = room_speed * 5;
+scr_set_lt();
+can_reflect = true;

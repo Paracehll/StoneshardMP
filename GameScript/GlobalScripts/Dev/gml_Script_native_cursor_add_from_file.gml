@@ -1,0 +1,1 @@
+native_cursor_add_from_full_path(argument0, native_cursor_resolve_full_path(argument1));

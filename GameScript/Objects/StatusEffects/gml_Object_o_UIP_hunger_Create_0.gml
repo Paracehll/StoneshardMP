@@ -1,0 +1,12 @@
+event_inherited();
+alarm[0] = 1;
+need_info = 0;
+info_height = 0;
+buff_snd = 748;
+is_positive_state = 1;
+draw_duration = 1;
+var _uiparr0 = ["", "Голод", "Hunger", "饥饿", "Hunger", "Hambre", "Faim", "Fame", "Fome", "Głód", "Açlık", "空腹", "허기"];
+name = _uiparr0[clamp(global.language, 1, 12)];
+type = "UI+";
+type_col = make_colour_rgb(76, 127, 255);
+image_alpha = 0.75;

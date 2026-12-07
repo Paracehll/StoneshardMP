@@ -1,0 +1,18 @@
+event_inherited();
+scr_damage_init();
+target = -4;
+_image_index = 0;
+depth -= 20;
+image_alpha = 0;
+image_yscale = 0;
+image_speed = 1;
+image_index = random(image_number);
+speed = random_range(0, 1);
+play_impact = true;
+is_created = false;
+alarm[1] = 1;
+sprite_start = 1773;
+sprite_mid = 1774;
+sprite_end = 1776;
+end_sound = 2242;
+turn_block = false;

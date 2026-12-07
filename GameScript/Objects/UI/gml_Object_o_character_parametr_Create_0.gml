@@ -1,0 +1,11 @@
+event_inherited();
+depth = -12101;
+image_alpha = 0.3;
+image_blend = make_colour_rgb(80, 80, 87);
+active = true;
+text = "N/A";
+number = 0;
+textColor = make_color_rgb(157, 121, 105);
+hoverID = -4;
+scr_guiInteractiveEventUpdate(id, 0);
+scr_guiInteractiveStateUpdate(id, 0, 1);

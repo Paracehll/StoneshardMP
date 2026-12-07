@@ -1,0 +1,12 @@
+event_inherited();
+size = "small";
+draw_main = true;
+can_broke = false;
+image_speed = 1;
+snd = -4;
+snd = scr_audio_play_at_loop(957, 156);
+scr_material_metal();
+particles = array_create(0);
+scr_particle_init(59, random_range(8, 12), 3781);
+alarm[1] = 10;
+light = -4;

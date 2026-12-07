@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+occupation = "worker";
+scr_buying_loot_category("alcohol", "jewelry", "valuable", "comm_coal", "comm_wine", "comm_ale", "comm_wheat", "comm_cider");
+Salt_SP_Mod = -2.7;
+Coal_BP = 1.1;
+Commodity_SP_Mod = 2.5;
+chat = true;
+idle_state = false;

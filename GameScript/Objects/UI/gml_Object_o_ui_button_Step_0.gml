@@ -1,0 +1,1 @@
+visible = _target.visible;

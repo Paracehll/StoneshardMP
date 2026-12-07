@@ -1,0 +1,13 @@
+event_inherited();
+bLifesteal = 20;
+alert_snd = choose(1860, 1861, 1862, 1863, 1864);
+death_sound = choose(1421, 1422, 1423);
+emo_death_sound = choose(1424, 1425, 1426, 1427, 1428, 1429);
+__dsDebuggerListClear(emo_sound);
+ds_list_add(emo_sound, 1566, 1567, 1568, 1569, 1570, 1571);
+blood_ext = false;
+skill_voice_tag = "";
+bleed_voice_tag = "";
+injury_voice_tag = "";
+interruption_voice_tag = "interruptionVampires";
+scr_unit_astar_type_data_set(astar_grid_path_proselyte, global.astar_type_unit_data_proselyte);

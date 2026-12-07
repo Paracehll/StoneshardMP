@@ -1,0 +1,15 @@
+event_inherited();
+scr_damage_init();
+scr_set_lt();
+is_execute = false;
+cast_frame = 3;
+speed = 0;
+image_speed = 1;
+image_xscale = 0;
+destroy_on_cast_frame = false;
+enemy_count = 0;
+xx = x;
+yy = y;
+type = "2hAxe";
+skip_turn = true;
+angle_array = [];

@@ -1,0 +1,11 @@
+event_inherited();
+scr_buff_atr("o_db_bleed", "o_db_bleed");
+stack = 1;
+draw_duration = false;
+buff_snd = 1245;
+actionsLogType = "bleeding";
+actionsLogDrop = false;
+actionsLogInjury = true;
+id_name = object_get_name(object_index);
+id_name = string_extract(id_name, "_", 3);
+bleeding_damage = 0;

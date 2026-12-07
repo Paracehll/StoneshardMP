@@ -1,0 +1,11 @@
+event_inherited();
+scr_buff_atr();
+max_duration = 9;
+turn_count = 0;
+buff_snd = 351;
+magic_school = "";
+is_new_school = false;
+can_change = true;
+magic_type = "";
+play_animation = false;
+stack = 0;

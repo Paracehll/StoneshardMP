@@ -1,0 +1,17 @@
+event_inherited();
+town = "Brynn";
+village_index = 4;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T3", "T2", "T2", "T1");
+time_period_morning = do_sleep;
+time_period_night = time_period_evening;
+scr_npc_gold_init(150, 250);
+Restock_Time = 24;
+Selling_Prices += 0.1;
+occupation = "hostess_SI";
+sex = "female";
+rumors = true;
+trade_tags = "aldor common uncommon";
+name = ds_list_find_value(global.npc_constant_name, 72);
+dialog_id = "brynn_sentinel_innkeeper";
+can_trade_array = [0, 0, 1, 1];

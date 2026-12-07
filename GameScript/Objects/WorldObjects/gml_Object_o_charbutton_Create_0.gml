@@ -1,0 +1,11 @@
+event_inherited();
+depth = -12103;
+text = "";
+pre_click_snd = 1181;
+enter_snd = -4;
+click_snd = 1306;
+index = -1;
+hoverID = -4;
+simpleHoverText = "N/A";
+simpleHoverColor = make_colour_rgb(149, 121, 106);
+scr_guiInteractiveStateUpdate(id, 0, 1);

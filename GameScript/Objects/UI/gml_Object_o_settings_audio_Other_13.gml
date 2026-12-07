@@ -1,0 +1,17 @@
+ini_open("settings.ini");
+global.gain_mute_background = ini_read_real("sound", "mute background", 0);
+global.gain = ini_read_real("sound", "master gain", 1);
+global.gain_music = ini_read_real("sound", "music gain", 1);
+global.gain_sfx = ini_read_real("sound", "sfx gain", 1);
+global.gain_dialog = ini_read_real("sound", "dialogue gain", 1);
+global.gain_ambience = ini_read_real("sound", "ambience gain", 1);
+ini_close();
+global.gain_special = global.gain_sfx;
+global.gain_special_music = global.gain_music;
+audio_group_set_gain(4, global.gain_sfx, 0);
+audio_group_set_gain(1, global.gain_music, 0);
+audio_group_set_gain(6, global.gain_dialog, 0);
+audio_group_set_gain(3, global.gain_ambience, 0);
+audio_group_set_gain(5, global.gain_special, 0);
+audio_group_set_gain(7, global.gain_special_music, 0);
+audio_master_gain(global.gain);

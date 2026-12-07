@@ -1,0 +1,17 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H2", "H2");
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+occupation = "intendant";
+scr_buying_loot_category("alcohol", "medicine", "food", "jewelry", "tool", "valuable");
+scr_buying_loot_object(3453);
+Repair_Prices_Base = 1.1;
+Selling_Prices = 1.1;
+Coal_BP = 1.15;
+Material_Spec = ["metal", "wood", "cloth", "leather"];
+can_repair = true;
+chat = true;
+avatar = 16323;

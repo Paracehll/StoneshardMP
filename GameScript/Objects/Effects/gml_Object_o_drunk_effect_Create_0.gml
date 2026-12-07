@@ -1,0 +1,10 @@
+event_inherited();
+depth = -11100;
+owner = -4;
+surface = -4;
+uTime = shader_get_uniform(shd_drunk, "uTime");
+uStrength = shader_get_uniform(shd_drunk, "uStrength");
+strengthMax = 0;
+strength = 0;
+time = 0;
+duration = -1;

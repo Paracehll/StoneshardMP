@@ -1,0 +1,10 @@
+event_inherited();
+angle = 0;
+is_execute = false;
+depth = -y + 5;
+image_speed = random_range(0.7, 1.3);
+image_yscale = 0.1;
+target_angle = random_range(-12, 12);
+target_yscale = random_range(0.8, 1.2);
+scr_light_off();
+scr_set_lt();

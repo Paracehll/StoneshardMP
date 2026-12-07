@@ -1,0 +1,10 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+occupation = "drunkard_brynn";
+name = ds_list_find_value(global.npc_constant_name, 105);
+scr_buying_loot_category("alcohol");
+scr_npc_gold_init(1, 5);
+idle_state = false;
+chat = false;
+dialog_id = "brynn_drunkard";

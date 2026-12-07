@@ -1,0 +1,10 @@
+event_inherited();
+skill = "Distracting_Shot";
+info = ds_list_find_value(global.skill_info_text, 8);
+scr_skill_atr(148);
+startcast_sprite_tag = "s_distractingshotcast_";
+filter = scr_path_filter;
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Vitality"), ds_map_find_value(global.attribute, "PRC"));
+ignore_interact = false;
+click_snd = 1224;
+delete_on_line = true;

@@ -1,0 +1,10 @@
+event_inherited();
+skill = "Hunters_Mark";
+info = ds_list_find_value(global.skill_info_text, 8);
+scr_skill_atr(153);
+startcast_sprite_tag = "s_huntermarkcast_";
+filter = scr_barrier_filter;
+is_missile = true;
+ignore_interact = true;
+click_snd = 1224;
+target_group = 3805;

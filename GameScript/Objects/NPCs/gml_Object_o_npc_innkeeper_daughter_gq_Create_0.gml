@@ -1,0 +1,18 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T3", "T1", "T1", "T1");
+occupation = "hostess_TP";
+sex = "female";
+myfloor = "T3";
+myfloor_counter = "T1";
+idle_state = false;
+time_period_morning = do_sleep;
+time_period_night = do_animation;
+town = "Brynn";
+scr_buying_loot_category("alcohol", "beverage", "food", "jewelry", "valuable", "junk");
+trade_tags = "aldor common";
+Restock_Time = 24;
+scr_npc_gold_init(50, 150);
+name = ds_list_find_value(global.npc_constant_name, 86);
+dialog_id = "brynn_three_pots_innkeeper";
+can_trade_array = [0, 0, 1, 1];

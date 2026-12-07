@@ -1,0 +1,11 @@
+event_inherited();
+cast_speech = "fire_ring";
+xx = 0;
+button = "4";
+skill = "Flame_Ring";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Pyromantic_Power"));
+scr_skill_atr(68);
+startcast_sprite_tag = "s_hellbreathcast_";
+ignore_interact = true;
+damage_type = "Fire_Damage";
+click_snd = 1983;

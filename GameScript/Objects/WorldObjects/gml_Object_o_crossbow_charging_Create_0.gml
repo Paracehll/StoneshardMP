@@ -1,0 +1,12 @@
+event_inherited();
+alarmDelay = 4;
+name_is_load = ds_list_find_value(global.attitude_name, 5);
+desc_is_load = ds_list_find_value(global.attitude_desc, 5);
+name_no_load = ds_list_find_value(global.attitude_name, 6);
+desc_no_load = ds_list_find_value(global.attitude_desc, 6);
+name = name_is_load;
+desc = desc_is_load;
+conditions = false;
+info = false;
+is_load = false;
+is_disable_other = false;

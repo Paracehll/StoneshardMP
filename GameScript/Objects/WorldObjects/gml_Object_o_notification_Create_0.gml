@@ -1,0 +1,18 @@
+event_inherited();
+image_alpha = 0;
+checkDialog = true;
+icon = 9502;
+iconOffsetX = 0;
+iconOffsetY = 0;
+title = "N/A";
+titleOffsetX = 0;
+titleOffsetY = 0;
+subtitle = "N/A";
+subtitleOffsetX = 0;
+subtitleOffsetY = 0;
+frameTextWidth = 0;
+frameTextHeight = 0;
+frameTextBorderWidth = 12 * surfaceScale;
+frameTextBorderHeight = 6 * surfaceScale;
+frameTextOffsetX = 0;
+frameTextOffsetY = 0;

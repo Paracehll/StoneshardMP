@@ -1,0 +1,14 @@
+event_inherited();
+depth = -11110;
+image_alpha = 0;
+surface = -4;
+owner = -4;
+distortion = -0.1;
+strength = 0.015;
+separation = -0.1;
+iterations = 3;
+saturationMax = 0.3;
+uDistortion = shader_get_uniform(shd_focus, "uDistortion");
+uIterations = shader_get_uniform(shd_focus, "uIterations");
+uStrength = shader_get_uniform(shd_focus, "uStrength");
+uSeparation = shader_get_uniform(shd_focus, "uSeparation");

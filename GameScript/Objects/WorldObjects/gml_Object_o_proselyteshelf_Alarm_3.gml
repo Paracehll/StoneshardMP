@@ -1,0 +1,10 @@
+can_broke = true;
+event_inherited();
+scr_material_wood();
+HP = 150;
+max_hp = HP;
+particles = array_create(0);
+scr_particle_init(3345, random_range(3, 5), 3781);
+scr_particle_init(13012, random_range(2, 3), 3781);
+scr_particle_init(25, random_range(5, 7), 3781);
+scr_particle_init(29, random_range(2, 4), 3781);

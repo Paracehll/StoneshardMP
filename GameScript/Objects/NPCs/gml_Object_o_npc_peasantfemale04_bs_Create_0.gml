@@ -1,0 +1,11 @@
+event_inherited();
+target = -4;
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+sex = "female";
+occupation = "peasant";
+scr_npc_gold_init(10, 35);
+id_name = "peasantfemale04_bs";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "H1");
+ai_script = scr_enemy_choose_state;
+idle_state = false;

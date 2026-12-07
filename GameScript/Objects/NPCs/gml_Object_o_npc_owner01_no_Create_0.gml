@@ -1,0 +1,16 @@
+event_inherited();
+town = "Mannshire";
+occupation = "peasant";
+scr_buying_loot_category("alcohol", "beverage", "jewelry", "food", "comm_timber");
+scr_buying_loot_object(2949);
+scr_npc_gold_init(600, 900);
+Selling_Prices = 1.25;
+Cider_SP_Mod = -2.65;
+Restock_Time = 168;
+Timber_BP = 1.25;
+Commodity_SP_Mod = 2.5;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H2");
+ai_script = scr_enemy_choose_state;
+dialog_id = "mannshire_orchard_owner";
+scr_mannshire_questNewOrchardHive_init_npc();

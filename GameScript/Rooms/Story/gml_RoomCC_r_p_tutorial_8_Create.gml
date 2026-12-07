@@ -1,0 +1,1 @@
+bugsSpawned = true;

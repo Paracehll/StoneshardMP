@@ -1,0 +1,10 @@
+event_inherited();
+info = ds_list_find_value(global.skill_info_text, 10);
+scr_skill_atr("surprise_onrush");
+weapon = "shield";
+skill = "Ram";
+scr_create_skill_map(skill);
+attributes_names_to_open = ["STR", "PRC"];
+attributes_value_to_open = 14;
+level_to_open = 16;
+tier_to_open = global.shields_tier1;

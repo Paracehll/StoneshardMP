@@ -1,0 +1,14 @@
+event_inherited();
+animation_CD = 0;
+step = 1;
+start_x = x;
+start_y = y;
+radius = 5;
+work = -4;
+start = -4;
+is_work = false;
+switching = true;
+time_period_morning = do_peasant_work;
+time_period_day = do_peasant_work;
+time_period_evening = do_animation;
+time_period_night = do_sleep;

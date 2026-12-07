@@ -1,0 +1,11 @@
+event_inherited();
+occupation = "innkeeper";
+work_sound_1 = __dsDebuggerListCreate();
+can_trade_array = [1, 1, 1, 0];
+target = -4;
+scr_buying_loot_category("jewelry", "valuable", "alcohol", "meat");
+scr_buying_loot_object(5256, 1238, 5261, 5258);
+scr_npc_gold_init(450, 750);
+animation_CD = 1;
+idle_state = false;
+switching = true;

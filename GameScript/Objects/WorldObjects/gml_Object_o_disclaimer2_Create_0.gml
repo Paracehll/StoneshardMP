@@ -1,0 +1,12 @@
+iconSprite = 7093;
+iconWidth = sprite_get_width(iconSprite);
+iconHeight = sprite_get_height(iconSprite);
+iconImageIndex = 0;
+iconImageSpeed = sprite_get_speed(iconSprite);
+textWidth = 300;
+textSpace = 15;
+topText = ds_list_find_value(global.button_hover, 100);
+topTextHeight = scr_stringGetHeightExt(topText, textWidth, global.f_digits);
+bottomText = ds_list_find_value(global.button_hover, 101);
+bottomTextHeight = scr_stringGetHeightExt(bottomText, textWidth, global.f_digits);
+height = topTextHeight + textSpace + iconHeight + textSpace + bottomTextHeight;

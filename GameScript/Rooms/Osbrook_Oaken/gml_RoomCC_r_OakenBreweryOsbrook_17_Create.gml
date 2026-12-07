@@ -1,0 +1,11 @@
+myfloor_counter = "S1";
+target_array = [161178, 161178, 161178, 161178];
+id_name = "brew_guard_3";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "S1", "S1");
+var first = "1";
+var last = "_01";
+scr_npc_guard_choose_sprite(first, last, "s_guard");
+spr_work = 6188;
+idle_state = false;
+paramID = "Village Guard Spear";

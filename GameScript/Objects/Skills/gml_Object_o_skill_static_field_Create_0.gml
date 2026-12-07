@@ -1,0 +1,11 @@
+event_inherited();
+xx = 0;
+button = "4";
+skill = "Static_Field";
+ds_list_add(attribute, ds_map_find_value(global.attribute, "Magic_Power"), ds_map_find_value(global.attribute, "Electromantic_Power"));
+scr_skill_atr(7);
+startcast_sprite_tag = "s_barragecast_";
+ignore_interact = true;
+damage_type = "Shock_Damage";
+click_snd = 484;
+cast_speech = "fire_barrage";

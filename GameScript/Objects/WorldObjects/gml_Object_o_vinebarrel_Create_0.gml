@@ -1,0 +1,13 @@
+event_inherited();
+scr_material_wood();
+particles = array_create(0);
+scr_particle_init(22, random_range(5, 8), 3781);
+scr_particle_init(52, random_range(1, 3), 3781);
+inside_particles = 5742;
+size = "medium";
+HP = 50;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 29);
+image_index = irandom(image_number - 1);
+depth = -y + 18;
+image_speed = 0;

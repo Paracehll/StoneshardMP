@@ -1,0 +1,9 @@
+myfloor_counter = "T1";
+target_array[0] = 118075;
+target_array[1] = 118075;
+target_array[2] = 118075;
+target_array[3] = 118076;
+previous_target = 118075;
+time_period = 0;
+state = "work";
+interract_distance = 2;

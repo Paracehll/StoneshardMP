@@ -1,0 +1,14 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+occupation = "butcher";
+scr_buying_loot_category("alcohol", "valuable", "jewelry", "meat");
+scr_buying_loot_object(4915, 4906);
+scr_npc_gold_init(250, 500);
+Selling_Prices += 0.2;
+Food_BP_Mod += 0.3;
+trade_tags = "common uncommon raw";
+voice_tag = "npc_butcher";
+ai_script = scr_enemy_choose_state;
+chat = true;
+rumors = true;

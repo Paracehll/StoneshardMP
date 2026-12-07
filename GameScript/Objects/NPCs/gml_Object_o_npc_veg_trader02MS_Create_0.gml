@@ -1,0 +1,12 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "T1", "H1");
+scr_buying_loot_category("alcohol", "jewelry", "valuable");
+scr_npc_gold_init(100, 500);
+Restock_Time = 24;
+Selling_Prices += 0.1;
+occupation = "fruit_trader";
+trade_tags = "common uncommon raw";
+chat = true;
+rumors = true;
+voice_tag = "npc_fruit_trader_brynn";

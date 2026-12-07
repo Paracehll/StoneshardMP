@@ -1,0 +1,18 @@
+event_inherited();
+enter = false;
+drag = false;
+dragNext = false;
+edge = false;
+edgeNext = false;
+highlightAnimate = true;
+highlightID = -4;
+highlightGridX = -1;
+highlightGridY = -1;
+highlightsContainer = guiParent.highlightsContainer;
+markID = -4;
+markHoverID = -4;
+interactiveMarksArray = [];
+edgeSpeedX = 0;
+edgeSpeedY = 0;
+hoverPlacementsArray = [1, 0, 0, -10, 1, 2, 0, 10, 0, 1, -10, 0, 2, 1, 10, 0];
+scr_guiInteractiveStateUpdate(id, 0, 1, 17, 18, 19, 37);

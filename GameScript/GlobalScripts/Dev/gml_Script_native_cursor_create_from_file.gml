@@ -1,0 +1,1 @@
+return native_cursor_create_from_full_path(native_cursor_resolve_full_path(argument0));

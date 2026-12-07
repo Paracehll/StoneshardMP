@@ -1,0 +1,16 @@
+event_inherited();
+image_speed = 1;
+blood_emit = false;
+corpse_type = 3781;
+is_life = false;
+scr_param("Anmarrak Tentacle");
+Body_Parts_Exist = false;
+ds_list_add(lock_turn, true);
+alert_snd = -4;
+can_speak = false;
+death_sound = -4;
+critDeathAnimationFraction = "";
+scr_create_skill_map("Bloodletting");
+scr_create_skill_map("Lacerate");
+scr_create_skill_passive(3122);
+scr_create_skill_passive(2147);

@@ -1,0 +1,10 @@
+event_inherited();
+frameSpriteIndex = 6965;
+modifierSpriteIndex = -1;
+modifierImageIndex = 0;
+stageNumber = -1;
+stageSpriteIndex = (global.language == 3) ? 6228 : 7075;
+hoverObject = -4;
+hoverID = -4;
+scr_guiInteractiveEventUpdate(id, 0);
+scr_guiInteractiveStateUpdate(id, 0, 1);

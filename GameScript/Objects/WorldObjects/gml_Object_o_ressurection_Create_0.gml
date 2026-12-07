@@ -1,0 +1,16 @@
+event_inherited();
+scr_set_lt();
+image_speed = 0.75;
+depth = -y + 10;
+spell_sound = choose(1960, 1961, 1962, 1963);
+scr_audio_play_at(spell_sound, 260);
+alarm[0] = 1;
+unit_image_index = 0;
+unit_sprite = 8296;
+unit_object = 3957;
+target = -4;
+restore_percent = 0.66;
+KD_percent = 0.5;
+gain_xp_k = 1;
+buff = -4;
+buff_duration = 1;

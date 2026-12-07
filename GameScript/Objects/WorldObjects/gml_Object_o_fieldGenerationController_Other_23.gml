@@ -1,0 +1,17 @@
+event_inherited();
+scr_biome_content_gen(random_range(0, 2), 7580, 2);
+scr_biome_content_gen(random_range(22, 32), 7879, 0, false);
+scr_biome_content_gen(random_range(1, 4), 7699, 0, false);
+scr_biome_content_gen(random_range(0, 0.75), 7636, 2);
+scr_biome_content_gen(random_range(4, 9), 7353, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7355, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7356, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7357, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7358, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7359, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7360, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7361, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7364, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7365, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7366, 5, false);
+scr_biome_content_gen(random_range(4, 9), 7367, 5, false);

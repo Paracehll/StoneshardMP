@@ -1,0 +1,3 @@
+scr_drawSpriteClipped(sprite_index, image_index, x, y, guiVisibleAreaBorderLeft, guiVisibleAreaBorderTop, guiVisibleAreaBorderRight, guiVisibleAreaBorderBottom, image_xscale, image_yscale, bgColor);
+scr_drawSpriteClipped(sprite_index, image_index, x + 1, y, guiVisibleAreaBorderLeft, guiVisibleAreaBorderTop, guiVisibleAreaBorderRight, guiVisibleAreaBorderBottom, image_xscale - 2, image_yscale - 1, borderColor);
+scr_drawSpriteClipped(sprite_index, image_index, x + 2, y, guiVisibleAreaBorderLeft, guiVisibleAreaBorderTop, guiVisibleAreaBorderRight, guiVisibleAreaBorderBottom, image_xscale - 4, image_yscale - 2, bgColor);

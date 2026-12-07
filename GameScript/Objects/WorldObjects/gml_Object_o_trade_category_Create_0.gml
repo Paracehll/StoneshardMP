@@ -1,0 +1,11 @@
+event_inherited();
+drawText = false;
+category = "all";
+number = 1;
+name = "N/A";
+enter_snd = -4;
+pre_click_snd = -4;
+click_snd = 1293;
+hoverOffsetX = 2;
+hoverOffsetY = 0;
+hoverID = -4;

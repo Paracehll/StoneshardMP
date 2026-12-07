@@ -1,0 +1,12 @@
+event_inherited();
+id_name = "mannshire_merchant_daughter";
+avatar = 7457;
+name = ds_list_find_value(global.npc_constant_name, 30);
+myfloor = "H1";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "S1", "H1");
+town = "Mannshire";
+occupation = "daughter";
+sex = "female";
+is_fixed = true;
+fixed_sprite = 7453;

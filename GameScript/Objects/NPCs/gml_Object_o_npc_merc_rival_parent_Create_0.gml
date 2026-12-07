@@ -1,0 +1,17 @@
+event_inherited();
+target = -4;
+can_trade_array = [0, 0, 0, 0];
+occupation = "merc_comp";
+sex = "male";
+point = 0;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H2", "S1", "T1", "T1");
+myfloor = "S1";
+myfloor_counter = "S1";
+id_name = object_get_name(object_index);
+tavern_sprite = sprite_index;
+rumors = false;
+dialog_id = "npc_generic";
+ai_script = scr_enemy_choose_state;
+time_period_night = do_animation;
+is_work = true;

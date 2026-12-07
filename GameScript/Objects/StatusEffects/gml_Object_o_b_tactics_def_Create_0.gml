@@ -1,0 +1,13 @@
+event_inherited();
+stack = 1;
+stage = 5;
+image_speed = 0;
+delay = duration;
+scr_buff_atr();
+max_duration = 15;
+buff_snd = 2069;
+is_evasion = false;
+first_turn = true;
+max_stage = 6;
+buff_owner = -4;
+have_stages = true;

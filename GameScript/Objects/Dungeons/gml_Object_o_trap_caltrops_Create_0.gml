@@ -1,0 +1,12 @@
+event_inherited();
+isPhysicalDamage = false;
+invObject = 5231;
+depth = -y + 18;
+dmg = 20;
+debuff_chance = 0;
+debuff_duration = irandom_range(8, 12);
+disarm_chance = 100;
+is_broken = false;
+duration = 1;
+name = ds_map_find_value(global.consum_name, "caltrop");
+sound_dmg = 1738;

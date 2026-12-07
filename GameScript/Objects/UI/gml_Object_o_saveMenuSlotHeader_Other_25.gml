@@ -1,0 +1,17 @@
+var _slotMap = scr_slotMapLoad(slotDirName);
+var _nameKey = ds_map_find_value_ext(_slotMap, "nameKey", "N/A");
+var _characterName = ds_map_find_value_ext(global.char_name, _nameKey, "N/A");
+var _space = scr_actionsLogGetSpace();
+var _openRoundBracket = scr_actionsLogGetSymbol("openRoundBracket");
+var _closeRoundBracket = scr_actionsLogGetSymbol("closeRoundBracket");
+var _slotName = string_replace_all(slotDirName, "_", _space);
+_characterName += (_space + _openRoundBracket + string_digits(_slotName) + _closeRoundBracket);
+_characterName = scr_stringTransform(_characterName, true);
+title = _characterName;
+permadeath = ds_map_find_value_ext(_slotMap, "permadeath", -4);
+wipeVersion = ds_map_find_value_ext(_slotMap, "wipeVersion", global.slotsWipeVersionInit);
+compiler = ds_map_find_value_ext(_slotMap, "compiler", global.slotsCompilerInit);
+_slotMap = __dsDebuggerMapDestroy(_slotMap);
+buttonToggle = scr_guiCreateInteractive(id, 2300, depth - 1, 2, 2);
+buttonDelete = scr_guiCreateInteractive(id, 487, depth - 1, 386, 2);
+scr_guiSizeUpdate(id, sprite_width, sprite_height);

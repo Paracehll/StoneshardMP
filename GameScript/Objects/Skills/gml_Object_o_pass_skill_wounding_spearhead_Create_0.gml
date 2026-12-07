@@ -1,0 +1,11 @@
+event_inherited();
+info = ds_list_find_value(global.skill_info_text, 15);
+scr_skill_atr("wounding_spearhead");
+attributes_names_to_open = ["STR", "AGL"];
+attributes_value_to_open = 8;
+level_to_open = 10;
+tier_to_open = global.polearms_tier1;
+weapon = "spear";
+Piercing_Damage_Base = 0;
+Slashing_Damage_Base = 0;
+ds_list_add(attribute, ds_map_find_value(global.attribute, "STR"), ds_map_find_value(global.attribute, "AGL"));

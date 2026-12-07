@@ -1,0 +1,15 @@
+is_crit = false;
+turn_change = true;
+scr_damage_init();
+category = "";
+type = "dualWielding";
+alarm0_delay = -1;
+alarm0_delay_offhand_skill = 10;
+name = "N/A";
+animation_sprite = sprite_index;
+alarm[0] = 2;
+alarm[10] = 1;
+visible = false;
+is_fast_animation = false;
+point_x = x;
+point_y = y;

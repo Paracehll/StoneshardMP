@@ -1,0 +1,10 @@
+event_inherited();
+contentSpaceX = 10;
+contentSpaceY = 10;
+visibleOffsetX = 0;
+visibleOffsetY = 0;
+hiddenOffsetX = 0;
+hiddenOffsetY = 0;
+textMapsList = __dsDebuggerListCreate();
+textMapsListSize = 0;
+spaceWidth = 20;

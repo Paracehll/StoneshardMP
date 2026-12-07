@@ -1,0 +1,10 @@
+event_inherited();
+scr_buff_atr();
+max_stage = 6;
+max_duration = 18;
+turn_count = 0;
+buff_snd = -4;
+stage = 1;
+ghost_effect = -4;
+ghost_mask_effect = -4;
+embrace_murk_effect = -4;

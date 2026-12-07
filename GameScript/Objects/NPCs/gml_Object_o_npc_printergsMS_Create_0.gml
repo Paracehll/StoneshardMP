@@ -1,0 +1,15 @@
+event_inherited();
+name = ds_list_find_value(global.npc_constant_name, 90);
+occupation = "printer";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T1");
+time_period_day = do_animation;
+time_period_night = do_animation;
+chat = false;
+can_trade_array = [1, 1, 1, 1];
+scr_buying_loot_category("valuable", "treatise", "book");
+scr_npc_gold_init(1000, 2000);
+Selling_Prices = 4;
+Book_BP += 0.15;
+chat = false;
+dialog_id = "brynn_typography";

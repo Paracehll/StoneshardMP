@@ -1,0 +1,1 @@
+roomsList = __dsDebuggerListDestroy(roomsList);

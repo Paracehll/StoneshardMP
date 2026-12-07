@@ -1,0 +1,12 @@
+draw_sprite_ext(s_point, 0, x + 5, y + 5, guiWidth - 10, height - 10, 0, make_color_rgb(27, 25, 38), 1);
+draw_sprite_ext(s_gui_context_top_line, 0, x + 1, y, guiWidth - 2, 1, 0, c_white, 1);
+draw_sprite_ext(s_gui_context_bot_line, 0, x + 1, (y + height) - 14, guiWidth - 2, 1, 0, c_white, 1);
+draw_sprite_ext(s_gui_context_mid_line_left, 0, x, y + 2, 1, (height - 4) / 3, 0, c_white, 1);
+draw_sprite_ext(s_gui_context_mid_line_right, 0, (x + guiWidth) - 1, y + 2, 1, (height - 4) / 3, 0, c_white, 1);
+draw_sprite(s_gui_context_topleft, 0, x, y);
+draw_sprite(s_gui_context_topmid, 0, x + (guiWidth / 2), y);
+draw_sprite(s_gui_context_topright, 0, (x + guiWidth) - 1, y);
+draw_sprite(s_gui_context_botleft, 0, x, (y + height) - 14);
+draw_sprite(s_gui_context_botmid, 0, x + (guiWidth / 2), (y + height) - 14);
+draw_sprite(s_gui_context_botright, 0, (x + guiWidth) - 1, (y + height) - 14);
+height = lerp(height, guiHeight, 0.4);

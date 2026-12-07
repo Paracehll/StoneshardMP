@@ -1,0 +1,12 @@
+event_inherited();
+state = 0;
+is_need_teleport = true;
+script = -4;
+script_time_delay = 1;
+camera_x = -4;
+camera_y = -4;
+is_execute = false;
+sound = -4;
+needStartPosition = true;
+alarm[1] = 15;
+on_cutscene_start = -4;

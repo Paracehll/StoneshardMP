@@ -1,0 +1,11 @@
+event_inherited();
+drawTitle = false;
+topPartSprite = -4;
+topPartSpriteWidth = 0;
+topPartSpriteHeight = 0;
+middlePartSprite = -4;
+middlePartSpriteWidth = 0;
+middlePartSpriteHeight = 0;
+bottomPartSprite = -4;
+bottomPartSpriteWidth = 0;
+bottomPartSpriteHeight = 0;

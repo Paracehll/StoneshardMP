@@ -1,0 +1,10 @@
+event_inherited();
+stack = 1;
+stage = 5;
+image_speed = 0;
+delay = duration;
+max_stage = 6;
+scr_buff_atr();
+max_duration = 15;
+buff_snd = 2072;
+have_stages = true;

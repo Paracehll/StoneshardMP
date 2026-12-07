@@ -1,0 +1,1 @@
+in_focus = position_meeting(mouse_x, mouse_y, id) && speed == 0 && !global.pickOnlyHighlighted && !global.skill_activate && !position_meeting(global.guiMouseX, global.guiMouseY, c_GUI) && !position_meeting(mouse_x, mouse_y, o_unit) && !scr_is_cutscene();

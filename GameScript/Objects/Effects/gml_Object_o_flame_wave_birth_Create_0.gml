@@ -1,0 +1,13 @@
+event_inherited();
+image_speed = 1;
+
+if (x > mouse_x)
+    image_xscale = 1;
+else
+    image_xscale = -1;
+
+scr_light_off();
+blend = make_colour_rgb(231, 137, 22);
+cast_frame = 1;
+spell = 5490;
+is_flying = false;

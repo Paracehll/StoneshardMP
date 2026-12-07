@@ -1,0 +1,16 @@
+force = false;
+particleTypesArray = [global.smokeParticle];
+particleTypesArrayLength = 1;
+borderLeft = 0;
+borderRight = 0;
+borderTop = 0;
+borderBottom = 0;
+offsetX = 130;
+offsetY = 130;
+areaWidth = global.cameraWidth + (offsetX * 2);
+areaHeight = global.cameraHeight + (offsetY * 2);
+areaPerimeter = (areaWidth + areaHeight) * 2;
+maxParticles = ceil(areaPerimeter / 16);
+maxParticlesMultiplier = 1;
+maxParticlesMiasma = ceil(areaPerimeter / 4);
+maxParticlesMiasmaMultiplier = 1;

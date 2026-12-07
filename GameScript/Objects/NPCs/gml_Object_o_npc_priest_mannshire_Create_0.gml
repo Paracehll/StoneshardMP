@@ -1,0 +1,17 @@
+event_inherited();
+can_trade_array = [1, 1, 0, 0];
+id_name = "mannshire_healer";
+target = -4;
+name = ds_list_find_value(global.npc_constant_name, 20);
+town = "Mannshire";
+scr_buying_loot_category("alcohol", "beverage", "food", "jewelry", "valuable", "medicine", "scroll", "potion");
+occupation = "healer";
+scr_npc_gold_init(250, 500);
+Restock_Time = 48;
+Selling_Prices = 1.1;
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "C1", "C1", "T1", "H1");
+avatar = 7641;
+skill_branch_array = [global.staves_tier1];
+rumors = true;
+dialog_id = "mannshire_healer";

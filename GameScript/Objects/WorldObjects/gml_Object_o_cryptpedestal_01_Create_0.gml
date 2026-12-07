@@ -1,0 +1,10 @@
+event_inherited();
+scr_material_stone();
+particles = array_create(0);
+scr_particle_init(66, random_range(12, 16), 3781);
+inside_particles = 5748;
+HP = 125;
+max_hp = HP;
+name = ds_list_find_value(global.inv_text, 31);
+depth = -y + 18;
+image_speed = 0;

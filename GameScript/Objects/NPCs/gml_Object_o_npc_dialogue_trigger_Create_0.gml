@@ -1,0 +1,15 @@
+event_inherited();
+dir = 0;
+image_speed = 0;
+is_execute = false;
+duration = -4;
+unit_only = true;
+owner = -4;
+grid_x = x / 26;
+grid_y = y / 26;
+destroy = true;
+delete_owner = false;
+condition_function = undefined;
+is_ignore_non_visible = false;
+is_activate = true;
+dialog_id = -1;

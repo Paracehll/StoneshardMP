@@ -1,0 +1,15 @@
+event_inherited();
+scr_light_off();
+target = 5376;
+is_crit = false;
+is_execute = false;
+block_player = true;
+alarm[11] = room_speed * 4;
+is_missile = true;
+target_x = x;
+target_y = y;
+can_reflect = false;
+is_shield_block = false;
+depth = -y;
+name = "N/A";
+name_color_tag = "~w~";

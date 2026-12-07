@@ -1,0 +1,11 @@
+event_inherited();
+duration = 1;
+Damage = 0;
+scr_buff_atr();
+stack = 1;
+buff_snd = -4;
+boost_damage = 1;
+first_turn = true;
+target_is_visible = false;
+restore_owner = true;
+impulse_effect_id = -4;

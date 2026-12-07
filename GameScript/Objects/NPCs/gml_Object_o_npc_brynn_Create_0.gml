@@ -1,0 +1,14 @@
+event_inherited();
+is_work = false;
+town = "Brynn";
+village_index = 4;
+__dsDebuggerListClear(myfloor_list);
+myfloor = "S1";
+id_name = object_get_name(object_index);
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "S1", "S1", "H1", "H1");
+scr_npc_gold_init(10, 50);
+Selling_Prices = 1.25;
+chat = false;
+rumors = false;
+radius = 7;

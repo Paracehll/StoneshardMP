@@ -1,0 +1,14 @@
+scr_enemy_choose_sprite([3342, 3433, 1337]);
+event_inherited();
+image_speed = 0;
+scr_param("Proselyte Martyr");
+ds_list_add(lock_turn, true);
+corpse_type = 3796;
+critDeathAnimationFraction = "";
+can_speak = false;
+netSize = "default";
+netOffset = [-4, 0];
+netWaterDeepOffset = [0, 0];
+netWaterDeepDrawLimit = undefined;
+scr_create_skill_passive(3142);
+scr_create_skill_passive(9145);

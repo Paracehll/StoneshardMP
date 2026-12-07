@@ -1,0 +1,14 @@
+draw_set_colour(make_colour_rgb(14, 10, 24));
+draw_rectangle(x, y, x + _width, y + _height, false);
+draw_set_colour(make_colour_rgb(67, 66, 77));
+draw_rectangle(x + 2, y + 2, (x + _width) - 2, (y + _height) - 2, false);
+draw_set_colour(make_colour_rgb(44, 45, 47));
+draw_rectangle(x + 4, y + 4, (x + _width) - 4, (y + _height) - 4, false);
+draw_set_colour(make_colour_rgb(67, 66, 77));
+draw_rectangle(x + 5, y + 5, (x + _width) - 5, (y + _height) - 5, false);
+draw_set_colour(make_colour_rgb(27, 25, 38));
+draw_rectangle(x + 6, y + 6, (x + _width) - 6, (y + _height) - 6, false);
+draw_set_colour(make_colour_rgb(37, 38, 49));
+draw_rectangle(x + 7, y + 7, (x + _width) - 7, (y + _height) - 7, false);
+draw_set_colour(make_colour_rgb(44, 45, 57));
+draw_rectangle(x + 8, y + 8, (x + _width) - 8, (y + _height) - 8, false);

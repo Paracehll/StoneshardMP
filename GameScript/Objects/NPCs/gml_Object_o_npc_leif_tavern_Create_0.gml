@@ -1,0 +1,17 @@
+event_inherited();
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "T1", "T1", "T1", "T1");
+myfloor_counter = "T1";
+myfloor = "T1";
+occupation = "intendant";
+can_trade_array = [0, 0, 0, 0];
+trade_tags = "aldor common";
+chat = false;
+ai_script = scr_enemy_choose_state;
+time_period_night = do_animation;
+dialog_id = "leif_intro";
+name = ds_list_find_value(global.npc_constant_name, 118);
+scr_create_skill_map("Cut_Through");
+scr_create_skill_map("Seize_the_Initiative");
+scr_create_skill_map("Against_the_Odds");
+scr_create_skill_map("Power_Kick");

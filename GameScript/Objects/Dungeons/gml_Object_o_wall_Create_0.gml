@@ -1,0 +1,10 @@
+event_inherited();
+room_type = -4;
+edge_draw = false;
+wall_side = 2110;
+image_speed = 0;
+depth = -y + 15;
+wall = choose(0, 0, 0, random(3));
+image_alpha = 1;
+wall_lock = false;
+unitMeeting = false;

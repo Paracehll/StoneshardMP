@@ -1,0 +1,11 @@
+target_array = [117774, 117774, 117774, 117774];
+id_name = "osbr_hall_guard2";
+time_period_morning = do_animation;
+time_period_day = do_animation;
+time_period_evening = do_animation;
+time_period_night = do_animation;
+idle_state = false;
+myfloor_counter = "H1";
+myfloor = "H1";
+__dsDebuggerListClear(myfloor_list);
+ds_list_add(myfloor_list, "H1", "H1", "H1", "H1");

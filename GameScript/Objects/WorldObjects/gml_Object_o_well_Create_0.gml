@@ -1,0 +1,10 @@
+event_inherited();
+in_grid = true;
+is_execute = false;
+depth = -y + 10;
+image_speed = 0;
+mysound = 753;
+snd = -4;
+alarm[0] = 1;
+actionsLogName = "well";
+placelist = [0, -1];

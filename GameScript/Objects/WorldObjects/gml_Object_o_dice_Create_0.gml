@@ -1,0 +1,12 @@
+image_speed = 0;
+visible = false;
+target_1 = 4625;
+target_2 = 4647;
+target_1_snd = -4;
+target_2_snd = -4;
+snd1 = -4;
+snd2 = -4;
+is_work = true;
+grid_x = x / 26;
+grid_y = y / 26;
+placelist = [0, 0];

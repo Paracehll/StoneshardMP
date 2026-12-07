@@ -4,6 +4,7 @@ using System.Linq;
 using LiteNetLib;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
@@ -712,14 +713,31 @@ public sealed class PlayerManager
     }
 
     // Units.Remove ignores a deactivated unit. Bring a culled stand-in back first so it also leaves the grids, turns,
-    // factions and effects, without running the inherited Destroy event. SummonSync uses this for its stand-ins too.
+    // factions and effects, without running the inherited Destroy event - and it must leave the culling controller's
+    // list as it goes (CullingList.Release, not a raw activate): destroyed while still listed there, its id stays in
+    // the list, and the controller's walk - which reads each listed instance with no instance_exists check - reads one
+    // that's gone, and the game stops. SummonSync uses this for its stand-ins too.
     internal static void RemoveProxy(Instance unit)
     {
         if (unit.IsNone || unit.IsGone)
             return;
         if (unit.IsCulled)
-            Game.CallBuiltin("instance_activate_object", unit);
+            CullingList.Release(unit);
+        KillPassiveSkills(unit);
         Units.Remove(unit);
+    }
+
+    // A stand-in's passive skills, destroyed at once: Units.Remove takes them too, but only marked for the frame's end
+    // (the game's instance_destroy's second word) - a tick of theirs still this frame would read the stand-in, gone
+    // since (see AreaUnits' KillPassiveSkills, the Mannshire orchard's beehive).
+    private static void KillPassiveSkills(Instance unit)
+    {
+        if (unit.IsNone)
+            return;
+        Instance owner = unit.Persist();
+        foreach (Instance skill in Instances.All(GameObjectId.o_skill_passive, includeCulled: true))
+            if (skill.Exists && Instance.Of(skill.Get("owner")).Persist().Equals(owner))
+                skill.Destroy(runDestroyEvent: false);
     }
 
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using StoneForge;
+using StoneshardMP.Features.Menu;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 
@@ -27,7 +28,7 @@ public sealed class MpSettings
     public SliderSetting NameplateSize { get; }
     public SliderSetting NameplateOffsetX { get; }
     public SliderSetting NameplateOffsetY { get; }
-    public NumberSetting NameplateColor { get; }
+    public ColorSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
 
     // Logging settings
@@ -38,6 +39,12 @@ public sealed class MpSettings
     // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
     // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
     public ToggleSetting AllowTeamkill { get; }
+
+    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor in the game's
+    // attack-select mode (PlayerManager draws it), and the attack cursor over them (PlayerCursor tints it).
+    // A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on a
+    // slider and previewed beside it (ColorSetting), the game's own attack red by default.
+    public ColorSetting AttackPlayerColor { get; }
 
     // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
     // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
@@ -81,13 +88,14 @@ public sealed class MpSettings
         NameplateOffsetY = settings.Slider("nameplateOffsetY", texts.Get("nameplateOffsetY"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetY.tooltip"));
         NameplateOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         NameplateOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
+        NameplateColor = new ColorSetting(settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip")));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
         AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
+        AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
         PlayerInterceptProjectiles = settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip"));
         ContainerMutex = settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip"));
 
@@ -107,6 +115,7 @@ public sealed class MpSettings
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["allowTeamkill"] = AllowTeamkill;
+        _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
     }

@@ -120,9 +120,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
+            () => _serverRules.AllowTeamkill,
+            // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
+            // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
+            () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
-            () => settings.NameplateColor.Value,
+            () => ColorSetting.GameColour(settings.NameplateColor.Value),
             () => settings.NameplateAlpha.Value,
             () => settings.NameplateOffsetX.Value,
             () => settings.NameplateOffsetY.Value);
@@ -161,8 +165,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
         // with their turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
-        new InspectInRound(context, _rounds);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
+        // Looking at a unit or another player is not an action: Explore still opens while another player has the turn.
+        new InspectInRound(context, _rounds, _players);
+        // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
+        // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
+        new PlayerCursor(context, _players);
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.

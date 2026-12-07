@@ -28,16 +28,22 @@ public sealed class InspectInRound
         Scripts.scr_cursorInteractionSpriteUpdate.After(context, _ => _rounds.HoldInspect(false));
 
         // (Right-click: both units build their menu behind the same gate, inside the event itself.)
-        context.OnCode("gml_Object_o_enemy_Mouse_5", before: (_, _) =>
+        HookMenu(context, "gml_Object_o_enemy_Mouse_5");
+        HookMenu(context, "gml_Object_o_NPC_Mouse_5");
+        // Another player's stand-in inherits these events from o_enemy; hook its generated events too, so the menu
+        // opens even if StoneForge routes a child's event to its own script rather than through the parent's.
+        string player = $"gml_Object_{players.ObjectName}";
+        HookMenu(context, $"{player}_Mouse_5");
+        // (Shift-click on a stand-in: its generated Mouse_4 calls event_inherited(), which opens the inspect card. Only
+        // that - teamkill on, the very same event carries the click-attack too, and holding the gate open for it would
+        // let a blow land outside our turn. The game marks the card to open before the click - the cursor's shift or
+        // KO hover sets unit_inspect_id - so an attack click leaves the gate to the round, as any action's.)
+        context.OnCode($"{player}_Mouse_4", before: (self, _) =>
         {
-            _rounds.HoldInspect(true);
+            if (Instance.Of(Game.Global["unit_inspect_id"]).Equals(self))
+                Hold();
             return false;
-        }, after: (_, _) => _rounds.HoldInspect(false));
-        context.OnCode("gml_Object_o_NPC_Mouse_5", before: (_, _) =>
-        {
-            _rounds.HoldInspect(true);
-            return false;
-        }, after: (_, _) => _rounds.HoldInspect(false));
+        }, after: (_, _) => Release());
 
         // Only Explore while we wait. The game leaves an empty argument out of the menu (case "": break).
         Scripts.scr_create_context_menu.Before(context, call =>

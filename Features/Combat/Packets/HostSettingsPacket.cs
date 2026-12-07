@@ -8,11 +8,15 @@ namespace StoneshardMP.Features.Combat;
 // intercept projectiles"), whether only one player at a time may have a container open ("Enable Container
 // Mutex Lock"), how many turns a player's dropped things last on the ground before the world clears each
 // one (-1: never; "Player item retention"), whether a turn-burning status effect holds play in the turn phase
-// ("Status effects force turns"), and the day's length and the long statuses' lengths in turns ("Day length",
-// "Status length"). All are the server's to set, so every game runs them as the host has them; the host sends
+// ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day length",
+// "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
+// players in the world now - or 1 manual, the lengths as they stand), and how much of what players sense is
+// shared ("Shared intel": 0 none, 1 partial - a "?" over what another player sees, 2 full - their vision
+// counted as ours). All are the server's to set, so every game runs them as the host has them; the host sends
 // this when a setting changes and to each player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool PlayerInterceptProjectiles,
-    bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength) : IPacket
+    bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
+    int TurnMultiplier, int SharedIntel) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -27,7 +31,8 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         writer.Write(DotForcesTurns);
         writer.Write(DayLength);
         writer.Write(StatusLength);
-    }
+        writer.Write(TurnMultiplier);
+        writer.Write(SharedIntel);
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
         AllowTeamkill: reader.ReadBoolean(),
@@ -36,5 +41,7 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         ItemRetention: reader.ReadInt32(),
         DotForcesTurns: reader.ReadBoolean(),
         DayLength: reader.ReadSingle(),
-        StatusLength: reader.ReadSingle());
+        StatusLength: reader.ReadSingle(),
+        TurnMultiplier: reader.ReadInt32(),
+        SharedIntel: reader.ReadInt32());
 }

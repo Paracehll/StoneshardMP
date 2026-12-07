@@ -211,5 +211,10 @@
   "hoverPlayerColor": "懸浮玩家顏色",
   "hoverPlayerColor.tooltip": "通常狀態下，游標指向的玩家身上顯示的顏色。預設為白色（0xFFFFFF）",
   "turnMultiplier.tooltip": "下方兩個長度的設定方式。\n自動：依照玩家數量，即時變動。\n手動：使用下方兩個倍率的數值，不隨玩家數量變動。",
-  "menu.mpTab": "多人"
+  "menu.mpTab": "多人",
+  "sharedIntel": "玩家共享情報",
+  "sharedIntel.none": "無",
+  "sharedIntel.partial": "部分",
+  "sharedIntel.full": "完全",
+  "sharedIntel.tooltip": "隊伍感知的共享程度。\n無：各憑自己耳目，只有遊戲原生問號（聲響、尋路者）。\n部分：其他玩家看到或聽到的敵人，你這邊也會標上遊戲原生問號。\n完全：其他玩家所見直接顯示，視野合併計算，有人值守之處迷霧即散。"
 }

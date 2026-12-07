@@ -21,6 +21,10 @@ namespace StoneshardMP.Features.Vision;
 // the moment its owner shows or dies). Made straight from the object - never via scr_hearing_indicator_create - so
 // Pathfinder's mark (effect 303 on what it hears) never lands on one of ours, and one already over the unit is left
 // alone: one "?" per unit, whoever made it. One we no longer want is made to expire as the game expires its own.
+// How much of this runs is the host's "Shared intel" rule (ServerSettings): none - the others' reports unread and
+// ours unsent, only the game's own "?" (ours: a noise, Pathfinder) and the players' marks; partial - the marking
+// as above; full - a unit another player sees shows plainly: its visible forced up each frame while their report
+// is fresh, and the game's own "?" over it fades as the game fades one over anything that shows.
 public sealed class SenseSync
 {
     // (A report of what someone senses counts for this long without another.)
@@ -31,12 +35,16 @@ public sealed class SenseSync
     private const double MarkTurns = 10;
     // (Where the game makes one, before its Step puts it over its owner.)
     private const double Offscreen = -10000;
+    // (The "Shared intel" levels, as MpSettings registers the choice's options: 0 none, 1 partial, 2 full.)
+    private const int None = 0, Partial = 1, Full = 2;
 
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
     private readonly AreaUnits _units;
     private readonly PlayerManager _players;
     private readonly Func<bool> _inSharedWorld;
+    // How much of the sharing runs: the host's "Shared intel" (ServerSettings).
+    private readonly Func<int> _intel;
     private int _frame;
     // (The game's "?" object - looked up once the game has it.)
     private int _indicator = -1;
@@ -50,13 +58,15 @@ public sealed class SenseSync
     // (The units a "?" we didn't make stands over, worked out once a pass: our own marks are not information.)
     private readonly HashSet<Instance> _heard = new();
 
-    public SenseSync(Session session, AreaOwnership ownership, AreaUnits units, PlayerManager players, Func<bool> inSharedWorld)
+    public SenseSync(Session session, AreaOwnership ownership, AreaUnits units, PlayerManager players,
+        Func<bool> inSharedWorld, Func<int> intel)
     {
         _session = session;
         _ownership = ownership;
         _units = units;
         _players = players;
         _inSharedWorld = inSharedWorld;
+        _intel = intel;
         session.On<SensePacket>(Receive);
         session.PlayerLeft += player => _reports.Remove(player.Slot);
     }
@@ -92,8 +102,11 @@ public sealed class SenseSync
             _indicator = Gm.AssetGetIndex("o_hearing_indicator");
         if (_indicator < 0)
             return;
-        // (Every other frame is plenty: a "?" answers what the others sensed a moment ago anyway.)
-        if (++_frame % 2 != 0)
+        // (The reveal keeps up with the game's own pass - it keeps putting fogged units under, so the forcing
+        // can't skip a beat. The marking answers what the others sensed a moment ago: every other frame.)
+        _frame++;
+        Reveal(place);
+        if (_frame % 2 != 0)
             return;
         Heard();
         MarkAll(place);
@@ -126,28 +139,54 @@ public sealed class SenseSync
             Mark(standIn.Persist(), !standIn.Get("visible").AsBool);
             seen.Add(standIn);
         }
-        // A unit someone else senses, that we have no information of ourselves.
-        long now = Environment.TickCount64;
-        var sensed = new HashSet<long>();
-        foreach (var (_, report) in _reports)
-            if (report.Place == place && now - report.At < FreshMs)
-                sensed.UnionWith(report.Ids);
-        if (sensed.Count > 0)
+        // A unit someone else senses, that we have no information of ourselves. (Under "Shared intel" none this
+        // is off: what the others know stays theirs.)
+        if (_intel() >= Partial)
         {
-            // (A follower goes by the ids it binds its copies by; the owner by its own.)
-            IEnumerable<(long Id, Instance Unit)> shared = _ownership.Role == AreaRole.Follower ? _units.Bound : _units.Synced;
-            foreach (var (id, unit) in shared)
+            long now = Environment.TickCount64;
+            var sensed = new HashSet<long>();
+            foreach (var (_, report) in _reports)
+                if (report.Place == place && now - report.At < FreshMs)
+                    sensed.UnionWith(report.Ids);
+            if (sensed.Count > 0)
             {
-                if (!sensed.Contains(id) || unit is not { IsNone: false } copy || !copy.Exists)
-                    continue;
-                Instance marked = copy.Persist();
-                Mark(marked, !copy.Get("visible").AsBool && !_heard.Contains(marked));
-                seen.Add(marked);
+                // (A follower goes by the ids it binds its copies by; the owner by its own.)
+                IEnumerable<(long Id, Instance Unit)> shared = _ownership.Role == AreaRole.Follower ? _units.Bound : _units.Synced;
+                foreach (var (id, unit) in shared)
+                {
+                    if (!sensed.Contains(id) || unit is not { IsNone: false } copy || !copy.Exists)
+                        continue;
+                    Instance marked = copy.Persist();
+                    Mark(marked, !copy.Get("visible").AsBool && !_heard.Contains(marked));
+                    seen.Add(marked);
+                }
             }
         }
         foreach (Instance unit in _ours.Keys.ToList())
             if (!seen.Contains(unit))
                 Mark(unit, false);
+    }
+
+    // Full: what another player sees shows plainly. Each frame, every shared unit in a fresh report of theirs
+    // that our own vision hasn't - so stands fogged - has its visible forced up, the game's own draw following;
+    // a "?" over it fades as the game fades one over anything that shows. The frame we stop forcing it - their
+    // report stale, them gone - the game's own pass puts it back under the fog: nothing of ours to clean up.
+    private void Reveal(string place)
+    {
+        if (_intel() < Full)
+            return;
+        long now = Environment.TickCount64;
+        var revealed = new HashSet<long>();
+        foreach (var (_, report) in _reports)
+            if (report.Place == place && now - report.At < FreshMs)
+                revealed.UnionWith(report.Ids);
+        if (revealed.Count == 0)
+            return;
+        // (A follower goes by the ids it binds its copies by; the owner by its own.)
+        IEnumerable<(long Id, Instance Unit)> shared = _ownership.Role == AreaRole.Follower ? _units.Bound : _units.Synced;
+        foreach (var (id, unit) in shared)
+            if (revealed.Contains(id) && unit is { IsNone: false } copy && copy.Exists && !copy.Get("visible").AsBool)
+                copy["visible"] = true;
     }
 
     // The unit's "?" as wanted: made (unless one we didn't make is up), kept alive while wanted, made to expire when not.
@@ -195,10 +234,11 @@ public sealed class SenseSync
     }
 
     // What we sense here, to the others in the place: each shared unit we see or have a "?" over (theirs or ours -
-    // ours is as much "we know where it is"). Sent when it changes, and now and then regardless.
+    // ours is as much "we know where it is"). Sent when it changes, and now and then regardless. (Under "Shared
+    // intel" none, nothing of ours goes out: the sharing is off both ways.)
     private void Send(string place)
     {
-        if (_ownership.Role == AreaRole.Alone)
+        if (_intel() < Partial || _ownership.Role == AreaRole.Alone)
             return;
         var ids = new List<long>();
         IEnumerable<(long Id, Instance Unit)> shared = _ownership.Role == AreaRole.Follower ? _units.Bound : _units.Synced;

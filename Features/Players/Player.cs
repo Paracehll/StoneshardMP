@@ -6,7 +6,8 @@ namespace StoneshardMP.Features.Players;
 // them, with their shadow. It is a passive child of o_enemy, so it occupies its actual cell and the
 // game recognizes it as a character, without inheriting the training dummy's protection-class interaction.
 // Which player's it is: its mp_slot. What it draws comes from PlayerManager's view of them; their name and
-// speech cloud draw in their Draw End, over the buildings a shared depth would put in front of them.
+// speech cloud draw on the floating name layer (NameplateLayer), over the buildings a shared depth would put
+// in front of them.
 public sealed class Player : GameObject
 {
     private readonly PlayerManager _manager;
@@ -71,8 +72,4 @@ public sealed class Player : GameObject
     protected override void OnDrawBegin(Instance self) => _manager.Build(self);
 
     protected override void OnDraw(Instance self) => _manager.Draw(self);
-
-    // (Draw End: every instance's runs after every instance's Draw - the game's own top-of-world pass,
-    // where it draws an enemy's debug overlay - so this is where what floats over them goes.)
-    protected override void OnDrawEnd(Instance self) => _manager.DrawOverlays(self);
 }

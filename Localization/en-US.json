@@ -3,6 +3,7 @@
   "Stop following": "Stop following",
   "Swap Position": "Swap Position",
   "Multiplayer": "Multiplayer",
+  "MP": "Multiplayer",
   "World": "World",
   "Player": "Player",
   "Hosting": "Hosting",
@@ -74,7 +75,8 @@
   "dayLength.tooltip": "How many turns a day takes, over the game's own 2880: at 2 a move is 15 seconds of the world's time instead of 30, and the day lasts twice as many moves. Changed in play, the clock carries on from where it is. The host's rule: the sun sets for everyone at the same move.",
   "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share. The host's rule: one for the whole game.",
 
-  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it.",
+  "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
+  "menu.mpTab": "Multiplayer",
   "menu.hostGame": "Host Game",
   "menu.joinGame": "Join Game",
   "menu.joinFriend": "Join a Friend",

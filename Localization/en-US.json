@@ -194,5 +194,6 @@
   "serverSide.short": "[S]",
   "serverSide": "[Server Side]",
   "itemRetention": "Player item retention",
-  "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included; -1, the default, never clears them. Either way they are spared the game's clearing of dropped loot where a place respawns it. The host's rule: one for the whole game."
+  "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included; -1, the default, never clears them. Either way they are spared the game's clearing of dropped loot where a place respawns it. The host's rule: one for the whole game.",
+  "menu.tip.reset": "Tip: You can reset any setting to default by middle-clicking on it."
 }

@@ -13,10 +13,11 @@ namespace StoneshardMP.Features.Areas;
 // An area's units - NPCs, animals, enemies - are its owner's where players share a place (AreaOwnership: whoever got
 // there first, not always the host): the owner sends its roster every few frames (Snapshot), and a follower there makes
 // its own match it (Apply): each of the owner's units bound to its twin here or made, kept as the owner has it (cell,
-// health, state, animation, the effects on it), its own AI off, and anything the owner didn't send removed. What a
-// follower's own actions do to its copies - a knockback, a stun - goes to the owner (CombatSync), which does it to the
-// real ones: until the roster has caught up with it (Moved, EffectsChanged - a moment), the copy isn't put back as the
-// roster has it.
+// health, state, animation, the effects and skill cooldowns on it), its own AI off, and anything the owner didn't send
+// removed. A copy has no turns of its own to tick a cooldown down, so the icon over a skill would show the count it was
+// made with, or one that never went down. What a follower's own actions do to its copies - a knockback, a stun - goes to
+// the owner (CombatSync), which does it to the real ones: until the roster has caught up with it (Moved, EffectsChanged
+// - a moment), the copy isn't put back as the roster has it.
 // When we stop following - the owner's gone, and we run the place now - our copies are handed back: their AI on and
 // their turns ours again (legacy: scr_mp_units_release). Left as they were, they'd stand frozen: no AI, out of our
 // turns. Following a new owner, ours are bound to its units afresh (the same units, matched again by object and cell).
@@ -322,6 +323,7 @@ public sealed class AreaUnits
                 ["yscale"] = unit.Get("image_yscale").ToJsonNode(), ["hidden"] = unit.Get("isHidden").ToJsonNode(),
                 ["npcName"] = unit.Get("name").ToJsonNode(), ["lifeAnimation"] = unit.Get("is_life").ToJsonNode(),
                 ["fx"] = EffectsOf(unit),
+                ["cd"] = CdsOf(unit),
                 ["ind"] = indicators.TryGetValue(unit.Persist(), out var indicator) ? indicator : null,
             });
         }
@@ -463,6 +465,36 @@ public sealed class AreaUnits
 
     // The effects on a unit that show - not the game's invisible workings, which each game makes for its own units alike.
     private static List<GameEffect> ShownEffects(Instance unit) => UnitEffects.On(unit).Where(effect => effect.Shown).ToList();
+
+    // Owner: the turns left on a unit's skills (cd), as the game keeps them (map_skills -> skill -> KD) and the skill
+    // icons read them (scr_get_value_Dmap). Zeroes are sent too: a cd the owner's finished with must be finished here.
+    private static JsonObject CdsOf(Instance unit)
+    {
+        var cds = new JsonObject();
+        if (unit.Get("map_skills").AsDsMap is not { } skills)
+            return cds;
+        foreach (GmValue key in skills.Keys)
+        {
+            if (key.Kind != GmKind.String || skills.GetMap(key.AsString) is not { } skill || !skill.Has("KD"))
+                continue;
+            cds[key.AsString] = skill.Get("KD", 0).AsReal;
+        }
+        return cds;
+    }
+
+    // Follower: the owner's cds put on our copy's skills - the same map entry scr_set_kd writes. A copy's own turns
+    // never run, so nothing here takes a turn off a cd: every change comes from the owner's roster.
+    private static void SetCds(Instance unit, JsonObject cds)
+    {
+        if (unit.Get("map_skills").AsDsMap is not { } skills)
+            return;
+        foreach (var (name, value) in cds)
+        {
+            if (value == null || skills.GetMap(name) is not { } skill || !skill.Has("KD"))
+                continue;
+            skill["KD"] = Math.Max(0, Number(value));
+        }
+    }
 
     // Follower: a copy's effects made the owner's - each of the owner's there with its duration (made as the game makes one,
     // from the copy itself, if it isn't), and any the owner hasn't taken off.
@@ -612,6 +644,8 @@ public sealed class AreaUnits
             unit["HP"] = Math.Max(1, Number(u["hp"]));
         if (Changed("state"))
             unit["state"] = u["state"]?.GetValue<string>() ?? "";
+        if (Changed("cd") && u["cd"] is JsonObject cds)
+            SetCds(unit, cds);
         if (Changed("sleeping"))
             unit["is_sleeping"] = GmValue.FromJsonNode(u["sleeping"]);
         if (Changed("neutral"))

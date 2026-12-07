@@ -19,7 +19,8 @@ namespace StoneshardMP.Features.Rounds;
 // are the real ones - and tells the others there where they are (RoundPacket); each of them tells it why they need turns
 // and when they've acted (TurnStatusPacket).
 // - The gate: until it's our turn, and once we've taken it, the game counts the player as busy (scr_unitTurnGetTime):
-//   no walking, attacking, skipping or using anything.
+//   no walking, attacking, skipping or using anything. Looking at a unit (InspectInRound) is not an action, so the
+//   game's Explore card stays available while we wait.
 // - The enemies: the owner's own action would set them off at once (its player's alarm 4: the units' turns). It's held
 //   till every player has acted; then they all move. A round where the owner was skipped has its world turn run then.
 // - A player who hasn't acted in 30 s is skipped, so nobody holds a round up for good.
@@ -56,6 +57,8 @@ public sealed class TurnRounds
     private string _sent = "";
     // Owner: the followers our units are fighting (by slot), looked at every few frames.
     private readonly HashSet<int> _fought = new();
+    // Held open while the game shows what can be inspected: looking at a unit spends no turn (InspectInRound).
+    private int _inspect;
 
     public TurnRounds(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
         Func<int, Instance> standIn)
@@ -68,7 +71,7 @@ public sealed class TurnRounds
         ownership.Changed += (_, _) => Restart();
         Scripts.scr_unitTurnGetTime.After(context, call =>
         {
-            if (GateShut && call.Result.AsReal <= 0)
+            if (_inspect == 0 && GateShut && call.Result.AsReal <= 0)
                 call.Result = 1;
         });
         // (The units' turns: the player's alarm 4 - held, while the owner waits for the others, a frame at a time.)
@@ -117,7 +120,11 @@ public sealed class TurnRounds
     public TurnReason Reason => _reason;
 
     // The gate: in the round, and it isn't our turn - someone's before us, we've taken ours, or it's the enemies'.
-    private bool GateShut => InRound && Current != _session.Slot;
+    internal bool GateShut => InRound && Current != _session.Slot;
+
+    // Inspection only: hold the gate while the game marks a unit for Shift-click or builds its right-click menu.
+    // A count, not a flag: the cursor script and a menu event can be on the stack together.
+    internal void HoldInspect(bool hold) => _inspect = Math.Max(0, _inspect + (hold ? 1 : -1));
 
     public void Clear()
     {
@@ -134,6 +141,7 @@ public sealed class TurnRounds
         _skipped.Clear();
         _fought.Clear();
         _enemiesTurn = false;
+        _inspect = 0;
         _sent = "";
     }
 
@@ -155,6 +163,8 @@ public sealed class TurnRounds
 
     public void Tick()
     {
+        // (An inspect hold is only for the game event it was opened in; never let one survive a failed hook.)
+        _inspect = 0;
         if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || OurPlayer.Instance.IsNone)
         {
             if (Active || _turns >= 0)

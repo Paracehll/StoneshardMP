@@ -26,6 +26,7 @@ using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Loot;
 using StoneshardMP.Features.Map;
 using StoneshardMP.Features.Menu;
@@ -92,6 +93,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private QuestSync _quests = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
+    private FrameLogSync _frameLog = null!;
 
     public void Load(ModContext context)
     {
@@ -109,6 +111,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
         _follow = new Follow(context, _session, _players);
+        // "Swap" on it: trade places with them, as the game's own swap with a character in the way does.
+        new SwapSync(context, _session, _players, () => _join.InSharedWorld);
         _effects = new EffectManager(context, _session);
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
@@ -116,8 +120,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // The action log: each frame's lines go to the others in the same place.
+        _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld);
         // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
+            () => _join.InSharedWorld);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
         _players.JustSwapped = unit => _combat.JustSwapped(unit);
@@ -128,6 +135,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
         // with their turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
+        // Looking at a unit is not an action: the Explore card still opens while another player has the turn.
+        new InspectInRound(context, _rounds);
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
@@ -288,6 +297,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _quests.Clear();
         _contracts.Clear();
         _situations.Clear();
+        _frameLog.Clear();
     }
 
     public void Tick(double deltaTime)
@@ -330,6 +340,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "quests", _quests.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);
+            Profiler.Measure(_context, "frame log", _frameLog.Tick);
             Profiler.Measure(_context, "players", _players.Tick);
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);

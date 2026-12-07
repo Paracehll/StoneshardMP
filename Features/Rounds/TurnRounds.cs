@@ -35,6 +35,8 @@ public sealed class TurnRounds
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
     private readonly Func<bool> _inSharedWorld;
+    // Whether a turn-burning status effect of ours holds the round too (the host's "Status effects force turns").
+    private readonly Func<bool> _dotsForceTurns;
     // A player's stand-in in our game (none if they've none here).
     private readonly Func<int, Instance> _standIn;
 
@@ -61,13 +63,14 @@ public sealed class TurnRounds
     private int _inspect;
 
     public TurnRounds(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
-        Func<int, Instance> standIn)
+        Func<int, Instance> standIn, Func<bool> dotsForceTurns)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
         _standIn = standIn;
+        _dotsForceTurns = dotsForceTurns;
         ownership.Changed += (_, _) => Restart();
         Scripts.scr_unitTurnGetTime.After(context, call =>
         {
@@ -173,7 +176,7 @@ public sealed class TurnRounds
         }
         if (++_frame % 10 == 0)
         {
-            _reason = TurnReasons.Ours();
+            _reason = TurnReasons.Ours(_dotsForceTurns());
             if (_ownership.Role == AreaRole.Owner)
                 FindFought();
         }

@@ -43,9 +43,12 @@ public sealed class MpTab : UIScrollArea
             "turnOffsetX",
             "turnOffsetY",
             "turnScale",
-            "turnDirection"
-        }), (""),
+            "turnDirection",
+            "dotForcesTurns"
+        }),
 
+        // ("Nameplates", new[] {
+            
         // ("Nameplates"),
         
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
@@ -59,9 +62,10 @@ public sealed class MpTab : UIScrollArea
 
         ("World", new[] {
             "containerMutex",
-            "itemRetention"
-        }), (""),
-        
+            "itemRetention",
+            "dayLength",
+            "statusLength"
+        }),
         ("Logs", new[] { 
             "showOtherPlayersLogs" 
         }), (""),

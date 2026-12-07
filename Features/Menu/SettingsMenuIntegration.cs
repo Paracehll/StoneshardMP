@@ -9,8 +9,7 @@ namespace StoneshardMP.Features.Menu;
 // StoneForge adds a mod's objects to the game data at the game's next start, so the tab appears from that start on.
 public sealed class SettingsMenuIntegration
 {
-    private const int TabSlot = 6;      // after the game's own tabs and the ones built into the menu (MSL's, UI+'s)
-    private const int TabStepY = 26;
+    private const int TabStepY = 26;    // the game's tab step, from its own Create
 
     private readonly ModContext _context;
     private readonly MpSettingsTab _tab;
@@ -41,10 +40,20 @@ public sealed class SettingsMenuIntegration
         int menu = Gm.AssetGetIndex("o_settings_menu");
         if (menu < 0 || !Game.CallBuiltin("instance_exists", menu).AsBool)
             return false;
-        return Game.Global["settingsMenuTab"].AsInt == index;
+        if (Game.Global["settingsMenuTab"].AsInt != index)
+            return false;
+        // The Defaults button asks before it restores (the menu's confirm container, drawn over everything):
+        // while it's up the page stands down, or it would draw over the question.
+        int confirm = Gm.AssetGetIndex("o_settings_menu_confirm");
+        if (confirm >= 0 && Game.CallBuiltin("instance_exists", confirm).AsBool)
+            return false;
+        return true;
     }
 
-    // The settings menu's Create makes its own tabs; ours comes after them, in the next place down the column.
+    // The settings menu's Create makes its own tabs, and other mods hook the same Create for theirs (MSL's,
+    // UI+'s - tabs of ours' parent, o_settings_tab). Ours goes in the next place down the column, counted from
+    // the tabs that are there when we're asked - not a fixed slot, so it lands right whether or not those tabs
+    // exist, and follows a patch or mod adding one.
     private void AddTab(Instance menu)
     {
         if (menu.IsNone || !menu.Exists)
@@ -61,9 +70,35 @@ public sealed class SettingsMenuIntegration
             return;
         }
 
+        // Counted from this menu's own gui children (guiChildrenList): switching the language remakes the menu
+        // before the old one is destroyed, so a scan of every tab instance alive reads double - the tab would
+        // land at the column's bottom. The list is the menu's own, its tabs were added to it as they were made
+        // (scr_guiContainerChildAdd), and the old menu's tabs are in the old menu's list, not this one.
+        int tabs = Gm.AssetGetIndex("o_settings_tab");
+        int count = 0;
+        if (tabs >= 0)
+        {
+            var children = menu.Get("guiChildrenList");
+            int total = Game.CallBuiltin("ds_list_size", children).AsInt;
+            for (int i = 0; i < total; i++)
+            {
+                var child = Game.CallBuiltin("ds_list_find_value", children, i).AsInstance;
+                if (!child.Exists)
+                    continue;
+                int kind = child.Get("object_index").AsInt;
+                // (Either order: an ancestor check either way round, so the tab family is found however the
+                // game's arguments go - a tab, ours or another mod's, of the menu's tab column.)
+                if (kind == tabs || Game.CallBuiltin("object_is_ancestor", kind, tabs).AsBool
+                    || Game.CallBuiltin("object_is_ancestor", tabs, kind).AsBool)
+                    count++;
+            }
+
+            // (Diagnostic while the placement settles: one line a menu open, gone once it's confirmed.)
+            _context.Log($"MP settings tab: {count} of {total} gui children are tabs, placing ours at slot {count}.");
+        }
         int depth = menu.Get("depth").AsInt - 11;
         double x = menu.Get("adaptiveOffsetX").AsReal + 50;
-        double y = menu.Get("adaptiveOffsetY").AsReal + 13 + TabStepY * TabSlot;
+        double y = menu.Get("adaptiveOffsetY").AsReal + 13 + TabStepY * count;
         var tab = Game.CallScript("scr_guiCreateInteractive", default, menu, index, depth, x, y).AsInstance;
         if (tab.IsNone || !tab.Exists)
             return;

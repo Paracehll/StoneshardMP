@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **A whitelist of conversations every player can have on their own** ("Npc->what for", in
+  `Features/Talk/PerPlayerDialogue.cs`), starting with the Osbrook sergeant's starting gear. Everywhere else one
+  player talks to an NPC at a time and the others listen in; on the whitelist each player gets the conversation
+  themselves, even while another's is going (the NPC's own turn is still skipped, and it stays put, while anyone is
+  in there). Its dialogue flags stay each player's own - not shared as the game marks them, and not copied from the
+  host's save when a player joins - so everyone gets its first run: the sergeant hands each player their pick of a
+  starting weapon instead of greeting them as an old friend.
 - **Anyone can sleep, and everyone sleeps with it.** A client's bed only ever said no ("Only the host can sleep..."):
   now a client sleeps its own sleep, and every other player fades out with it ("<name> is sleeping..."), then wakes at
   the sleeper's clock - its hours are the world's, host or client (another sleeper's clock only ever moves the world

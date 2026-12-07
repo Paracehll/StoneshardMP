@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Chests;
 using StoneshardMP.Features.Death;
+using StoneshardMP.Features.Talk;
 
 namespace StoneshardMP.Features.Join;
 
@@ -35,7 +36,8 @@ internal static class JoinSave
 
     /// <summary>Host: the save a player loads to join - our world (the whole save data) with the character of their
     /// world slot in place of ours, as JSON; "" if that slot has no character yet. Their dialogue flags get ours added
-    /// (story progress: NPCs don't repeat what's done), and the other players' characters stay here.</summary>
+    /// (story progress: NPCs don't repeat what's done - a whitelisted conversation's stay theirs: PerPlayerDialogue),
+    /// and the other players' characters stay here.</summary>
     public static string BuildSave(int slot, string name)
     {
         if (!HostInWorld() || StoredCharacter(slot, name) is not { } stored)
@@ -54,7 +56,7 @@ internal static class JoinSave
             if (characterMap["Dialogue_Complete"] is not JsonObject dialogue)
                 characterMap["Dialogue_Complete"] = dialogue = new JsonObject();
             foreach (var (key, said) in hostDialogue.ToList())
-                if (!dialogue.ContainsKey(key))
+                if (!dialogue.ContainsKey(key) && !PerPlayerDialogue.Claims(key))
                     dialogue[key] = said?.DeepClone();
         }
         world.Remove(PlayersKey);

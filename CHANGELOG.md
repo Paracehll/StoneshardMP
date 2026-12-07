@@ -3,6 +3,348 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **With "Allow teamkill" off, a player's own blow at another player works nothing out now**: the game's damage
+  calculation is refused on their stand-in - no number shows over it, and with nothing dealt, no health comes off
+  it, no blood, no hit sound - and plain damage reaching it without a calculation (a bleed or poison still ticking
+  from before, say) is skipped whole. One of the place's units' doing (PvE) still lands as ever, and movement
+  spells still take a player along whatever the setting is.
+- **Fixed: a rescued hostage followed one player's screen only** (whoever said "follow me" in their game); the
+  others' hostage stood. An NPC's word of the world data - the hostage's following among it - goes to every game
+  now as a dialogue says it, and each tells its NPC at once. (Games of different protocols refuse each other.)
+- **Fixed: a trader off duty still traded on another player's screen** (the trade opened onto no stock at all). A
+  copy stands where the roster put it for ever and its time of day never moves, so the trade was theirs to open at
+  any hour. A trade now asks the trader's state first - the owner's word of it, come with the roster - and an
+  off-duty trader isn't trading now.
+- **Fixed: an NPC walked off its cell mid-conversation when other players moved.** The others' turns are skipped
+  for an NPC in talk, but a town NPC's own kind adds its word after the family's, and whatever that walked it off
+  with stood. Its cell is held now: whatever moves it during a talk is undone, and it goes where its word takes it
+  when the window closes.
+- **Fixed: a town NPC whose doors weren't loaded kept walking into a building over and over.** The game's word for
+  an NPC whose doors aren't in the loaded rooms is back where it started - and its work then walked it to the door
+  again the moment it was back, for ever. It stays where it stands now, until a door of its is here to take it.
+  What a floor's end takes out and what an NPC's work re-targets are logged, so a town's people tell why they move.
+- **Fixed: a room booked on one player's screen stayed shut to the others' beds.** The tile data's read of what
+  a key holds took a bare number for a structure's id and left it home - and a room's rent is a small number, so
+  it never reached the tile the others stand on, and their beds read the rent as run out. The game's own marks
+  are the only word now: what it writes plainly is a value and goes as it is. A room's booking, its arrival, and
+  what a bed here says of it are logged, so a shut bed tells why.
+- **Fixed: everything in the caravan's storage doubled while a player had it open.** The game saves an open
+  storage window back into its list every turn, and that word was taken into the very window it came from -
+  where it read otherwise than the window's own (the game's save keeps an item's look out of its data, ours
+  carries it), so every item was made a second of itself, and the doubling went out with the next close. The
+  window's own word is never taken into it now, a word of ours nobody wrote loses to theirs as one copy however
+  often it comes, and a tab taken from another game is remembered as it reads back here, not as it was sent -
+  the same news doesn't travel for ever between the two.
+- **Fixed: the host crashed when a client joined** ("Data structure with index does not exist", in the game's
+  cursor draw). The world copy's read of a tile's data took a bare number for a structure's id and destroyed
+  whatever lived at that number in the host's own game - the game's own cursor collision list among them - and
+  the next draw read the ruins. What a tile's key holds is the game's own typed word now: a marked list or map
+  travels as its contents and is remade on the other side; a bare number is only ever a number.
+- **The "Shared intel" rule's "Full" degree is gone** (the option and the fog-lifting behind it): the rule is
+  none or partial now, the game's own "?" marking what only another player sees.
+- **Fixed: a client crashed when the host woke from a sleep** (an access violation in the game's own per-minute
+  time pass). The wake's clock reached the client as a jump of the sleep's hours, and the game was made to walk
+  through it minute by minute, every per-minute trigger with it - over a faded screen and a world being caught up.
+  A jump past an hour is set exactly now: the clock lands where the host's is, the upkeep ran on the host's game,
+  and the state streams as it does.
+- **Fixed: a client's attacks of opportunity never triggered** (an enemy stepping out of their melee range stood
+  unanswered). The enemy's move reaches the client's game as a replay, and the replay only moved the piece - the
+  game's own movement code, which rolls the chance and makes the attack, was the owner's game's to run, and its
+  adjacency check is its own player's. The replay asks the game's own script now, before the move lands: the
+  chance is rolled on the client's screen, the attack made with the client's real weapon.
+- **Fixed: a client leaving a building's floors crashed their game** ("Variable set failed is_open - read only
+  variable?", in the game's skill-set machinery). Leaving a room destroys everything in it, and the destruction's
+  cascade ran an enemy's exit bookkeeping - a torch toggled off, its skill sets changed - over skill instances the
+  same destruction had already taken. The units a place streams (the owner's, and a follower's copies) are removed
+  quietly now, before the room's teardown: no Destroy cascade, the state the save keeps untouched.
+- **Fixed: a client crossing a building's floors could be loaded into the wrong place** (one client's game read
+  the tile under them as a location from *their own* single-player world, and put them in that place's room).
+  Coming into the host's world copies what its save keeps - and the client's own world's data for every cell the
+  host's save doesn't keep stayed with them: two worlds' data mixed on one map, and a crossing that read the
+  tile's location loaded the visitor's world's answer. The visitor's own world data is emptied as they come in
+  now, and the host's copy fills the map alone. (Their own save file keeps their world for their return.)
+- **Fixed: a crash entering a location after another player had** ("Data structure with index does not exist", in
+  the enter marker's step). The location's own data on the world map holds the enter markers' list - a data
+  structure this game owns, its number meaningless elsewhere - and the tile's data sync sent that number across,
+  pointing the arrival's tile at a structure that isn't there. Structure ids stay home now (each game's markers
+  make their own list), and a tile the first build poisoned heals itself as a marker touches it.
+- **Fixed: a client's long statuses doubled their remaining turns crossing a map** (a fresh vigor quietly twice
+  what it was). Two hands in it: the status-length rule stretches what a status is extended by - and a decrement
+  of what's left, or the modifier re-applied with the turns it already had, went through the same stretch - and
+  the automatic turn multiplier was writing the party's size into the statuses' length too, so every join and
+  leave re-stretched every status on every screen. The statuses' length is the host's own word now (the automatic
+  multiplier writes the day's length alone); a decrement and a re-making with the turns already on stretch
+  nothing; only a fresh extension does.
+- **Fixed: an enemy attacking a client stood still on the host's screen.** An attack on a client isn't resolved on
+  the host - the client's game replays it on their character - so the real enemy never took its swing: no turn to
+  the target, no hit's deformation on it, an attack read as the enemy standing still. The skipped attack now shows
+  its swing (the attacker turns, and the hit's deformation wobbles attacker and stand-in both).
+- **Fixed: two players starting a conversation with the same NPC in the same breath crashed one of their games**
+  ("Variable o_dialogue.topic not set before reading it", at the dialogue window's Destroy). The one who started
+  second yields, and their window was taken down before its conversation had named its topic - the window's
+  destroy reads that name first thing. A window of ours is retired with a topic said now (its own, else nothing -
+  the destroy's only read of it is a debug line), the listener's window with it.
+- **Fixed: a room the client rented at an inn left the host unable to sleep.** A room's rent is kept in the
+  location's own data on the world map, written by the game that booked it - the client's - and that word never
+  reached the host's map: their bed counted the rent as long expired and refused them, while the client was
+  refused by the sleep's own rule - nobody slept, gold spent for nothing. A location's own data keys (its name,
+  its fraction, a room's rent) travel with their tile now, whoever wrote them, the tile the party stands on
+  included.
+- **Fixed: gear in a container doubled when a second player opened it after the first.** Both games roll a
+  each other at the handshake, so every player needs this version.
+- **The dev tools (Ctrl+Shift+M) open for everyone now**, and their Tools tab gained a "Clear statuses" button:
+  every status effect off every player, in every game of the session - the buffs destroyed the game's own way
+  (their Destroy events, off the unit's list, its stat changes undone) and the game's states with them.
+- **Fixed: gear in a container doubled when a second player opened it after the first.** Both games roll a
+  container's first opening from the same seed, but an equipment's rolled parts - a cloak's enchantment, a chain's
+  make - come out of the two rolls reading differently, and the reconciliation took the differing words for two
+  items: the second opener's copy moved aside, the first opener's made beside it, one piece of gear now in two.
+  The second opener's roll is known for what it is now - the window's own opening word, nobody's put - and where
+  the first opener's word names the cell otherwise, the roll's copy is gone and theirs stands: one of what rolled,
+  the first opener's.
+- **Fixed: auto-targeting skills (Distracting Shot and its kin) could still lock onto a player.** The game's own
+  validation re-picks an enemy within the skill's range when the aim isn't one, but its pick counted only the
+  enemies already in combat with the party and knew no other player's stand-in - which to the game is an enemy
+  like any - so a stand-in in range stood as the target. The stand-in is set aside now: the nearest real enemy
+  within the skill's range takes the cast, in combat with the party or not; only when no enemy at all is in range
+  does what was aimed at stand.
+- **Fixed: a client's long statuses doubled every time they went through a door or a map's edge.** The follower's
+  copies take the owner's effects as they are - the status-length rule's word already in them - but the re-making
+  of an effect went through the game's maker unguarded, and the rule stretched it again: once a map's enter, once
+  its exit, a "fresh vigor" quietly becoming 4x, 8x what it was. The owner's durations are held from the rule now,
+  and the game's own remake of what's on (its buff trigger re-making an effect with the turns it already has) is
+  told from a fresh application, which alone the rule stretches.
+- **Fixed: the day-length multiplier never actually reached the clock.** The turn's time is shared by a hook on
+  the game's own per-turn time call (scr_timeUpdate), but the hook first asked a flag of scr_global_turn's - a
+  script StoneForge hooks for its own - and that flag never stood, so every turn passed its full 30 seconds and
+  the day ran at the game's own pace whatever the multiplier said (the tooltips counted a stretched day the clock
+  never saw). The turn is known by its call's shape now - the seconds first, 30, everything after undefined, which
+  only the world turn makes - and the log says when the clock is told the rate.
+- **A day clock over the party frames ("Show clock", the Party section, on by default).** The game's own 24 hours
+  as the turn multiplier has them - HH:MM on a frame of the party's look, slid away with them - and hovering it
+  says the day's progress in world turns, one a step, anyone's (n of m: the day's own turns, 2880 of the game's
+  over the multiplier for each player in the world) and the multiplier itself.
+- **Protocol 63:** the host's rules packet (HostSettingsPacket) now carries how much of what players sense is
+  shared ("Shared intel"); games of different protocols refuse each other at the handshake, so every player needs
+  this version.
+- **A new "Shared intel" rule (the Player section, the host's) sets how much of what the party senses is shared,
+  in three degrees.** None: everyone's eyes are their own - the game's own "?" (a noise, Pathfinder) alone.
+  Partial: an enemy only another player sees or hears stands under the game's own "?" on your screen too (what the
+  mod has done since it began sharing senses). Full: what another player sees shows plainly, their vision counted
+  with yours - while their game reports the enemy among the ones it sees, yours draws it out of the fog, "?" gone.
+  The host's rule: one for the whole game; Partial by default.
+- **Protocol 62:** the host's rules packet (HostSettingsPacket) now carries the two lengths' mode ("Turn
+  multiplier"); games of different protocols refuse each other at the handshake, so every player needs this
+  version.
+- **A new "Turn multiplier" rule (the World section, the host's) sets how the day's length and the long statuses'
+  length are taken: automatic - each is the count of players in the world now - or manual, the two sliders as the
+  host set them.** On automatic (the choice above the two lengths), the host's game writes the count of players in
+  the world into both lengths as it moves - with three, x3, a day of 8640 of the game's turns - and every screen's
+  sliders show the rule as it runs; the two sliders stand down while automatic holds them (the rule writes them),
+  what they held is kept, and choosing Manual (the default) runs it again. The clock says what it was told: the log
+  carries the multiplier as it lands and the day's turns as they come out. And a change of any rule goes out once it
+  has stood - a drag's steps land as one word, not one packet a step.
+- **The MP settings page opens with a tip: middle-click any setting to reset it to default.** The tip sits at the
+  top of the page in the game's language, and the page's sections can now be arranged freely - a header on its own,
+  or a blank line between sections.
+- **New "Status effects force turns" rule (the Turn order section, the host's; on by default).** A status effect that
+  burns turns - a bleeding, a burning, a poisoning, acid - holds play in the turn phase while anyone here has one, as
+  combat, bleeding out and burning always did: nobody's moves hurry the world through its turns while one of the
+  party ticks, so a bleed ticked away whole turns while the party hurried somewhere can't bleed them out on the way.
+  The turn order's banner says whose turns the effect is burning. Every game runs the host's value.
+- **New "Day length" rule (the World section, the host's; a 1-8 slider, 1 the default).** How many turns a day takes,
+  over the game's own 2880: each world turn's 30 seconds of the world's time are divided by it - at 2, a move is 15
+  seconds and the day lasts 5760 moves - sleeping's hours untouched. Changed in play, the clock carries on from where
+  it is, at the new rate. Every game runs the host's value, so the sun sets for everyone at the same move.
+- **New "Status length" rule (the World section, the host's; a 1-8 slider, 1 the default).** How many turns the
+  long-lasting status effects take, over their own, wherever they're made - a prayer's blessing, a drug's or a
+  medicine's effect, a training's, the sleep's vigor, an artifact's: at 2, a blessing of 1440 turns lasts 2880. The
+  fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has
+  them. Changed in play, the ones already on are stretched or shrunk by the same share. A save's effects come back
+  with the turns they were saved with. Every game runs the host's value.
+- **Protocol 61:** the host's rules packet (HostSettingsPacket) now carries the three new rules; games of different
+  protocol can't meet, as ever.
+- **Fixed: one player taking a hit pulled the whole team's morale and sanity down with them.** The psyche counts the
+  enemies around the player to decide which of its states gather - Panic, Anxiety, Heroism, Irrationality and the
+  rest - and a teammate's stand-in is an enemy to the game (an o_enemy child showing the state they're in), so a fight
+  one player was in wound everyone's triggers up together: the draining states fired off each other's fights, Panic's
+  own per-enemy morale drain counted the team, and no calm state could gather while a teammate was in combat. The
+  psyche counts only enemies actually after you now - the stand-ins are out of its counts - so each player's morale
+  and sanity change on their own.
+- **Fixed: clients got none of a sleep's morale or sanity back.** The host's sleep shared its hours with them, but
+  only a client standing beside the host's bed got the rest's morale and sanity from it; one anywhere else got the
+  plain rates with both at zero - and the host's bed is usually just that, the host's. Everyone sleeps the same hours,
+  so every client rests as the sleep did now, its morale and sanity included; what stays the bed's own is the
+  fresh-vigor buff, still only for one beside it.
+- **A player's dropped things survive a place's loot respawn, and a "Player item retention" rule (the World section,
+  the host's) can clear each one on its own clock.** The game wipes a place's dropped loot whenever the place
+  respawns it - its respawn timers, a dungeon reset, the caravan moving on - so gear dropped where someone died
+  could be gone when they walked back for it. Player drops (and the gear a death drops) are marked as theirs now
+  and spared that wipe, wherever the place is. And the new rule - how many turns each stays on the ground, counted
+  from its own drop, -1 (the default) never clearing - keeps the ground from filling up: the place's owner's game
+  clears each marked item as its turns run out and tells the others, one past due when a place loads again is gone
+  before it's seen, and nothing of it is looked at while it lies off screen.
+- **Fixed: a unit its own passive keeps alive stayed at one health for good when a client's blow was the killing
+  one** - the blood golem's case. Its Flesh Explosion passive catches the health inside the damage and clamps it
+  back to one (its dying throw: two turns standing, then it blows up), so what reached the owner was a blow that
+  had "left one health" - and the real golem's own passive, which only takes over below one, never did. It stood
+  at one forever, while the client's copy blew itself up, the roster built it again whole, and hitting it did
+  nothing at all: a blow that takes one health to one health sends no packet. A blow a unit's own keeper holds up
+  at one is a killing blow now: it's dealt in full on the owner, below one health, and the real unit's own
+  passive takes over there - the golem counts its two turns and explodes, as it does for the host's own blows.
+  The same for every keeper of its unit (a doom thrall's inevitable doom, a chainbound's unbreakable armour, a
+  KO'd NPC), for skills' and spells' blows as for attacks', and the copy's own dying throw is undone on us - the
+  real one's game deals the blast and sends it as a hit on us, so nobody takes it twice.
+- **Fixed: joining a place another player was already in could stop the game - usually Mannshire's, the one with
+  the most to take over.** Two ways a removed or woken unit could be left reading as gone: a passive skill taken
+  with its unit was only marked for the frame's end, and a tick of theirs still that frame - a hive's reading its
+  health - found its owner gone ("REAL argument incorrect type undefined", the orchard's beehive); and a unit woken
+  off screen (a broken placeable, a stand-in taken out) stayed in the culling controller's list as it was
+  destroyed, whose walk reads each listed instance with no check - it read one that was gone. Skills die with their
+  unit at once now, and waking anything takes it out of the culling list as it goes.
+- **Fixed: a colour setting that had been at 0% brightness came back grey** - black keeps no hue or depth of its
+  own (HSV loses both there), so the brightness slider, up from 0%, grew a grey where the colour was. The last
+  colour that had colour in it is kept now, and the slider returns to it: red down to 0% and back is red again.
+  A colourless one stays colourless, as it should.
+- **The colour settings pick the saturation on a slider of its own now** - a row is three sliders (hue,
+  saturation, brightness) and no numbers: the first moves the colour around the wheel, the second greys it or
+  fills it, the third darkens or lights it. A grey dragged to full depth takes the hue the hue slider sits on.
+- **The party frames sit where you put them** - two new settings (the Multiplayer section, "Party frame X offset"
+  and "Y") move the frames, and their slide-away tab with them, from the screen's right edge by up to 200 pixels
+  each way - out from under the game's own panels, or wherever they're wanted. And a "Party frame scale" (0.1-2.0)
+  sizes them - frame, portraits, bars and text together.
+- **The turn order sits, sizes and stacks as it's set** - a new "Turn order" section: X and Y offsets from the
+  screen's centre, a scale (0.5-2.0) over the portraits and their text, and the layout - a row across the screen
+  as it always was, or a column down it, whose-turn marker at the column's left edge and whose-turn and why text
+  relaid out to the column's left.
+- **Fixed: the scaled party frames stopped the whole mod UI drawing** - the drawing asked the game's runner for
+  draw_set_transform, which this game has no such built-in of: the HUD pass threw, three times, and StoneForge
+  paused it ("Reload it from the Mods window to retry"). The frames scale by hand now - offsets and sizes
+  multiplied, and the text drawn by the game's own text call at the scale it takes in hand.
+- **Fixed: a throw in the nameplates' or a stand-in's draw stopped the game** ("trying to draw non-existing
+  sprite", as a client's first moments in the world did) - a draw that throws let the game's own Draw run in its
+  place, and the nameplates' instance has no sprite to self-draw. A throwing draw is skipped now, its first
+  failure logged; the next frame draws what it can.
+- **Middle-click a settings row: that setting is as it shipped** - the one-setting, no-questions cousin of the
+  game's Defaults button (which asks first and does them all). The control is rebuilt showing the value, the
+  page staying where it was scrolled to.
+- **The Settings menu holds the game's input while it's up** - the game's own no-click (o_gui_no_click, as its
+  dialogue and overlays make) over the whole menu, all tabs: the mod's page isn't the game's own GUI, and the
+  world behind read clicks and keys meanwhile - a slider drag swung the sword.
+- **Added: a "Hover player colour" setting** - the outline and overlay a player under the cursor wears while the
+  game is not in the attack-select mode, whoever they are and whatever "Allow teamkill" says, white by default and
+  picked on the same three sliders as the attack colour is. The attack-select mode itself still wears the attack
+  colour (and with teamkill off it wears nothing: no offer, no hint of one).
+- **Changed: the multiplayer menus, dialogs and status messages follow the game's language** - the Multiplayer
+  screens (Host Game, Join Game, Join a Friend and the rest), the join and Steam dialogs, the players' panel with
+  its kick button, the session's statuses (hosting, connecting, version mismatch, who joined and left), the death
+  screen's choices, the party frames and turn order, the sleep's black screen, and the Follow menu entries say
+  their texts by the Localization folder now, in English and Chinese, as the settings page already did.
+- **Fixed: a chest another player had unlocked and opened was still locked for you** - the fix 0.6.1 made was lost
+  in the rework of container sharing, and a container another player opens or closes where you are, or that the
+  place's owner sends as opened, has its lock (`is_lock`) cleared in your game again, as building entrances already
+  were.
+- **Fixed a player being attackable outside one's own turn with "Allow teamkill" on.** The hold that lets a waiting
+  player inspect another (the game's Shift-click card) stood on the stand-in's click event itself, and teamkill on,
+  that event carries the click-attack too: the round's gate was held open for the blow, so a left-click or the
+  right-click menu's Attack landed mid-someone-else's-turn. The hold now covers only the inspect click - the game
+  marks the card to open before it - and an attack click waits for the round like any action.
+- **With "Allow teamkill" on, a player can now be attacked only in the game's attack-select mode, and draws the
+  attack outline while it's held**, as any enemy does: until now their stand-in took a left-click (or the
+  right-click menu's Attack) whenever the setting was on, and the game drew them no highlight - it takes their
+  neutral stand-in for no target at all, and its own highlight has nothing to copy (a stand-in's look is drawn by
+  the mod, not the game's compositor). Now the stand-in's click events run only while the mode is held - the
+  ATTACK_MODE key (Ctrl by default) or the aggressive stance - the menu offers its Attack only then, and the game's
+  attack highlight shows on the one under the cursor, as it does on any enemy; a menu's Attack left open from while
+  the mode was held does nothing once it's let go. Off, or out of the mode, they read as teamkill-off stand-ins: no
+  attacks, no outline - Shift-click inspect and KO inspect untouched.
+- **The attack a player may take now wears the "Attack player colour"** - a new multiplayer setting (the Player
+  section, each screen its own; hue and brightness sliders with the colour previewed in a small rectangle at the
+  row's end, the game's attack red by default): the outline and its overlay on a player under the cursor in the mode take it, and
+  so does the game's attack cursor over them - drawn solid in the colour on the game's own cursor sprite, and on
+  the native cursor sprite where the video settings use one. And the cursor reads them as the game reads any unit
+  now: the game's enemy cursor made a player under it the attack cursor whatever the mode (their stand-in carries
+  the enemy's flag), so merely hovering a player looked like picking a fight - out of the mode, or teamkill off,
+  the plain cursor stands, the attack cursor only where an attack may land. The inspect magnifier (Shift-hover, a
+  KO) is untouched either way.
+- **Fixed the colour settings showing every colour red and blue swapped.** The nameplate colour (and now the
+  attack-player colour too) is a 0xRRGGBB value - but the game's drawing reads its colours the other way about,
+  red in the low byte: the nameplate's default 0xFFFF00 came out cyan, not yellow. The values' meaning is
+  unchanged; what the game does with them is now right (saved colours keep working, and now show as typed). The
+  nameplate colour picks on the same sliders-and-preview row the attack-player colour does.
+- **Fixed: the game's action log could error the moment a blow landed ("trying to index a variable which is not an
+  array")** - the lines a replay of another game's hit or attack makes here are thrown away again, but each of them
+  had also taken a slot in the log's animation queue (the "delay logs" setting, on by default): left counting lines
+  that were gone, the queue ran past the list's start and the log's draw read past it. The queue is put back with
+  the rest of what a replay borrowed.
+- **Fixed: a tooltip in a language written without spaces (Chinese) drew as one long line, running off its
+  frame, where English wrapped as it should** - the game's own text wrapping breaks a line on spaces only,
+  and a sentence in Chinese is one unbroken word to it. The settings page wraps its tooltips itself now:
+  between words where the writing has them, between characters where it doesn't.
+- **Changed: the settings page marks a server setting's tooltip itself** - the "[Server Side]" (in English;
+  the other languages have their own) before the port, the player limit and the session's rules is read from
+  the Localization folder and put there by the page, which knows which settings are the server's to set,
+  instead of being written into every tooltip's text - so a translation of the mark serves all of them, and
+  the English one says "Server Side" as the others do.
+- **Added: a container mutex lock, at the host's word** - the multiplayer settings' "Enable Container Mutex Lock"
+  (the host's setting is the session's, as the other rules are): when it's on, only one player at a time has a
+  container open - another player's opening of one that's someone's stops before it starts (the game's own opening
+  skipped, and the game's log tells them who's looking in it); two opening the same one in one breath are settled
+  as ever, the last to close it deciding what's in it. With the lock off (the default), containers, cooking fires
+  and the caravan's storage are many-at-once as they are without it. Protocol 59, so every player needs this
+  version.
+- **Fixed: what one player put into a container or a cooking fire never reached the others while they watched -
+  it took a closing of the window, and containers' contents could multiply on the ground** - most items (food,
+  potions, arrows, maps: everything with a kind of its own) were told to the others under the name their data
+  carries ("map_osbrook"), and that name is no object's: the game's loader took it for a weapon's key and made
+  nothing of the telling, so every change of such an item was lost until a full telling of the window, and a
+  container whose contents came as another game's telling came out short of them. Items are now named as the game's
+  own save names one (the object's name; only the one bare o_inv_slot item - a weapon, whose kind the data carries -
+  by the idName in it), and the loader makes what was told. Where a telling still can't be made, ours that made way
+  for it goes back where it stood instead of being told of again in another cell and the cell said empty - which
+  had the item in both games' hands, or in neither. A change to what a cell holds where the item stayed in its
+  place - a like item put onto a stack, growing it - is now said as well, and a thing moved within the window says
+  the cell it left: both were unsaid before, the stack doubled and the item in both hands once a full telling had
+  both games remake it. A made item's data comes as it was sent and stays as it came (its uses left and its look put
+  back on the item itself), and an item that didn't live through being made is left out rather than remembered, so
+  the other game's copy is never taken for gone. Containers whose contents were saved under the old names heal the
+  next time either player closes them.
+- **Fixed: a container's contents could be undone by news of it that was older** - the place's owner's catch-up
+  snapshot taken before your close of it reached it could put back what you'd taken out and take out what you'd put
+  in, and two games closing the same chest at once could each be left with their own. Every piece of news of a
+  container's contents now carries a stamp, and a game takes news only if it's newer than what it holds of that
+  container: the last to close it decides, the same way in every game, and the owner's word stands only where nothing
+  newer is held.
+- **Fixed: two players moving things in one container at the same moment could duplicate them or lose them** - both
+  games held their own copy of everything in it, and a change said against stale news simply overwrote what a newer
+  change had already put there: two games putting into the same cell left only one of the two items, and two moving
+  the same item to different cells could end with it in both their pockets. A change now says what the cell held as
+  its sender believed it, so stale news is known stale: two words for one cell are settled the same way in every game
+  - whoever's slot is the earlier keeps the cell, and what the later had there moves aside (another cell of the
+  window, else the player's pockets, else the ground), never destroyed for losing its cell. Two games taking, or
+  swapping, the same item in the same moment settle as they did: the later slot's copy is taken back.
+- **Fixed: a chest closed just as the share between you flickered could lose its news for good** - the others' states
+  a moment behind, a room changing, the connection blipping, and what you'd put in was nowhere but your own game. A
+  close is now kept till it's gone: what's in it is read once its window is well shut, sent once the session carries
+  it, and said again when players come together, for whoever missed it. News that can't be put in its container yet
+  (off screen) is kept and tried until it goes in - of several, the newest kept - and only a container that will
+  never take it is, said in the log. Chests, barrels, tombs and cooking fires.
+- **Added: cooking fires and the caravan's storage are used together, not one player at a time** - another player
+  cooking at a fire no longer shuts your cooking window: many may cook at one fire at once, the pot and what's around
+  it going between the windows cell by cell (and settled the way containers' cells are, when two reach for the same
+  spot), what each left saved in the fire as each window closes - the last to close it deciding, by stamp. The
+  caravan's storage too: many may have it open at once (its four tabs shared like containers' cells, under keys of
+  their own), and what changes a tab outside any window - fodder taken for the horses, gold counted out - goes to the
+  others as it's noticed, instead of waiting for the one using it to come out. Protocol 58, so every player needs
+  this version.
+- **Added: the multiplayer settings have a tab of their own in the game's Settings menu** (Esc -> Settings), next to
+  the game's own tabs, as UI+ adds its "UI+": your name and name tags, party frames, and the host's port and player
+  limit. The tab places itself below whatever tabs are already in the column - the game's own and other mods' (MSL's,
+  UI+'s) - rather than a fixed slot, and its texts follow the game's language (English and Chinese). They're
+  still on the mod's page in the Mods window too, and both show the same settings.
+
 ## 0.7.0
 
 - **Fixed: a crash when a second player entered Mannshire** ("Unable to find any instance for object index '-4'", in

@@ -26,6 +26,7 @@ public sealed class MpTab : UIScrollArea
 
         ("World", new[] {
             "containerMutex",
+            "hostOnlySleep",
             "itemRetention",
             "turnMultiplier",
             "dayLength",
@@ -47,6 +48,7 @@ public sealed class MpTab : UIScrollArea
             "partyOffsetX",
             "partyOffsetY",
             "partyScale",
+            // ("Nameplates"),
             "name",
             "nameplateEnabled",
             "nameplateSize",
@@ -56,8 +58,6 @@ public sealed class MpTab : UIScrollArea
             "nameplateAlpha",
         }), (""),
 
-        // ("Nameplates"),
-        
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)

@@ -92,6 +92,11 @@ public sealed class MpSettings
     // language change gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial.)
     public ChoiceSetting SharedIntel { get; }
 
+    // Whether a bed only takes the host's sleep - the mod's older way (SleepSync): a client's is refused with a
+    // word, and they sleep when the host does, the sleep's vigor only for whoever stood beside its bed. Off (the
+    // default), anyone may sleep, and everyone sleeps with the sleeper. The host's word (ServerSettings).
+    public ToggleSetting HostOnlySleep { get; }
+
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
     // sets for everyone at the same move.
@@ -186,6 +191,7 @@ public sealed class MpSettings
         SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
             new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
+        HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;
@@ -221,6 +227,7 @@ public sealed class MpSettings
         _byKey["statusLength"] = StatusLength;
         _byKey["turnMultiplier"] = TurnMultiplier;
         _byKey["sharedIntel"] = SharedIntel;
+        _byKey["hostOnlySleep"] = HostOnlySleep;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

@@ -14,15 +14,18 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Clock;
 
-// Sleep in a shared world: anyone sleeps, and everyone sleeps with it.
-// - Any player's sleep (the host's, a client's - a bed is nobody's to refuse) fades every other player out with it
-//   ("<name> is sleeping..."), and when the sleeper wakes they fade back in at its clock - its hours are the world's.
-//   The host's clock is taken as it is; another player's only forward (its world kept ours while it slept, so its wake
-//   is behind ours at most by the last frames of play - and what it is behind, we don't take back).
+// Sleep in a shared world: anyone sleeps, and everyone sleeps with it - unless the host's rule "Only the host can
+// sleep" (ServerSettings) puts the older way back, a client's bed only saying no.
+// - Any player's sleep (the host's, a client's - a bed is nobody's to refuse while the rule lets them sleep) fades
+//   every other player out with it ("<name> is sleeping..."), and when the sleeper wakes they fade back in at its
+//   clock - its hours are the world's. The host's clock is taken as it is; another player's only forward (its world
+//   kept ours while it slept, so its wake is behind ours at most by the last frames of play - and what it is behind,
+//   we don't take back).
 // - Waking, everyone rests as the sleeper did, wherever they are (scr_lifeParamsUpdate: fatigue, health and energy
 //   restored, pain eased, hunger and thirst grown over the hours - the bed's own rates, nightmares' halving, a jail
 //   bed's plainer rest) and wakes with the vigor it gave (o_b_fresh: the same turns, and the same most; none after a
-//   poor bed or nightmares). Before, only the host could sleep, and only a client beside its bed woke with the vigor.
+//   poor bed or nightmares). The rule on, the vigor stays the sleeper's neighbours' alone, as it was before - the
+//   rest everyone's still.
 // - A time that jumps without a sleep (a fast travel: o_sleepController too) is sent the same way, without the fade
 //   or the rest.
 // - The sleeper gone with its sleep under way (a crash, a kick): out of the dark - its sleep went with it.
@@ -30,6 +33,7 @@ public sealed class SleepSync
 {
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<bool> _hostOnly;
     private readonly ModLocalization _texts;
     // The sleeper (any of us): the game's sleep (or travel) under way, and whether it's a sleep (the others faded).
     private bool _was, _sleeping;
@@ -45,17 +49,19 @@ public sealed class SleepSync
     private bool _faded;
     private RemotePlayer? _darkPlayer;
 
-    public SleepSync(ModContext context, Session session, Func<bool> inSharedWorld)
+    public SleepSync(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> hostOnlySleep)
     {
         _session = session;
         _inSharedWorld = inSharedWorld;
+        _hostOnly = hostOnlySleep;
         _texts = context.Localization;
         session.On<SleepPacket>(Receive);
         Scripts.scr_smoothSaveSleep.Before(context, call =>
         {
             // (A sleep - a bed's types, 0-5 - not the caravan's travel, 13 and 14, which goes through it too: its time
-            // comes as the sleeper's clock, without the fade.)
-            if (call.Args.Length >= 2 && call.Args[1].Kind == GmKind.Real && call.Args[1].AsReal is >= 0 and <= 5)
+            // comes as the sleeper's clock, without the fade. The rule on, only the host's is the world's to tell.)
+            if ((!_hostOnly() || _session.Mode == Session.SessionMode.Host)
+                && call.Args.Length >= 2 && call.Args[1].Kind == GmKind.Real && call.Args[1].AsReal is >= 0 and <= 5)
             {
                 _sleeping = true;
                 _sleptAt = OurPlayer.Place ?? "";
@@ -88,6 +94,20 @@ public sealed class SleepSync
             }
             return false;
         });
+        // (The rule on, a client's bed only says so - its hours would be its own, and the world's time is the host's.)
+        foreach (string bed in new[] { "c_bed_sleep", "c_bed_sleep_jail" })
+            context.OnCode($"gml_Object_{bed}_Other_10", before: (_, _) => Refused());
+    }
+
+    // The rule on, a client in the host's world at a bed: no.
+    private bool Refused()
+    {
+        if (!_hostOnly() || _session.Mode != Session.SessionMode.Client || !_inSharedWorld())
+            return false;
+        string host = _session.Players.FirstOrDefault(p => p.Slot == 0)?.Name ?? "the host";
+        Gm.AudioPlaySound(Sound.snd_mouse_skill_denied, 4);
+        Game.CallScript("scr_actionsLogAddMessage", default, _texts.Get("sleep.onlyHost", host));
+        return true;
     }
 
     public void Clear()
@@ -107,7 +127,8 @@ public sealed class SleepSync
             Unfade();
         // (A client's sleep is its own to tell: only in the host's world is it the world's sleep.)
         if (_session.Mode == Session.SessionMode.Idle || !_session.Connected
-            || (_session.Mode == Session.SessionMode.Client && !_inSharedWorld()))
+            || (_session.Mode == Session.SessionMode.Client && !_inSharedWorld())
+            || (_hostOnly() && _session.Mode != Session.SessionMode.Host))
         {
             _was = _sleeping = false;
             return;
@@ -129,6 +150,9 @@ public sealed class SleepSync
     {
         if (!_inSharedWorld())
             return;
+        // (The rule on, only the host's sleep is the world's - nobody else's clock or rest comes in.)
+        if (_hostOnly() && from.Slot != 0)
+            return;
         if (packet.Asleep)
         {
             // (Their sleep begun: into the dark with them, till they wake.)
@@ -143,10 +167,12 @@ public sealed class SleepSync
             WorldClock.ApplyClock(packet.Clock);
         else
             WorldClock.ApplyClockForward(packet.Clock);
-        // Everyone rests as the sleeper did, wherever they are: its hours at its bed's rates, its vigor too.
+        // Everyone rests as the sleeper did, wherever they are: its hours at its bed's rates. Its vigor too - the
+        // rule on, only whoever slept beside the sleeper's bed, as it was before the rule.
         if (StoneForge.Player.Exists && Rest(packet.Rest) is { } rest)
             Game.CallScript("scr_lifeParamsUpdate", default, rest.Select(r => (GmValue)r).ToArray());
-        if (packet.Vigor > 0 && StoneForge.Player.Exists)
+        bool beside = packet.Place.Length > 0 && OurPlayer.Place == packet.Place;
+        if (packet.Vigor > 0 && StoneForge.Player.Exists && (!_hostOnly() || beside))
             Game.CallScript("scr_modifier_change", default, StoneForge.Player.Instance, (int)GameObjectId.o_b_fresh, packet.Vigor, packet.VigorMax);
         Unfade();
     }

@@ -55,6 +55,7 @@
   "sharedIntel": "Shared intel",
   "sharedIntel.none": "None",
   "sharedIntel.partial": "Partial",
+  "hostOnlySleep": "Only the host can sleep",
   "dayLength": "Day length",
   "statusLength": "Status length",
   "serverSide.short": "[S]",
@@ -87,6 +88,7 @@
   "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share.",
   "turnMultiplier.tooltip": "How the day's length below is set. Auto: it is how many players are in the world now - with three, x3 - so a bigger party plays a longer day, and the multiplier moves as players come and go. Manual: the day's length slider below is the rule, whatever the party's size. The statuses' length is not touched by this.",
   "sharedIntel.tooltip": "How much of what the party senses is shared. None: everyone's eyes are their own - the game's own \"?\" (a noise, Pathfinder) alone. Partial: an enemy only another player sees or hears stands under the game's own \"?\" on your screen too. The host's rule: one for the whole game.",
+  "hostOnlySleep.tooltip": "When on, a bed only takes the host's sleep - the mod's older way: a client's is refused with a word and a sound, the others sleep when the host does, and the sleep's vigor goes only to whoever stood beside the bed. When off (the default), anyone may sleep, and everyone fades out with the sleeper and wakes at its clock, resting as it did.",
 
   "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
   "menu.mpTab": "Multiplayer",
@@ -229,5 +231,7 @@
   "turns.youDots": "A status effect burns your turns",
   "turns.dots": "{0}'s turns are burned by a status effect",
 
-  "sleep.other": "{0} is sleeping..."
+  "sleep.other": "{0} is sleeping...",
+
+  "sleep.onlyHost": "Only {0} can sleep - you'll sleep when they do."
 }

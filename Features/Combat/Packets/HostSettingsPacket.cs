@@ -10,13 +10,14 @@ namespace StoneshardMP.Features.Combat;
 // one (-1: never; "Player item retention"), whether a turn-burning status effect holds play in the turn phase
 // ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day length",
 // "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
-// players in the world now - or 1 manual, the lengths as they stand), and how much of what players sense is
-// shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees). All are the server's to
+// players in the world now - or 1 manual, the lengths as they stand), how much of what players sense is
+// shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), and whether a bed only
+// takes the host's sleep ("Only the host can sleep"). All are the server's to
 // set, so every game runs them as the host has them; the host sends this when a setting changes and to each
 // player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool PlayerInterceptProjectiles,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
-    int TurnMultiplier, int SharedIntel) : IPacket
+    int TurnMultiplier, int SharedIntel, bool HostOnlySleep) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -33,6 +34,7 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         writer.Write(StatusLength);
         writer.Write(TurnMultiplier);
         writer.Write(SharedIntel);
+        writer.Write(HostOnlySleep);
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
@@ -44,5 +46,6 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         DayLength: reader.ReadSingle(),
         StatusLength: reader.ReadSingle(),
         TurnMultiplier: reader.ReadInt32(),
-        SharedIntel: reader.ReadInt32());
+        SharedIntel: reader.ReadInt32(),
+        HostOnlySleep: reader.ReadBoolean());
 }

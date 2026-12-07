@@ -120,13 +120,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
         // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
-        // the two lengths and their mode (automatic by the players now, or manual), and how much of what players
-        // sense is shared, are the server's to set, and every game runs them as the host has them - the host's
-        // word put into the settings themselves as it's heard (ServerSettings).
+        // the two lengths and their mode (automatic by the players now, or manual), how much of what players
+        // sense is shared, and whether only the host may sleep, are the server's to set, and every game runs
+        // them as the host has them - the host's word put into the settings themselves as it's heard
+        // (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            settings.SharedIntel, context.Log);
+            settings.SharedIntel, settings.HostOnlySleep, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -187,8 +188,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
-        // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock.
-        _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);
+        // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock - unless the host's rule keeps
+        // sleep to the host alone ("Only the host can sleep").
+        _sleep = new SleepSync(context, _session, () => _join.InSharedWorld, () => _serverRules.HostOnlySleep);
         // Recipes and schematics are the party's: one player learning one teaches everyone.
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.

@@ -12,7 +12,12 @@ releases them: the release workflow titles that section with the version, sets i
   and energy restored, pain eased, hunger and thirst grown - the bed's own rates), and the vigor a good bed gives is
   everyone's, not only whoever stood beside it. A sleeper gone with its sleep under way (a crash, a kick) takes the
   dark with it instead of holding everyone in it. And a client's fast travel now moves the whole world's clock, as the
-  host's does, instead of being taken back by the next tick. Protocol 66, so every player needs this version.
+  host's does, instead of being taken back by the next tick. Protocol 67, so every player needs this version.
+- **New host rule: "Only the host can sleep" (off by default)** - the older way back, at the host's word. When on, a
+  bed only takes the host's sleep: a client's is refused with a word and a sound, the others sleep when the host does,
+  and the sleep's vigor goes only to whoever stood beside the bed. When off, anyone may sleep, as the bullet above has
+  it. The rule rides the host's rules packet (HostSettingsPacket) - one word for the whole game, shown on every
+  player's settings page. Protocol 67, so every player needs this version.
 - **With "Allow teamkill" off, a player's own blow at another player works nothing out now**: the game's damage
   calculation is refused on their stand-in - no number shows over it, and with nothing dealt, no health comes off
   it, no blood, no hit sound - and plain damage reaching it without a calculation (a bleed or poison still ticking

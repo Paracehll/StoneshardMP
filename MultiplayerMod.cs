@@ -143,9 +143,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
         // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
         _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
-        // Combat where players are together: fights, noise, Determination's strikes.
+        // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
+        // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
-            () => _join.InSharedWorld);
+            () => _join.InSharedWorld, () => settings.AllowTeamkill.Value);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
         _players.JustSwapped = unit => _combat.JustSwapped(unit);

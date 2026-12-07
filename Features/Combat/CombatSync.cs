@@ -58,6 +58,12 @@ namespace StoneshardMP.Features.Combat;
 //   (scr_simple_damage - where every skill, spell, summon and thrown hit ends; an attack's own hit is counted above) - its
 //   source our player, our summon, or anything of theirs (the spell, the skill, the projectile: its owner) - goes to the
 //   owner as a hit, as an attack's does. The effects such things put on it go too: theirs, not only an attack's.
+// - Players harming players: the same paths, watched wherever the harm lands (a stand-in of theirs in our game). One of
+//   the place's units' doing is PvE and always goes to the player it reached; a player's own doing goes only when the
+//   "Allow teamkill" setting is on, at the hand that dealt it and refused by a receiver whose setting is off. Its
+//   damage goes as a hit whose attacker is -1 (a player, no roster id to name); a status effect as its own packet.
+// - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: where the spell
+//   moved their stand-in, they're told, and their game puts their real character there (their state carries it on).
 // (Still to come: players knocked out.)
 public sealed class CombatSync
 {
@@ -80,6 +86,10 @@ public sealed class CombatSync
     private readonly FrameLogSync _frameLog;
     private readonly SoundSync _sounds;
     private readonly Func<bool> _inSharedWorld;
+    // Whether an attack or a spell that reaches another player may harm them (the "Allow teamkill" setting).
+    // Off, our harm passes through their stand-in untouched - only the movement spells still take them, and
+    // a status or damage another player sends is refused on arrival. On, both go to their game as packets.
+    private readonly Func<bool> _allowTeamkill;
     // Follower: attacks under way (one may start inside another: a counterattack), each on one of the owner's units with
     // its health before - or null, an attack on anything else.
     private readonly Stack<(Instance Target, long HostId, double Health)?> _attacks = new();
@@ -115,7 +125,7 @@ public sealed class CombatSync
     private readonly Stack<PendingAttack?> _pendingAttacks = new();
 
     public CombatSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld)
+        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld, Func<bool> allowTeamkill)
     {
         _context = context;
         _session = session;
@@ -125,6 +135,7 @@ public sealed class CombatSync
         _frameLog = frameLog;
         _sounds = sounds;
         _inSharedWorld = inSharedWorld;
+        _allowTeamkill = allowTeamkill;
         Scripts.scr_attack.Before(context, call =>
         {
             if (AttackOnPlayer(call, out PendingAttack? pending))
@@ -176,8 +187,15 @@ public sealed class CombatSync
                 _tracing++;
                 return false;
             },
-            after: (_, _) =>
+            after: (exchange, _) =>
             {
+                // (The swap moved both of its targets - whichever of them is another player's stand-in is taken
+                // along for real: told where they now stand here.)
+                if (exchange.Exists && exchange.Get("target_array").AsArray is { } targets)
+                {
+                    for (int i = 0; i < targets.Length && i < 2; i++)
+                        SendStandInTeleport(targets[i]);
+                }
                 _swapping = Math.Max(0, _swapping - 1);
                 _tracing = Math.Max(0, _tracing - 1);
                 End();
@@ -194,8 +212,11 @@ public sealed class CombatSync
                     _tracing++;
                     return false;
                 },
-                after: (_, _) =>
+                after: (mark, _) =>
                 {
+                    // (The mark took its target - another player's stand-in: they're taken along for real, told
+                    // where they now stand here.)
+                    SendStandInTeleport(mark.Get("target"));
                     _tracing = Math.Max(0, _tracing - 1);
                     End();
                 });
@@ -251,6 +272,8 @@ public sealed class CombatSync
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
         session.On<StandInHitPacket>(ReceivePlayerHit);
+        session.On<PlayerEffectPacket>(ReceivePlayerEffect);
+        session.On<PlayerTeleportedPacket>(ReceiveTeleport);
         session.On<SummonAttackedPacket>(ReceiveSummonAttack);
         session.On<UnitKilledPacket>(ReceiveKill);
         session.On<HealthChangePacket>(ReceiveHealthChange);
@@ -322,13 +345,49 @@ public sealed class CombatSync
             target["HP"] = health;
     }
 
+    // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
+    private bool IsStandIn(Instance unit)
+        => !unit.IsNone && unit.Exists && unit.Get("object_index").AsInt == _players.ObjectIndex;
+
+    // Another player's stand-in (their character's, or a summon's): the slot it belongs to, or none - not a stand-in,
+    // or our own.
+    private int? StandInSlotOf(GmValue unit)
+    {
+        Instance target = Instance.Of(unit);
+        if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
+            return null;
+        GmValue slot = target.Get("mp_slot");
+        if (slot.IsUndefined || slot.AsInt == _session.Slot)
+            return null;
+        return (int)slot.AsInt;
+    }
+
+    // A status effect of ours on another player's stand-in, as a packet to them (their game puts it on their real
+    // character - or their summon). The effect by its object's name, the duration it got, its stage, as the unit
+    // effects go (UnitEffectPacket). Teamkill gating is the callers': they know whose hand dealt it.
+    private void SendPlayerEffect(GmValue effect, GmValue duration, GmValue stage, int slot, Instance standIn, bool refresh)
+    {
+        string name = Gm.ObjectGetName(effect.AsInt);
+        double length = duration.AsReal;
+        double stacks = stage.IsUndefined ? 1 : stage.AsReal;
+        GmValue summon = standIn.Get("mp_summon");
+        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
+        _session.Send(new PlayerEffectPacket(name, (float)length, (float)stacks, refresh, summonId), slot);
+        _context.Log($"Put {name} ({length}) on {_session.Players.First(p => p.Slot == slot).Name}"
+            + $"{(summonId >= 0 ? $" (summon {summonId})" : "")}");
+    }
     // Owner: plain damage to one of our players' stand-ins - the path a projectile, a spell or a thrown item takes, where
     // no scr_attack is called (AttackOnPlayer only sees attacks). Their stand-in is in the "Player" faction and has a
     // mp_slot; a summon's stand-in carries its summon's id as well. The damage is the game's final figure, worked out
-    // against the stand-in, so it's that figure the player's own game takes.
+    // against the stand-in, so it's that figure the player's own game takes. Whichever game the damage is dealt in
+    // sends it: the owner's (its units, its player), or any other player's whose spell landed on a stand-in here.
+    // Who dealt it decides what it takes: one of the place's units (a roster id, PvE - always sent, teamkill has no
+    // say in it), or one of us (UnitId of -1, no roster id to name us by) - ours only when teamkill is on.
+    private const long PlayerAttacker = -1;
+
     private (Instance, double, int, long, long)? StandInHitStarted(ScriptCall call)
     {
-        if (!Owning || !Gm.InGame || !_inSharedWorld() || call.Args.Length < 2)
+        if (!Gm.InGame || !_inSharedWorld() || call.Args.Length < 2)
             return null;
         Instance target = Instance.Of(call.Args[0]);
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
@@ -337,9 +396,15 @@ public sealed class CombatSync
         if (slot.Kind != GmKind.Real || slot.AsInt == _session.Slot)
             return null;
         GmValue summon = target.Get("mp_summon");
-        long summonId = summon.Kind == GmKind.Real ? (long)summon.AsReal : -1;
-        if (AttackerId(call.Self) is not { } unitId)
-            return null;
+        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
+        long unitId = AttackerId(call.Self) ?? PlayerAttacker;
+        if (unitId == PlayerAttacker)
+        {
+            // (A player's doing: the owner's own spell, a follower's on a stand-in before them. Harm to another
+            // player is theirs to permit - the setting of the hand that dealt it.)
+            if (!IsOursDeep(call.Self) || !_allowTeamkill())
+                return null;
+        }
         return (target, target.Get("HP").AsReal, slot.AsInt, summonId, unitId);
     }
 
@@ -373,7 +438,8 @@ public sealed class CombatSync
             return;
         _session.Send(new StandInHitPacket(hit.UnitId, (float)damage, hit.SummonId), hit.Slot);
         string on = hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "";
-        _context.Log($"{_session.Players.First(p => p.Slot == hit.Slot).Name} took {damage} damage from our unit {hit.UnitId}{on}");
+        string by = hit.UnitId == PlayerAttacker ? "from us" : $"from our unit {hit.UnitId}";
+        _context.Log($"{_session.Players.First(p => p.Slot == hit.Slot).Name} took {damage} damage {by}{on}");
     }
 
     // Whether an owner as the game keeps it (an instance, its id, or an object - Handles.Owner) is our player, our summon
@@ -557,14 +623,18 @@ public sealed class CombatSync
         finally { _hostsAttack--; }
     }
 
-    // Follower: one of the owner's units hit us (or our summon) with a projectile, a spell or a thrown item - no attack
-    // was made, so there's nothing to replay: the owner sends the damage its game worked out, and our real character
-    // takes it, as the stand-in would have if it had our health and armour. Not sent back: we're not the owner's unit.
+    // One of the others hit us (or our summon) with a projectile, a spell or a thrown item - no attack was made, so
+    // there's nothing to replay: they send the damage their game worked out, and our real character takes it, as the
+    // stand-in would have if it had our health and armour. Two kinds of hand: one of the place's units (a roster id -
+    // the owner's game, PvE, always taken), or another player's own doing (UnitId of -1: their character, or something
+    // of theirs - harm, taken only when our teamkill setting permits it). Not sent back: we're not a unit of theirs.
     private void ReceivePlayerHit(RemotePlayer from, StandInHitPacket hit)
     {
-        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame)
+        if (!_inSharedWorld() || !Gm.InGame)
             return;
-        Instance unit = _areaUnits.LocalOf(hit.UnitId);
+        if (hit.UnitId == PlayerAttacker && !_allowTeamkill())
+            return;
+        Instance unit = hit.UnitId == PlayerAttacker ? _players.UnitOf(from.Slot) : _areaUnits.LocalOf(hit.UnitId);
         Instance target = hit.SummonId >= 0 ? Instance.FromId((int)hit.SummonId) : OurPlayer.Instance;
         if (unit.IsNone || target.IsNone || !target.Exists
             || (hit.SummonId >= 0 && !SummonSync.IsOurs(target)))
@@ -581,12 +651,82 @@ public sealed class CombatSync
                 // arrive on a FrameLogPacket.
                 using (_frameLog.SuppressCapture())
                     _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Hit(target, hit.Damage, unit));
-                _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
+                _context.Log($"Hit by {(hit.UnitId == PlayerAttacker ? from.Name : $"unit {hit.UnitId} (the owner's)")} "
+                    + $"without an attack: {hit.Damage} damage"
                     + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
             }
             finally { _hostsAttack--; }
         }
     }
+
+    // Another player's spell or skill put a status effect on our stand-in: our real character takes it - a new one,
+    // or a refresh - as the owner's units' effects do (ReceiveEffect). Sent only by a player whose teamkill setting
+    // is on; refused when ours is off: a status effect is harm, and harm is what teamkill permits.
+    private void ReceivePlayerEffect(RemotePlayer from, PlayerEffectPacket effect)
+    {
+        if (!_inSharedWorld() || !Gm.InGame || !_allowTeamkill())
+            return;
+        Instance target = effect.SummonId >= 0 ? Instance.FromId((int)effect.SummonId) : OurPlayer.Instance;
+        if (target.IsNone || !target.Exists || (effect.SummonId >= 0 && !SummonSync.IsOurs(target)))
+            return;
+        if (effect.Refresh)
+            UnitEffects.Refresh(effect.Effect, target, effect.Duration, (int)effect.Stage);
+        else
+            UnitEffects.Create(effect.Effect, target, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+        _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on us"
+            + $"{(effect.SummonId >= 0 ? $" (summon {effect.SummonId})" : "")}{(effect.Refresh ? " (a refresh)" : "")}");
+    }
+
+    // ---- a movement spell taking another player along ----
+
+    // Caster: our spell (Wormhole's mark, Planar Exchange) has just moved one of the targets, and it's another
+    // player's stand-in: tell them where they now stand in our game. Sent whatever the teamkill setting is -
+    // these spells trade places, they don't harm. Their game puts their real character there, and their own
+    // state sync carries the move to everyone else.
+    private void SendStandInTeleport(GmValue unit)
+    {
+        if (!_inSharedWorld() || !Gm.InGame || StandInSlotOf(unit) is not { } slot)
+            return;
+        // (A summon's stand-in: the spell moved the summon, not its caster's character - the caster's game runs
+        // their summons and puts it where it will; only a player's own character is told where it now stands.)
+        if (!Instance.Of(unit).Get("mp_summon").IsUndefined)
+            return;
+        Cell cell = Units.CellOf(Instance.Of(unit));
+        _session.Send(new PlayerTeleportedPacket(OurPlayer.Place ?? "", (short)cell.X, (short)cell.Y), slot);
+        _context.Log($"{_session.Players.First(p => p.Slot == slot).Name} was taken by our magic to {cell}");
+    }
+
+    // Their side of it: onto the cell their stand-in was moved to here. The same move the game's own teleports
+    // make (scr_change_coordinat: the grids, the tile's effects), our character's walk left to finish - a swap
+    // yanks a walking character, but a player's walk is their own: ours going on, the teleport missed, and said so.
+    private void ReceiveTeleport(RemotePlayer from, PlayerTeleportedPacket packet)
+    {
+        if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || Rooms.IsChanging)
+            return;
+        Instance me = OurPlayer.Instance;
+        if (me.IsNone || OurPlayer.Place is not { } place || packet.Place != place)
+            return;
+        Cell mine = Units.CellOf(me), theirs = new(packet.CellX, packet.CellY);
+        if (theirs == mine)
+            return;
+        if (!IdleHere(me))
+        {
+            _context.Log($"{from.Name}'s magic tried to take us to {theirs} - we were busy, and stayed put");
+            return;
+        }
+        if (!Units.CanTake(me, theirs))
+        {
+            _context.Log($"{from.Name}'s magic tried to take us to {theirs}, which isn't free here");
+            return;
+        }
+        Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
+        _context.Log($"{from.Name}'s magic took us to {theirs}");
+    }
+
+    // Standing still: no path, not moving, on its cell, free to move (Follow's, for our own player here).
+    private static bool IdleHere(Instance me)
+        => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
+            && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
 
     // ---- what else a follower's actions do to the owner's units ----
 
@@ -675,6 +815,14 @@ public sealed class CombatSync
             return;
         // (Ours: inside our action, or given by something of ours - our player, our summon, their spell or skill.)
         bool ourOwn = (call.Args.Length > 3 && IsOursDeep(call.Args[3])) || IsOursDeep(call.Self);
+        // (On another player's stand-in - our spell's stun on them: theirs to have, when teamkill is on. Their game
+        // puts it on their real character, whose own state sync shows it to everyone.)
+        if ((_ourActions > 0 || ourOwn) && _allowTeamkill() && StandInSlotOf(call.Args[2]) is { } targetSlot)
+        {
+            SendPlayerEffect(call.Args[0], call.Args[1], call.Args.Length > 4 ? call.Args[4] : default, targetSlot,
+                Instance.Of(call.Args[2]), refresh: false);
+            return;
+        }
         if ((_ourActions == 0 && !ourOwn) || Ours(call.Args[2]) is not var (copy, hostId))
             return;
         string name = Gm.ObjectGetName(call.Args[0].AsInt);
@@ -686,6 +834,14 @@ public sealed class CombatSync
     // made it): the owner does the same to the real one.
     private void EffectRefreshed(ScriptCall call)
     {
+        // (A refresh of ours on another player's stand-in: theirs to have, when teamkill is on.)
+        if ((_ourActions > 0 || IsOursDeep(call.Self)) && _allowTeamkill() && call.Args.Length >= 3
+            && StandInSlotOf(call.Args[1]) is { } targetSlot)
+        {
+            SendPlayerEffect(call.Args[0], call.Args[2], call.Args.Length > 3 ? call.Args[3] : default, targetSlot,
+                Instance.Of(call.Args[1]), refresh: true);
+            return;
+        }
         if ((_ourActions == 0 && !IsOursDeep(call.Self)) || call.Args.Length < 3 || Ours(call.Args[1]) is not var (copy, hostId))
             return;
         string name = Gm.ObjectGetName(call.Args[0].AsInt);

@@ -24,9 +24,9 @@ public sealed class CombatFeature
     private readonly FriendlyFire _friendlyFire;
 
     public CombatFeature(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld)
+        FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld, Func<bool> allowTeamkill)
     {
-        _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, sounds, inSharedWorld);
+        _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, sounds, inSharedWorld, allowTeamkill);
         _noise = new NoiseSync(context, session, ownership, players, inSharedWorld);
         _markStrikes = new MarkStrikes(context);
         _targeting = new EnemyTargeting(context, ownership, players, inSharedWorld);

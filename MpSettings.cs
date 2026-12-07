@@ -20,6 +20,10 @@ public sealed class MpSettings
     public SliderSetting MaxPlayers { get; }
     public ToggleSetting ShowNames { get; }
     public ToggleSetting PartyFrames { get; }
+
+    // The day's clock over the party frames: the game's 24 hours as the turn multiplier has them, its tooltip
+    // the day's progress in turns. A look of our own - what one screen shows is not the session's to set.
+    public ToggleSetting ShowClock { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
     // Where the frames sit (the game's own place is the screen's right edge, from the top).
@@ -71,6 +75,28 @@ public sealed class MpSettings
     // (ServerSettings): one rule for the session, wherever the drops are made.
     public NumberSetting ItemRetention { get; }
 
+    // Whether a status effect that burns turns (a bleed, a burn, a poison...) holds play in the turn phase while
+    // anyone here has one (TurnReasons.Dots): another player's moves then can't hurry the world through its turns
+    // and skip the effect's ticks. On by default - the fix for a bleed ticking away whole turns while the party
+    // hurried somewhere - and the host's word (ServerSettings): the session's phases are everyone's.
+    public ToggleSetting DotForcesTurns { get; }
+
+    // How much of what players sense is shared (SenseSync), the host's word (ServerSettings): none; partial - the
+    // game's own "?" over an enemy only another player sees or hears; or full - what another player sees shows
+    // plainly, their vision counted with ours. (ChoiceSetting saves by the option's text, so a language change
+    // gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial, 2 full.)
+    public ChoiceSetting SharedIntel { get; }
+
+    // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
+    // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
+    // sets for everyone at the same move.
+    public SliderSetting DayLength { get; }
+
+    // How many turns the long-lasting statuses take, over their own (StatusLength stretches the food, prayers,
+    // drugs, medicines, trainings, the sleep's vigor and their kin where they're made): so a meal outlasts a
+    // longer day by the same share as it always did. The host's word.
+    public SliderSetting StatusLength { get; }
+
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
@@ -89,6 +115,7 @@ public sealed class MpSettings
         MaxPlayers.Format = value => $"{value:0}";
         ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
+        ShowClock = settings.Toggle("showClock", texts.Get("showClock"), true, texts.Get("showClock.tooltip"));
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
         PartyOffsetX = settings.Slider("partyOffsetX", texts.Get("partyOffsetX"), 0, min: -900, max: 0, step: 1, tooltip: texts.Get("partyOffsetX.tooltip"));
@@ -132,6 +159,18 @@ public sealed class MpSettings
         PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
+        DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
+        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("dayLength.tooltip")));
+        DayLength.Format = value => $"{value:0.0}x";
+        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("statusLength.tooltip")));
+        StatusLength.Format = value => $"{value:0.0}x";
+        // (The options' order is the rule's meaning: 0 automatic, 1 manual - ServerSettings reads the index.)
+        TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
+            new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
+            defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
+        SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
+            new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial"), texts.Get("sharedIntel.full") },
+            defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -140,6 +179,7 @@ public sealed class MpSettings
         _byKey["maxPlayers"] = MaxPlayers;
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
+        _byKey["showClock"] = ShowClock;
         _byKey["partyOffsetX"] = PartyOffsetX;
         _byKey["partyOffsetY"] = PartyOffsetY;
         _byKey["partyScale"] = PartyScale;
@@ -160,6 +200,11 @@ public sealed class MpSettings
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
+        _byKey["dotForcesTurns"] = DotForcesTurns;
+        _byKey["dayLength"] = DayLength;
+        _byKey["turnMultiplier"] = TurnMultiplier;
+        _byKey["statusLength"] = StatusLength;
+        _byKey["sharedIntel"] = SharedIntel;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

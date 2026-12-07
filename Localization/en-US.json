@@ -175,6 +175,6 @@
   "turns.onFire": "{0} is on fire",
 
   "sleep.other": "{0} is sleeping...",
-  "allowTeamkill.tooltip": "[Server Side] When on, an attack or a spell that reaches another player deals damage or puts a status effect on them. When off, players cannot be harmed - but movement spells (Wormhole, Planar Exchange) still take them along. Auto-targeting never locks onto players either way. The host's setting is the session's: every player's game runs it as the host has it.",
+  "allowTeamkill.tooltip": "[Server Side] When on, an attack or a spell that reaches another player deals damage or puts a status effect on them - and they can be attacked directly: left-click one for a melee blow, or for a ranged shot locked onto the cell they stand on, as with any enemy. When off, players cannot be harmed or attacked - but movement spells (Wormhole, Planar Exchange) still take them along. Auto-targeting never locks onto players either way. The host's setting is the session's: every player's game runs it as the host has it.",
   "playerInterceptProjectiles.tooltip": "[Server Side] When on, a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) can take a player standing on its line of fire as its target, as it does any unit. When off, shots that weren't aimed at a player's cell pass them by - and a stray miss never picks one either. The host's setting is the session's: every player's game runs it as the host has it."
 }

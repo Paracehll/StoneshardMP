@@ -40,7 +40,6 @@
   "nameplateColor.tooltip": "名牌文字的顏色，十六進制（預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
   "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。",
-
   "menu.hostGame": "主持遊戲",
   "menu.joinGame": "加入遊戲",
   "menu.joinFriend": "加入好友",
@@ -55,17 +54,14 @@
   "menu.stopHosted": "已停止主持",
   "menu.leftGame": "已離開遊戲",
   "menu.disconnected": "已斷線",
-
   "join.title": "加入遊戲 - 主機的位址（連接埠 {0}）：",
   "button.join": "加入",
   "button.cancel": "取消",
   "button.refresh": "重新整理",
   "button.disconnect": "斷線",
-
   "steam.title": "加入好友",
   "steam.notRunning": "Steam 未執行。",
   "steam.noFriends": "目前沒有好友在主持遊戲。",
-
   "session.notConnected": "未連線",
   "session.cantHost": "無法主持 - 連接埠 {0} 是否已被佔用？",
   "session.hosting": "正在連接埠 {0} 主持 - 等待玩家",
@@ -92,7 +88,6 @@
   "session.left": "{0} 離開了",
   "session.receiveFailed": "封包接收失敗：{0}",
   "session.networkError": "網路錯誤（{0}）：{1}",
-
   "follow.menu": "跟隨",
   "follow.menu.stop": "停止跟隨",
   "follow.hover": "跟著 {0} 走，點擊任意處即可停止",
@@ -107,7 +102,6 @@
   "follow.log.exitDoor": "跟著 {0} 經由 {1} 離開",
   "follow.log.exitEdge": "跟著 {0} 走出區域邊緣",
   "follow.them": "對方",
-
   "players.yourGame": "你的遊戲",
   "players.inGame": "遊戲中",
   "players.count": "{0} 位玩家",
@@ -133,7 +127,6 @@
   "players.character.pending": "角色：待選定存檔",
   "players.character.new": "新角色",
   "players.character.named": "{0} - 等級 {1}",
-
   "world.theHost": "主機",
   "world.returning": "正在回到你最後的存檔...",
   "world.returningTo": "正在回到 {0} 最後的存檔...",
@@ -150,7 +143,6 @@
   "world.joining": "正在加入 {0} 的世界",
   "world.inWorld": "在 {0} 的世界中",
   "world.characterMade": "角色已建立 - 正在加入 {0} 的世界...",
-
   "death.respawn": "重生",
   "death.load": "載入",
   "death.load.tooltip": "載入存檔。你世界中的所有人都會與你一起載入，如同該存檔所保存的狀態。",
@@ -159,7 +151,6 @@
   "death.respawn.client": "回到 {0} 最後存檔時你的狀態。你之後取得的一切（隨身或穿著）都掉落在你死亡之處。",
   "death.disconnect.host": "停止主持且不存檔：世界維持你最後存檔時的狀態 - 對所有人都一樣。",
   "death.disconnect.client": "離開遊戲。下次加入時，你會以最後存檔時的狀態回來。",
-
   "party.showFrames": "顯示隊伍狀態",
   "party.hideFrames": "隱藏隊伍狀態",
   "party.frame.level": "等級 {0}",
@@ -168,7 +159,6 @@
   "party.frame.unconscious": "昏迷",
   "party.frame.noWord": "無音訊",
   "party.frame.notInWorld": "尚未進入世界",
-
   "turns.yourTurn": "你的回合",
   "turns.enemiesTurn": "敵人的回合",
   "turns.playerTurn": "{0}的回合",
@@ -177,7 +167,6 @@
   "turns.bleedingOut": "{0} 正在失血過多",
   "turns.youOnFire": "你身上著火了",
   "turns.onFire": "{0} 身上著火了",
-
   "sleep.other": "{0} 正在睡覺...",
-  "allowTeamkill.tooltip": "開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態。關閉時其他玩家不會受到傷害或異常，但位移法術（蟲洞、維度錯換）仍能對他們生效。無論開關，自動鎖定都不會鎖定玩家。"
+  "allowTeamkill.tooltip": "[伺服端] 開啟後，攻擊或法術命中其他玩家時會造成傷害或附加異常狀態，也可以直接攻擊玩家：對其點擊左鍵即可近戰揮擊，或讓遠程射擊鎖定其所在格子，如同對待其他敵人。關閉時其他玩家不會受到傷害或異常，也無法被攻擊，但位移法術（蟲洞、維度錯換）仍能對他們生效。無論開關，自動鎖定都不會鎖定玩家。以主機的設定為準：所有玩家的遊戲都依照主機的設定運作。"
 }

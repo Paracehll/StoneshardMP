@@ -10,8 +10,8 @@ using DevAction = StoneshardMP.Features.Dev.DevPanel.Action;
 
 namespace StoneshardMP.Features.Dev;
 
-// StoneshardMP's dev tools - only for the mod's contributors (mod.json's "contributors", StoneForge's IsContributor):
-// Ctrl+Shift+M opens a window at the right of the screen, on the menu and in the game. Its tabs:
+// StoneshardMP's dev tools - Ctrl+Shift+M opens a window at the right of the screen, on the menu and in the game,
+// for anyone (a window of looks and tests, its actions' word is this game's alone). Its tabs:
 // - Session: who's connected, their versions, pings, places, how fresh their state is; our slot and status.
 // - Area: the place we're in - its owner, who follows, and each feature's state (what it's holding, waiting for).
 // - Inspect: the unit under the mouse (or one pinned) - its object, cell, health, AI state, sync ids - and the ground
@@ -36,7 +36,6 @@ public sealed class DevTools
     private readonly DevPanel _panel;
     private readonly DesyncCheck _desync;
     private readonly DevOverlay _overlay;
-    private bool? _contributor;
     private Instance _pinned;
 
     public DevTools(ModContext context, DevHooks hooks)
@@ -54,16 +53,9 @@ public sealed class DevTools
         };
     }
 
-    private bool Contributor => _contributor ??= _context.IsContributor;
-
     public void Tick()
     {
         if (!(Keyboard.Down(Keyboard.Control) && Keyboard.Down(Keyboard.Shift) && Keyboard.Pressed('M')))
-            return;
-        // (Asked again each time while it says no: Steam may not have been ready.)
-        if (_contributor == false)
-            _contributor = null;
-        if (!Contributor)
             return;
         _panel.Visible = !_panel.Visible;
         _panel.Open(_panel.Tab);
@@ -121,6 +113,7 @@ public sealed class DevTools
                 actions.Add(new("Resync area", Resync, "Drop what every feature holds for this place: each asks the owner again"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
                 actions.Add(new("Pass a turn", () => { Turns.PassWorld(); DevLog.Add("Passed a world turn"); }, "One idle world turn, as a walked tile gives"));
+                actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player in this game (ours, and the stand-ins' mirrors)"));
                 foreach (var player in _hooks.Session.Players.OrderBy(p => p.Slot))
                     actions.Add(new($"To {Clip(player.Name, 10)}", () => TeleportTo(player), $"Teleport next to {player.Name} (same place only)"));
                 break;
@@ -290,6 +283,27 @@ public sealed class DevTools
     {
         _hooks.Resync();
         DevLog.Add($"Resynced {_hooks.Ownership.Place} ({_hooks.Ownership.Role})");
+    }
+
+    // Every player unit in this game - ours, and each other player's stand-in - with its statuses taken off
+    // (UnitEffects.RemoveAll: its buffs, and the game's states pointing at it, with their Destroy events). A
+    // debug wipe of the mirrors this game holds: each player's own game keeps its own, and the next combat's
+    // effects land as they land.
+    private void ClearStatuses()
+    {
+        int cleared = 0;
+        if (!OurPlayer.Instance.IsNone)
+        {
+            UnitEffects.RemoveAll(OurPlayer.Instance);
+            cleared++;
+        }
+        foreach (RemotePlayer player in _hooks.Session.Players)
+            if (_hooks.Players.UnitOf(player.Slot) is { IsNone: false } standIn && standIn.Exists)
+            {
+                UnitEffects.RemoveAll(standIn);
+                cleared++;
+            }
+        DevLog.Add($"Statuses cleared on {cleared} player unit(s) in this game");
     }
 
     private void SetDelay(int ms)

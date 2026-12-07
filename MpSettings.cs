@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using StoneForge;
+using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
 
 namespace StoneshardMP;
 
@@ -19,16 +21,14 @@ public sealed class MpSettings
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
 
-    // Start Drafts (Not implemented yet)
-    // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
-    // public ChoiceSetting NameplateEnabled { get; }
-    // public SliderSetting NameplateSize { get; }
-    // public NumberSetting NameplateColor { get; }
-    // public SliderSetting NameplateAlpha { get; }
-    // Logging settings
-    // public ToggleSetting ShowOtherPlayersLogs { get; }
-    // End Drafts
+    // Nameplate settings
+    public ToggleSetting NameplateEnabled { get; }
+    public SliderSetting NameplateSize { get; }
+    public NumberSetting NameplateColor { get; }
+    public SliderSetting NameplateAlpha { get; }
 
+    // Logging settings
+    public ToggleSetting ShowOtherPlayersLogs { get; }
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -48,6 +48,17 @@ public sealed class MpSettings
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
+        // Nameplate settings group
+        NameplateEnabled = settings.Toggle("nameplateEnabled", texts.Get("nameplateEnabled"), true, texts.Get("nameplateEnabled.tooltip"));
+        NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
+        NameplateSize.Format = value => $"{value:0.0}x";
+        NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
+        NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
+        NameplateAlpha.Format = value => $"{value:0%}";
+
+        // Logging settings
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
         _byKey["joinAddress"] = JoinAddress;
@@ -56,6 +67,11 @@ public sealed class MpSettings
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
         _byKey["partyHidden"] = PartyHidden;
+        _byKey["nameplateEnabled"] = NameplateEnabled;
+        _byKey["nameplateSize"] = NameplateSize;
+        _byKey["nameplateColor"] = NameplateColor;
+        _byKey["nameplateAlpha"] = NameplateAlpha;
+        _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>
@@ -64,4 +80,8 @@ public sealed class MpSettings
         _byKey.TryGetValue(key, out var value);
         return value as T;
     }
+
+    /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>
+    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</returns>
+    public static string GetMenuText(string key) => Translation.Get(key);
 }

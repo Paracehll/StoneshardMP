@@ -25,6 +25,7 @@ public sealed class FrameLogSync
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<bool> _showOtherPlayersLogs;
     // Capture is off while we replay/apply another game's actions, or show the lines it
     // sent - otherwise the line we're showing would be captured and sent back as an echo.
     private bool _suppressing;
@@ -34,11 +35,12 @@ public sealed class FrameLogSync
     // The place this buffer is for; a new place starts it over.
     private string? _place;
 
-    public FrameLogSync(ModContext context, Session session, Func<bool> inSharedWorld)
+    public FrameLogSync(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> showOtherPlayersLogs)
     {
         _context = context;
         _session = session;
         _inSharedWorld = inSharedWorld;
+        _showOtherPlayersLogs = showOtherPlayersLogs;
         // Declared hookable at the top of this file.
         Scripts.scr_actionsLogUpdate.Before(context, Capture);
         _session.On<FrameLogPacket>(Receive);
@@ -175,7 +177,7 @@ public sealed class FrameLogSync
     // for the showing so we don't capture and re-send what we're showing.
     private void Receive(RemotePlayer from, FrameLogPacket packet)
     {
-        if (!Gm.InGame || !_inSharedWorld())
+        if (!Gm.InGame || !_inSharedWorld() || !_showOtherPlayersLogs())
             return;
         string? place = OurPlayer.State()?.Place;
         if (place is null || place != packet.Place)

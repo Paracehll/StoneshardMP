@@ -43,8 +43,7 @@ public sealed class SwapSync
             if (CanSwap(slot) is null)
                 return;
             menu.Add(Key, _ => Swap(slot), hover: $"Trade places with {NameOf(slot)}");
-            // (The game's word for it, as its menu has it: scr_create_context_menu's case "Swap" reads entry 65.)
-            menu.SetText(Key, Label());
+            menu.SetText(Key, MpSettings.GetMenuText("Swap Position"));
         });
         session.On<SwapPacket>(Receive);
     }
@@ -113,10 +112,8 @@ public sealed class SwapSync
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
 
-    // The game's word for the swap, as its menu texts have it.
-    private static string Label()
-        => Game.Global["context_menu"].AsDsList is { Count: > 65 } texts && texts[65].AsString.Length > 0
-            ? texts[65].AsString : "Swap";
+    // The display text for the swap option on the right-click menu.
+    private static string Label() => "Swap Position";
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? "them";
 }

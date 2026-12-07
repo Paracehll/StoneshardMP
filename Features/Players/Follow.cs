@@ -47,10 +47,12 @@ public sealed class Follow
             if (menu.Target.Get("object_index").AsInt != _players.ObjectIndex || menu.Target.Get("mp_slot") is not { Kind: GmKind.Real } slot)
                 return;
             string name = NameOf(slot.AsInt);
+            string followText = MpSettings.GetMenuText("Follow");
+            string stopText = MpSettings.GetMenuText("Stop following");
             if (_following == slot.AsInt)
-                menu.Add(Texts.Get("follow.menu.stop"), _ => Set(null), index: 0, hover: Texts.Get("follow.hover.stop", name));
+                menu.Add(stopText, _ => Set(null), index: 0, hover: $"Stop walking after {name}");
             else
-                menu.Add(Texts.Get("follow.menu"), _ => Set(slot.AsInt), index: 0, hover: Texts.Get("follow.hover", name));
+                menu.Add(followText, _ => Set(slot.AsInt), index: 0, hover: $"Walk after {name} wherever they go - click anywhere to stop");
         });
         // (Our player's Step: where the game moves it.)
         context.OnCode("gml_Object_o_player_Step_0", after: (self, _) => Step(self));

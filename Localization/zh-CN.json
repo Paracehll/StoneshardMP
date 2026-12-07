@@ -2,6 +2,7 @@
   "Follow": "跟隨",
   "Stop following": "停止跟隨",
   "Swap Position": "交換位置",
+  "swap.hover": "與 {0} 交換位置",
   "Multiplayer": "多人遊戲", 
   "MP": "多人遊戲",
   "World": "世界",

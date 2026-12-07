@@ -50,7 +50,7 @@ public sealed class MpSettings
 
         // Nameplate settings group
         NameplateEnabled = settings.Toggle("nameplateEnabled", texts.Get("nameplateEnabled"), true, texts.Get("nameplateEnabled.tooltip"));
-        NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
+        NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
         NameplateSize.Format = value => $"{value:0.0}x";
         NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
@@ -81,7 +81,4 @@ public sealed class MpSettings
         return value as T;
     }
 
-    /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>
-    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</returns>
-    public static string GetMenuText(string key) => Translation.Get(key);
 }

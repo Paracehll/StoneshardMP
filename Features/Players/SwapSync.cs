@@ -19,8 +19,6 @@ namespace StoneshardMP.Features.Players;
 //   on the menu).
 public sealed class SwapSync
 {
-    private const string Key = "mp_swap";
-
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly PlayerManager _players;
@@ -42,8 +40,10 @@ public sealed class SwapSync
             int slot = slotValue.AsInt;
             if (CanSwap(slot) is null)
                 return;
-            menu.Add(Key, _ => Swap(slot), hover: $"Trade places with {NameOf(slot)}");
-            menu.SetText(Key, _context.Localization.Get("Swap Position"));
+            // (The text at Add time: the menu's own key for the entry is made of the text, so a SetText after
+            // with the mod's own key found nothing, and the menu said the raw key - "mp_swap" - instead.)
+            menu.Add(_context.Localization.Get("Swap Position"), _ => Swap(slot),
+                hover: _context.Localization.Get("swap.hover", NameOf(slot)));
         });
         session.On<SwapPacket>(Receive);
     }
@@ -111,9 +111,6 @@ public sealed class SwapSync
     private static bool Idle(Instance me)
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
-
-    // The display text for the swap option on the right-click menu.
-    private static string Label() => "Swap Position";
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? "them";
 }

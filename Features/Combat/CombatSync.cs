@@ -65,10 +65,13 @@ namespace StoneshardMP.Features.Combat;
 //   the place's units' doing is PvE and always goes to the player it reached; a player's own doing goes only when the
 //   "Allow teamkill" setting is on, at the hand that dealt it and refused by a receiver whose setting is off. Its
 //   damage goes as a hit whose attacker is -1 (a player, no roster id to name); a status effect as its own packet.
-//   With the setting on a player is also a target like any enemy: their stand-in's click events run (a melee blow at
-//   them, a ranged shot locked onto the cell they stand on), and the attack is rolled here in full - the hand's game
-//   has the weapon, the skill and the crit - its damage and effects going to their game as a spell's do. Off, the
-//   stand-in's click events are skipped again and an attack on them is stopped here, as it always was.
+//   With the setting on a player is also a target like any enemy - but only in the game's attack-select mode
+//   (global.attack_mode_on: the ATTACK_MODE key - Ctrl by default - or the aggressive stance): in it their stand-in's
+//   click events run (a melee blow at them, a ranged shot locked onto the cell they stand on) and the attack is rolled
+//   here in full - the hand's game has the weapon, the skill and the crit - its damage and effects going to their game
+//   as a spell's do; the stand-in wears the game's attack highlight while the mode is held (PlayerManager's Draw - the
+//   game's own can't, the stand-in's look is never its compositor's to copy). Out of the mode, or with the setting
+//   off, the stand-in's click events are skipped again and an attack on them is stopped here, as it always was.
 // - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: where the spell
 //   moved their stand-in, they're told, and their game puts their real character there (their state carries it on).
 // (Still to come: players knocked out.)
@@ -275,18 +278,32 @@ public sealed class CombatSync
         });
         // (A stand-in is an ordinary enemy on its cell so the game's projectile and area lookups find it. Put the old
         // Unbreakable flag back for just its click events - the game's own early exits, including Shift-click
-        // inspection, then run as they always did - and let PlayerManager clear it on the next step. Teamkill on,
-        // a player is a target like any enemy: their click events run, so a left-click attacks them - the melee blow
-        // or the ranged shot locked onto their cell - and the right-click menu offers the game's own Attack.)
+        // inspection, then run as they always did - and let PlayerManager clear it on the next step. Teamkill on, a
+        // player is a target like any enemy only in the game's attack-select mode (MayAttackPlayers): in it their
+        // click events run, so a left-click attacks them - the melee blow or the ranged shot locked onto their cell -
+        // and the right-click menu offers the game's own Attack (the game leaves Attack off Unbreakable targets
+        // itself). Out of it, or teamkill off, they read as teamkill-off stand-ins: clicks and the Attack menu do
+        // nothing - Shift-click inspect and KO inspect still open, both marked before the flag ever matters.)
         void Unclickable(string script) => context.OnCode(script, before: (self, _) =>
         {
-            if (Gm.InGame && _inSharedWorld() && !_allowTeamkill() && IsStandIn(self))
+            if (Gm.InGame && _inSharedWorld() && IsStandIn(self) && !MayAttackPlayers)
                 self["Unbreakable"] = true;
             return false;
         });
         Unclickable("gml_Object_o_enemy_Mouse_4");
         Unclickable("gml_Object_o_enemy_Mouse_5");
         Unclickable($"gml_Object_{_players.ObjectName}_Mouse_5");
+        // (The menu's Attack forces the attack-select flag true around its simulated click - so a menu opened while
+        // the mode was held and its Attack clicked after it let go would pass the gate above. Decided here, before
+        // the game forces anything: not attackable now, the button does nothing.)
+        context.OnCode("gml_Object_o_context_button_Mouse_4", before: (button, _) =>
+        {
+            if (Gm.InGame && button.Get("func") is { Kind: GmKind.String } func && func.AsString == "Attack"
+                && Instance.Of(button.Get("interact_id")) is { IsNone: false } target && target.Exists
+                && IsStandIn(target) && !MayAttackPlayers)
+                return true;
+            return false;
+        });
         session.On<UnitMovedPacket>(ReceiveMove);
         session.On<PlayerMovedPacket>(ReceivePlayerMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
@@ -326,6 +343,11 @@ public sealed class CombatSync
     // Whether we run the place we're in with others (our units are the real ones), or follow whoever does (ours are copies).
     private bool Owning => _ownership.Role == AreaRole.Owner;
     private bool Following => _ownership.Role == AreaRole.Follower;
+
+    // Whether attacking another player is on offer right now: the gate lives on PlayerManager (MayAttackPlayers) -
+    // the "Allow teamkill" setting on, and the game's attack-select mode held - where Draw's highlight and the
+    // cursor's colour read the same, so nothing shows a player attackable that this wouldn't attack.
+    private bool MayAttackPlayers => _players.MayAttackPlayers;
 
     // An action starting (whether it's our player's own), and the latest ending.
     private void Begin(bool ours)

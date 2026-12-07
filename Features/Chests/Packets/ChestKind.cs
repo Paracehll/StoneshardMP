@@ -10,8 +10,10 @@ public enum ChestKind : byte
     Closed = 1,
     // The place's owner's contents of it, as players come together.
     Contents = 2,
-    // Changes to the sender's open window, in order: one entry a cell, {"c": cell, "j": the item as saved, or null
-    // (the cell is empty now)}. Only a window's slots can be changed this way; a closed container waits for Closed.
+    // Changes to the sender's open window, in order: one entry a cell, either {"c": cell, "w": what the cell held as
+    // the sender believed (it's empty now - a taking, or what a swap displaced), or {"c": cell, "j": the item as
+    // saved (the cell was empty as the sender had it; a replace is said as an emptying, then a filling)}. Only a
+    // window's slots can be changed this way; a closed container waits for Closed.
     Window = 3,
     // The sender's window's contents, asked for by someone just opening it (or what they had as they closed, if they
     // beat the asker's open by a moment): an array of saved items, as Closed's.

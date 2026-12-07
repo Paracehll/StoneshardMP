@@ -25,9 +25,11 @@ public sealed class MpTab : UIScrollArea
         }),
 
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
-        // player at a time has a container open: the host's to set, as their tooltips say.)
+        // player at a time has a container open: the host's to set, as their tooltips say. The colour an
+        // attack on a player wears is each screen's own.)
         ("Player", new[] {
             "allowTeamkill",
+            "attackPlayerColor",
             "playerInterceptProjectiles"
         }),
 
@@ -56,7 +58,8 @@ public sealed class MpTab : UIScrollArea
 
     // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control
     // starts after its label.
-    private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155;
+    private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155, RowHeight = 18,
+        SwatchWidth = 16, SwatchMargin = 8;
 
     private readonly MpSettings _settings;
     private readonly ModLocalization _texts;
@@ -77,7 +80,7 @@ public sealed class MpTab : UIScrollArea
         {
             AddHeader(_texts.Get(title));
             foreach (string key in keys)
-                if (_settings.Get<ModSetting>(key) is { Visible: true } setting)
+                if (_settings.Get<object>(key) is { } setting && Shown(setting))
                     AddSetting(setting);
         }
     }
@@ -110,14 +113,50 @@ public sealed class MpTab : UIScrollArea
         return menu.Exists ? menu.Get("rightContainer").AsInstance : default;
     }
 
+    // Only what's visible gets a row (the rest is just saved - JoinAddress, PartyHidden); a colour setting is
+    // shown by its wrapped NumberSetting's own.
+    private static bool Shown(object setting) => setting switch
+    {
+        ColorSetting colour => colour.Visible,
+        ModSetting saved => saved.Visible,
+        _ => false
+    };
+
     // Every kind of setting gets the control its class describes. Adding a setting of another kind means adding
     // one case here; nothing else on the page needs to know its key or its value.
-    private void AddSetting(ModSetting setting)
+    private void AddSetting(object setting)
     {
-        string label = _texts.Get(setting.Key);
-        string? tooltip = _texts.Get(setting.Key + ".tooltip");
+        string key = setting switch { ColorSetting colour => colour.Setting.Key, ModSetting saved => saved.Key, _ => "" };
+        string label = _texts.Get(key);
+        string? tooltip = _texts.Get(key + ".tooltip");
         switch (setting)
         {
+            case ColorSetting colour:
+            {
+                // Two sliders share the row with the name: the first is the colour's hue, the second its
+                // brightness, as a percentage. The rectangle at the row's right, a margin in from its edge (which
+                // the scroll area cuts at), is the colour they make, live. The colour's depth is no slider's to
+                // touch: it stays as the colour has it.
+                double valueWidth = Draw.TextWidth("100%");
+                double swatchX = ContentWidth - 5 - SwatchMargin - SwatchWidth;
+                double sliders = swatchX - 6 - valueWidth - 8 - 6 - ControlX;
+                double hueWidth = Math.Floor(sliders / 2);
+                var row = Row(label, tooltip);
+                var hue = row.Add(new UISlider(ControlX, 1, 0, 360, colour.Hue, hueWidth) { ShowValue = false });
+                hue.Changed += value => colour.Value = ColorSetting.WithHue(colour.Value, value);
+                var brightness = row.Add(new UISlider(ControlX + hueWidth + 6, 1, 0, 1, colour.Brightness,
+                    sliders - hueWidth)
+                { Format = value => $"{(int)Math.Round(value * 100)}%" });
+                brightness.Changed += value => colour.Value = ColorSetting.WithBrightness(colour.Value, value);
+                // The preview, a line of the page's text tall, mid the row high - drawn from the value as it
+                // changes, so it moves with the sliders.
+                UIElement preview = row.Add(colour.Preview());
+                preview.Width = SwatchWidth;
+                preview.Height = Draw.TextHeight("0", 100);
+                preview.X = swatchX;
+                preview.Y = (RowHeight - preview.Height) / 2;
+                break;
+            }
             case ToggleSetting toggle:
             {
                 var box = AddCheckbox(label, toggle.Value, tooltip);
@@ -141,15 +180,15 @@ public sealed class MpTab : UIScrollArea
             }
             case NumberSetting number:
             {
-                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
-                { MaxLength = 12, Accepts = character => char.IsDigit(character)
-                    || (IsColour(number) && "xXabcdefABCDEF#".Contains(character)) });
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth,
+                    number.Value.ToString(CultureInfo.InvariantCulture))
+                { MaxLength = 12, Accepts = char.IsDigit });
                 control.Submitted += value =>
                 {
-                    if (TryParse(value, out int parsed))
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
                         number.Value = parsed;
                     else
-                        control.Text = Text(number);
+                        control.Text = number.Value.ToString(CultureInfo.InvariantCulture);
                 };
                 break;
             }
@@ -166,7 +205,7 @@ public sealed class MpTab : UIScrollArea
     // A row holds a label and one control, at the game's label / control split.
     private UIGroup Row(string label, string? tooltip)
     {
-        var row = Add(new UIGroup(0, 0, ContentWidth - 5, 18) { Tooltip = tooltip });
+        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
     }

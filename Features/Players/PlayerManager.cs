@@ -74,6 +74,14 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
+    // Whether attacking another player is on offer: the host's "Allow teamkill" on, and the game's attack-select
+    // mode held (MayAttackPlayers below) - CombatSync gates the attack behind it, and Draw and PlayerCursor read
+    // the same to show a stand-in as attackable.
+    private readonly Func<bool> _allowTeamkill;
+    // The colour that offer wears - the stand-in's attack highlight (Draw) and the attack cursor over them
+    // (PlayerCursor): the "attackPlayerColor" setting's (the wiring hands it over as the game's drawing reads
+    // colours), the game's own attack red by default.
+    private readonly Func<int> _attackPlayerColor;
     private readonly Func<NameplateMode> _nameplateMode;
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
@@ -101,13 +109,15 @@ public sealed class PlayerManager
     private long _pushUntil;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
-        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
+        Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<NameplateMode> nameplateMode, Func<double> nameplateSize,
+        Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
+        _allowTeamkill = allowTeamkill;
+        _attackPlayerColor = attackPlayerColor;
         _nameplateMode = nameplateMode;
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
@@ -139,6 +149,19 @@ public sealed class PlayerManager
 
     /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
     public string ObjectName => _object.ObjectName;
+
+    // Whether attacking another player is on offer right now: the "Allow teamkill" setting on, and the game's
+    // attack-select mode held - global.attack_mode_on, the ATTACK_MODE key (Ctrl by default) or the aggressive
+    // stance. CombatSync gates the attack behind this, Draw shows a stand-in as attackable by it, and PlayerCursor
+    // lets the game's attack cursor onto them by it.
+    internal bool MayAttackPlayers => _allowTeamkill() && Game.Global["attack_mode_on"].AsBool;
+
+    // The colour that offer wears (the "attackPlayerColor" setting's).
+    internal int AttackPlayerColor => _attackPlayerColor();
+
+    // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
+    internal bool IsStandIn(Instance unit)
+        => !unit.IsNone && unit.Exists && unit.Get("object_index").AsInt == ObjectIndex;
 
     /// <summary>What a player (by slot) is talking or trading with here - none if it's not one we know - or null if they
     /// aren't (TalkSync): a speech cloud over them, and over it.</summary>
@@ -542,6 +565,16 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
+        // Attacking them on offer (MayAttackPlayers) and the cursor on them - the hover the game's own test
+        // (scr_hl_check, as its highlights ask it) - the stand-in wears the game's own attack highlight, outline
+        // and all, as any enemy does under the cursor. The game can't make one: its highlight copies the unit its
+        // compositor rendered, and a stand-in's look is drawn here, never by the compositor. In the attack-player
+        // colour, not the game's red: that much is ours to choose.
+        if (_inSharedWorld() && MayAttackPlayers && Game.CallScript("scr_hl_check", self).AsBool)
+        {
+            Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
+                state.ScaleX, state.ScaleY, state.Angle, AttackPlayerColor, state.Alpha, state.Alpha * 0.3);
+        }
     }
 
     // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - and

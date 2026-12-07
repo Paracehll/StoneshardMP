@@ -170,5 +170,7 @@
   "Stop following": "Stop following",
   "Swap Position": "Swap Position",
   "containerMutex": "Enable Container Mutex Lock",
-  "containerMutex.tooltip": "[Server] When enabled, only one player can open a container; the others cannot interact with it."
+  "containerMutex.tooltip": "[Server] When enabled, only one player can open a container; the others cannot interact with it.",
+  "attackPlayerColor": "Attack player colour",
+  "attackPlayerColor.tooltip": "The colour of the attack outline and overlay a player under the cursor wears in the attack-select mode, and of the attack cursor over them then. Its hue and brightness picked on two sliders and previewed beside them (the value is hex 0xRRGGBB); defaults to the game's attack red (0xC20202). What the colour is on your screen is yours alone."
 }

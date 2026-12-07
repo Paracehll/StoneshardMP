@@ -139,21 +139,21 @@ public sealed class MpTab : UIScrollArea
         {
             case ColorSetting colour:
             {
-                // Two sliders share the row with the name: the first is the colour's hue, the second its
-                // brightness, as a percentage. The rectangle at the row's right, a margin in from its edge (which
-                // the scroll area cuts at), is the colour they make, live. The colour's depth is no slider's to
-                // touch: it stays as the colour has it.
-                double valueWidth = Draw.TextWidth("100%");
+                // Three sliders share the row with the name: the colour's hue, its saturation and its brightness -
+                // no numbers shown, their places saying which is which. The rectangle at the row's right, a margin in
+                // from its edge (which the scroll area cuts at), is the colour they make, live.
                 double swatchX = ContentWidth - 5 - SwatchMargin - SwatchWidth;
-                double sliders = swatchX - 6 - valueWidth - 8 - 6 - ControlX;
-                double hueWidth = Math.Floor(sliders / 2);
+                double sliders = swatchX - 6 - ControlX;
+                double width = Math.Floor((sliders - 12) / 3);
                 var row = Row(label, tooltip);
-                var hue = row.Add(new UISlider(ControlX, 1, 0, 360, colour.Hue, hueWidth) { ShowValue = false });
+                var hue = row.Add(new UISlider(ControlX, 1, 0, 360, colour.Hue, width) { ShowValue = false });
                 hue.Changed += value => colour.Value = ColorSetting.WithHue(colour.Value, value);
-                var brightness = row.Add(new UISlider(ControlX + hueWidth + 6, 1, 0, 1, colour.Brightness,
-                    sliders - hueWidth)
-                { Format = value => $"{(int)Math.Round(value * 100)}%" });
-                brightness.Changed += value => colour.Value = ColorSetting.WithBrightness(colour.Value, value);
+                var saturation = row.Add(new UISlider(ControlX + width + 6, 1, 0, 1, colour.Saturation, width)
+                { ShowValue = false });
+                saturation.Changed += value => colour.Value = colour.AtSaturation(value);
+                var brightness = row.Add(new UISlider(ControlX + (width + 6) * 2, 1, 0, 1, colour.Brightness, width)
+                { ShowValue = false });
+                brightness.Changed += value => colour.Value = colour.AtBrightness(value);
                 // The preview, a line of the page's text tall, mid the row high - drawn from the value as it
                 // changes, so it moves with the sliders.
                 UIElement preview = row.Add(colour.Preview());

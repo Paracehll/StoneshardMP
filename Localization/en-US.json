@@ -40,7 +40,7 @@
   "nameplateSize.tooltip": "Size of the nameplate text.",
   "nameplateOffsetX.tooltip": "How far the nameplate sits sideways from its place over the player's head, in pixels (negative: left).",
   "nameplateOffsetY.tooltip": "How far the nameplate sits up or down from its place over the player's head, in pixels (negative: up).",
-  "nameplateColor.tooltip": "Color of the nameplate text, its hue and brightness picked on two sliders and previewed beside them (the value is hex 0xRRGGBB; default: 0xFFFF00 aqua).",
+  "nameplateColor.tooltip": "Color of the nameplate text, its hue, saturation and brightness picked on three sliders and previewed beside them (the value is hex 0xRRGGBB; default: 0xFFFF00 yellow).",
   "nameplateAlpha.tooltip": "Opacity of the nameplate text (0 = invisible, 1 = fully opaque).",
   "showOtherPlayersLogs.tooltip": "Whether to show action log messages from other players in your log.",
   "allowTeamkill.tooltip": "When on, an attack or a spell that reaches another player deals damage or puts a status effect on them - and a player can be attacked as any enemy can: hold the game's attack-select mode (the ATTACK_MODE key, Ctrl by default, or the aggressive stance) and left-click one for a melee blow, or aim a ranged shot at the cell they stand on; while it's held their stand-in draws the attack outline. When off, players cannot be harmed or attacked - but movement spells (Wormhole, Planar Exchange) still take them along. Auto-targeting never locks onto players either way.",

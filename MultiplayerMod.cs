@@ -92,6 +92,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private DebugDump _dump = null!;
     private JoinManager _join = null!;
     private WorldSync _world = null!;
+    private TransitGuard _transitGuard = null!;
     private LootSync _loot = null!;
     private GatherSync _gather = null!;
     private QuestSync _quests = null!;
@@ -205,6 +206,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _join = new JoinManager(context, _session, PlayerName, _slots);
         // One world for everyone in it: areas built alike, what's in them shared, the host's weather.
         _world = new WorldSync(context, _session, _join, _ownership);
+        // A room change the game refused (another still under way) leaves the next arrival's placement set:
+        // watched, and put back before anything spends it.
+        _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
@@ -324,6 +328,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _clock.Clear();
         _join.Clear();
         _world.Clear();
+        _transitGuard.Clear();
         _loot.Clear();
         _gather.Clear();
         _quests.Clear();
@@ -347,6 +352,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "slots", _roster.Tick);
             Profiler.Measure(_context, "join", _join.Tick);
             Profiler.Measure(_context, "world", _world.Tick);
+            Profiler.Measure(_context, "transit guard", _transitGuard.Tick);
             // (Who runs our place, before anything that goes by it.)
             Profiler.Measure(_context, "ownership", _ownership.Tick);
             Profiler.Measure(_context, "loot", _loot.Tick);

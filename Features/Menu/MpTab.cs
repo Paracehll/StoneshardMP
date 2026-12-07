@@ -45,7 +45,8 @@ public sealed class MpTab : UIScrollArea
         }),
 
         ("World", new[] {
-            "containerMutex"
+            "containerMutex",
+            "itemRetention"
         }),
 
         ("Nameplates", new[] {
@@ -217,9 +218,11 @@ public sealed class MpTab : UIScrollArea
             }
             case NumberSetting number:
             {
+                // (A minus sign where the setting's range has one: "Player item retention" goes down to -1,
+                // its never-cleared.)
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth,
                     number.Value.ToString(CultureInfo.InvariantCulture))
-                { MaxLength = 12, Accepts = char.IsDigit });
+                { MaxLength = 12, Accepts = number.Min < 0 ? (Func<char, bool>)(c => char.IsDigit(c) || c == '-') : char.IsDigit });
                 control.Submitted += value =>
                 {
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))

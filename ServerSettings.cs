@@ -18,23 +18,25 @@ public sealed class ServerSettings
     private readonly ToggleSetting _allowTeamkill;
     private readonly ToggleSetting _playerInterceptProjectiles;
     private readonly ToggleSetting _containerMutex;
+    private readonly NumberSetting _itemRetention;
     private readonly Action<string> _log;
     // The host's last word on each rule, as a client heard it - nothing until the first packet comes (ours till
     // then). It is what a touched rule goes back to, so our touch of it never stands.
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex)? _heard;
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention)? _heard;
     // What we've put out as the host (also what a joiner is told): our settings as of the last look.
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex) _published;
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) _published;
     // (Putting the host's word into the settings raises their Changed: not the host applying one - nothing to put
     // out, and none to go back.)
     private bool _syncing;
 
     public ServerSettings(Session session, ToggleSetting allowTeamkill, ToggleSetting playerInterceptProjectiles,
-        ToggleSetting containerMutex, Action<string> log)
+        ToggleSetting containerMutex, NumberSetting itemRetention, Action<string> log)
     {
         _session = session;
         _allowTeamkill = allowTeamkill;
         _playerInterceptProjectiles = playerInterceptProjectiles;
         _containerMutex = containerMutex;
+        _itemRetention = itemRetention;
         _log = log;
         _published = Current();
         // (A joiner starts the rules fresh: the host's word, before their first tick with us is done. Ours to
@@ -43,18 +45,19 @@ public sealed class ServerSettings
         {
             if (session.Mode == Session.SessionMode.Host)
                 session.Send(new HostSettingsPacket(_published.AllowTeamkill, _published.PlayerInterceptProjectiles,
-                    _published.ContainerMutex), player.Slot);
+                    _published.ContainerMutex, _published.ItemRetention), player.Slot);
         };
         session.On<HostSettingsPacket>((_, packet) =>
         {
-            _heard = (packet.AllowTeamkill, packet.PlayerInterceptProjectiles, packet.ContainerMutex);
+            _heard = (packet.AllowTeamkill, packet.PlayerInterceptProjectiles, packet.ContainerMutex, packet.ItemRetention);
             Sync();
-            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}");
+            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}");
         });
         // A rule applied - by the host's player or put in as theirs: the host's goes out, ours goes back.
         _allowTeamkill.Changed += _ => RuleChanged();
         _playerInterceptProjectiles.Changed += _ => RuleChanged();
         _containerMutex.Changed += _ => RuleChanged();
+        _itemRetention.Changed += _ => RuleChanged();
     }
 
     // Whether players may harm players. The setting holds it: ours till the host's first word, theirs after.
@@ -66,6 +69,11 @@ public sealed class ServerSettings
     // Whether only one player at a time may have a container open: the same (ChestSync stops the second one's
     // opening).
     public bool ContainerMutex => _containerMutex.Value;
+
+    // How many turns a player's dropped things last on the ground before the world clears each one, marked per
+    // item as it drops (ItemRetention); -1 never clears them. The same: the session's ground loot behaves alike
+    // on every screen.
+    public int ItemRetention => _itemRetention.Value;
 
     // The host's word made ours: each rule's setting takes the value heard, so the settings page shows the
     // session's rules, and every game runs them off the same values.
@@ -79,6 +87,7 @@ public sealed class ServerSettings
             _allowTeamkill.Value = heard.AllowTeamkill;
             _playerInterceptProjectiles.Value = heard.PlayerInterceptProjectiles;
             _containerMutex.Value = heard.ContainerMutex;
+            _itemRetention.Value = heard.ItemRetention;
         }
         finally { _syncing = false; }
     }
@@ -100,16 +109,17 @@ public sealed class ServerSettings
     {
         if (_session.Mode != Session.SessionMode.Host || _syncing)
             return;
-        (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex) now = Current();
+        (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) now = Current();
         if (now == _published)
             return;
         _published = now;
-        _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.PlayerInterceptProjectiles, now.ContainerMutex));
-        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}");
+        _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.PlayerInterceptProjectiles, now.ContainerMutex,
+            now.ItemRetention));
+        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}");
     }
 
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex) Current()
-        => (_allowTeamkill.Value, _playerInterceptProjectiles.Value, _containerMutex.Value);
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) Current()
+        => (_allowTeamkill.Value, _playerInterceptProjectiles.Value, _containerMutex.Value, _itemRetention.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
     // the settings' own Changed says so).

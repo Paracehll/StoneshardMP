@@ -149,12 +149,21 @@ public sealed class LootSync
             int obj = item.Get("object_index").AsInt;
             if (!item.Exists || obj == (int)GameObjectId.o_coin || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_abstractGrow))
                 continue;
-            GmValue data = item.Get("data");
-            if (!data.IsUndefined && Game.CallBuiltin("ds_exists", data, 1).AsBool)
+            if (HasData(item))
                 continue;
             _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data: removed rather than picked up");
             Destroy(item);
         }
+    }
+
+    // The save script clones a dynamic item's data map without checking it. A newly made or already cleaned-up item can
+    // have none (the broken arrow of #72): it can be read on a later pass, but asking the game to save it now crashes.
+    private static bool HasData(Instance item)
+    {
+        if (item.IsGone)
+            return false;
+        GmValue data = item.Get("data");
+        return !data.IsUndefined && Game.CallBuiltin("ds_exists", data, 1).AsBool;
     }
 
     public void Clear()
@@ -353,11 +362,17 @@ public sealed class LootSync
     // Owner: one loot item for followers - {u: sync id, k: matching key, j: its saved state, f: its throw if it's in
     // the air, t: the drop token a follower gave it ("" if none) - so the follower whose drop it is keeps its own
     // instead of getting a second}.
-    private JsonObject Entry(GroundItem item) => new()
+    private JsonObject? Entry(GroundItem item)
     {
-        ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = item.ToJson() ?? "", ["f"] = Flight(item),
-        ["t"] = _tokenOf.GetValueOrDefault(item.Instance, ""),
-    };
+        // Static loot has no saved state by design. Dynamic loot whose data isn't there yet waits for another pass.
+        if (!Static(item) && !HasData(item.Instance))
+            return null;
+        return new()
+        {
+            ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = item.ToJson() ?? "", ["f"] = Flight(item),
+            ["t"] = _tokenOf.GetValueOrDefault(item.Instance, ""),
+        };
+    }
 
     // Owner: all our ground loot, for followers starting over - everything in it is now known.
     private string OwnerSnapshot()
@@ -366,7 +381,8 @@ public sealed class LootSync
         var all = new JsonArray();
         foreach (GroundItem item in All())
         {
-            JsonObject entry = Entry(item);
+            if (Entry(item) is not { } entry)
+                continue;
             _known[entry["u"]!.GetValue<long>()] = item.Instance;
             all.Add(entry);
         }
@@ -381,8 +397,10 @@ public sealed class LootSync
         foreach (GroundItem item in All())
         {
             long uid = Uid(item.Instance);
-            if (_known.TryAdd(uid, item.Instance))
-                add.Add(Entry(item));
+            if (_known.ContainsKey(uid) || Entry(item) is not { } entry)
+                continue;
+            _known.Add(uid, item.Instance);
+            add.Add(entry);
         }
         var gone = new JsonArray();
         foreach (var (uid, id) in _known.ToList())
@@ -601,7 +619,7 @@ public sealed class LootSync
                 }
                 continue;
             }
-            if (item.ToJson() is not { } json)
+            if (!HasData(id) || item.ToJson() is not { } json)
                 continue;
             string token = $"{++_nextToken}_{_random.Next(1000000)}";
             drops.Add(new JsonObject { ["j"] = json, ["f"] = Flight(item), ["t"] = token });

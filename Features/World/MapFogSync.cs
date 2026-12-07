@@ -174,7 +174,9 @@ public sealed class MapFogSync
         try
         {
             using GmArray array = GmArray.From(tiles.ToArray());
-            Game.CallScript("scr_globalmapPaperUpdateArray", default, array, true);
+            // Not the map button's user event: another player's tiles must not open or recenter our map. That event also
+            // did room/save work synchronously here, and could reach a drop whose item data wasn't ready to be read.
+            Game.CallScript("scr_globalmapPaperUpdateArray", default, array, false);
         }
         // (The game's script stopping on the tiles - an SEHException - mustn't drop the packet's handling with it.)
         catch (Exception e) when (e is System.Runtime.InteropServices.SEHException or InvalidOperationException)

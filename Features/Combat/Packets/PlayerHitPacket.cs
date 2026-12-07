@@ -3,8 +3,10 @@ using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Combat;
 
-/// <summary>Owner to client: one of the owner's units hit the client's character or summon stand-in with something other
-/// than an attack (a projectile, a spell, a thrown item); the damage is final and taken in the client's game.</summary>
+// Owner to client: one of the owner's units hit the client's character or summon stand-in
+// with something other than an attack (a projectile, a spell, a thrown item); the damage is
+// final and taken in the client's game. The skill lines the owner's game made come
+// separately on a FrameLogPacket, not here.
 public readonly record struct PlayerHitPacket(long UnitId, float Damage, long SummonId) : IPacket
 {
     public const byte PacketId = 76;

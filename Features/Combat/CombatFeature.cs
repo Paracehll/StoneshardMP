@@ -1,6 +1,7 @@
 using System;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 
@@ -21,9 +22,9 @@ public sealed class CombatFeature
     private readonly StuckArrows _stuckArrows;
 
     public CombatFeature(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        Func<bool> inSharedWorld)
+        FrameLogSync frameLog, Func<bool> inSharedWorld)
     {
-        _sync = new CombatSync(context, session, areaUnits, ownership, players, inSharedWorld);
+        _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, inSharedWorld);
         _noise = new NoiseSync(context, session, ownership, players, inSharedWorld);
         _markStrikes = new MarkStrikes(context);
         _targeting = new EnemyTargeting(context, ownership, players, inSharedWorld);

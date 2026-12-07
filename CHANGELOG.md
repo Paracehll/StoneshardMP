@@ -5,6 +5,23 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: Melting Ray showed as a short stub on the caster's tile for every player but its caster.** The ray is drawn
+  by its own object, one sprite every 26 px from its caster to its target, so the single sprite the effects stream
+  carries could only ever be that stub. Its two ends and its three sprites go as a beam now (BeamPacket), and the
+  receiving game lays them along the line at the game's own spacing and angle - the end sprite over the ray - from the
+  spell's first frame to its burn. The charge a spell is held with (`o_startcast_loop`) and Melting Ray's cast and
+  blast go out the moment they're made, not on the next tick. Protocol 68, so every player needs this version.
+- **Fixed: effects made in the same frame could arrive as one.** The effects stream went over LiteNetLib's sequenced
+  delivery, which drops a packet a newer one overtakes: nine blast sprites made together reached the other games as
+  one. They go reliably now, as does the end-of-effect packet.
+- **Fixed: every streamed effect shared one echo.** Instance identity was read from the game's `id` variable, which
+  comes back 0 for every instance here, so effects made together overwrote each other's sprite, place and frame. Each
+  one carries a number of the mod's own now, kept as long as it lives.
+- **Fixed: what spells leave on the ground didn't show on the other games** - the burnt marks after a blast (a quarter
+  of a 2x2 sprite each, the quarter it was made with) and the craters Melting Ray, Flame Wave and the like leave. They
+  fade a step at a time with the world's turns, so their state goes out as it changes, and stays where it was left even
+  off screen. The fire flask's marks stay out of it: BombSync remakes those whole in the games it lands in, and
+  streaming them would double them there.
 - **A whitelist of conversations every player can have on their own** ("Npc->what for", in
   `Features/Talk/PerPlayerDialogue.cs`), starting with the Osbrook sergeant's starting gear. Everywhere else one
   player talks to an NPC at a time and the others listen in; on the whitelist each player gets the conversation

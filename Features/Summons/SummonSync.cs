@@ -53,8 +53,7 @@ public sealed class SummonSync
     public void Clear()
     {
         foreach (Instance proxy in _proxies.Values)
-            if (proxy.Exists)
-                Units.Remove(proxy);
+            PlayerManager.RemoveProxy(proxy);
         _proxies.Clear();
         _remote.Clear();
         _sent = "";
@@ -135,7 +134,7 @@ public sealed class SummonSync
             {
                 var key = (slot, summon.Id);
                 wanted.Add(key);
-                if (_proxies.TryGetValue(key, out var proxy) && proxy.Exists)
+                if (_proxies.TryGetValue(key, out var proxy) && !proxy.IsGone)
                     continue;
                 Cell cell = Cell.At(summon.X, summon.Y);
                 Instance made = _players.CreateProxy(cell);
@@ -148,10 +147,11 @@ public sealed class SummonSync
         }
         foreach (var (key, proxy) in _proxies.ToList())
         {
-            if (wanted.Contains(key) && proxy.Exists)
+            // Culled is still here: replacing it then would strand the old proxy, and Units.Remove alone couldn't take
+            // the culled one out when it left.
+            if (wanted.Contains(key) && !proxy.IsGone)
                 continue;
-            if (proxy.Exists)
-                Units.Remove(proxy);
+            PlayerManager.RemoveProxy(proxy);
             _proxies.Remove(key);
         }
     }

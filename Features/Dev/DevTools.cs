@@ -46,6 +46,7 @@ public sealed class DevTools
         _overlay = new DevOverlay(hooks.Ownership, hooks.AreaUnits, _desync);
         _panel = context.UI.Always.Add(new DevPanel(TabNames, Lines, Actions));
         DevLog.Echo = context.Log;
+        hooks.Session.On<StatusesClearPacket>((_, _) => WipeStatuses());
         context.DrawGui += () =>
         {
             if (_panel.Visible)
@@ -113,7 +114,7 @@ public sealed class DevTools
                 actions.Add(new("Resync area", Resync, "Drop what every feature holds for this place: each asks the owner again"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
                 actions.Add(new("Pass a turn", () => { Turns.PassWorld(); DevLog.Add("Passed a world turn"); }, "One idle world turn, as a walked tile gives"));
-                actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player in this game (ours, and the stand-ins' mirrors)"));
+                actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player, in every game (a wipe of the whole session)"));
                 foreach (var player in _hooks.Session.Players.OrderBy(p => p.Slot))
                     actions.Add(new($"To {Clip(player.Name, 10)}", () => TeleportTo(player), $"Teleport next to {player.Name} (same place only)"));
                 break;
@@ -285,25 +286,39 @@ public sealed class DevTools
         DevLog.Add($"Resynced {_hooks.Ownership.Place} ({_hooks.Ownership.Role})");
     }
 
-    // Every player unit in this game - ours, and each other player's stand-in - with its statuses taken off
-    // (UnitEffects.RemoveAll: its buffs, and the game's states pointing at it, with their Destroy events). A
-    // debug wipe of the mirrors this game holds: each player's own game keeps its own, and the next combat's
-    // effects land as they land.
+    // Every player unit in this game - ours, and each other player's stand-in - with its statuses taken off: the
+    // unit's own buffs destroyed (their Destroy events take them off its list and undo their stat changes), then
+    // the game's states pointing at it (UnitEffects.RemoveAll). Sent to everyone: each game wipes its own, so one
+    // press is the session's word, not one screen's.
     private void ClearStatuses()
     {
-        int cleared = 0;
-        if (!OurPlayer.Instance.IsNone)
+        _hooks.Session.Send(new StatusesClearPacket());
+        WipeStatuses();
+    }
+
+    // The wipe itself, ours to run and the others' on the packet: the buffs first - a game's own removal of an
+    // expired one is its destroy, the same path - then the states. What was wiped, said once.
+    private void WipeStatuses()
+    {
+        int players = 0, effects = 0;
+        void Wipe(Instance unit)
         {
-            UnitEffects.RemoveAll(OurPlayer.Instance);
-            cleared++;
-        }
-        foreach (RemotePlayer player in _hooks.Session.Players)
-            if (_hooks.Players.UnitOf(player.Slot) is { IsNone: false } standIn && standIn.Exists)
+            if (unit.IsNone || !unit.Exists)
+                return;
+            players++;
+            foreach (var effect in UnitEffects.On(unit))
             {
-                UnitEffects.RemoveAll(standIn);
-                cleared++;
+                if (!effect.Instance.Exists)
+                    continue;
+                effects++;
+                effect.Instance.Destroy();
             }
-        DevLog.Add($"Statuses cleared on {cleared} player unit(s) in this game");
+            UnitEffects.RemoveAll(unit);
+        }
+        Wipe(OurPlayer.Instance);
+        foreach (RemotePlayer player in _hooks.Session.Players)
+            Wipe(_hooks.Players.UnitOf(player.Slot));
+        DevLog.Add($"Statuses cleared: {effects} effect(s) off {players} player unit(s)");
     }
 
     private void SetDelay(int ms)

@@ -102,6 +102,20 @@ public sealed class WorldSync
                 QueueTile(Arg(call, 2), Arg(call, 3));
             return false;
         });
+        // A repair for tiles the data sync's first build poisoned: an enter marker's list is a data structure this
+        // game owns, and that first build sent its number across - the receiver's tile pointed at a structure that
+        // isn't there, and the game's own marker step died reading it (scr_enterMarkerExists). A marker's step over
+        // such a tile heals it: the dead word deleted, and the game's own list made anew as the marker adds itself.
+        context.OnCode("gml_Object_o_enter_marker_Step_0", before: (_, _) =>
+        {
+            if (WorldMap.PlayerCell is not { } tile || tile.Saved is not { } saved
+                || saved["enterMarkersList"] is not { Kind: GmKind.Real } list
+                || SharedWorld.LiveStructure(list))
+                return false;
+            Game.CallBuiltin("ds_map_delete", saved, "enterMarkersList");
+            _context.Log($"The enter markers' list at {tile.Tag} was another game's structure - deleted; the marker makes its own");
+            return false;
+        });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>
         {

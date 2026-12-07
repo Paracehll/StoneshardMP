@@ -539,6 +539,14 @@ public sealed class PlayerManager
     // them, while the game's menus and black screen would sit under a Draw End's.
     internal void Draw(Instance self)
     {
+        // (As DrawOverlays: a throw here lets the game's own Draw run in its place - this one draws the stand-in
+        // whole, and a half-drawn one is better than whatever its inherited event would make of it.)
+        try { DrawOne(self); }
+        catch (Exception e) { _logOnce("stand-in", e); }
+    }
+
+    private void DrawOne(Instance self)
+    {
         if (IsSummon(self))
         {
             SummonDraw?.Invoke(self);
@@ -574,21 +582,43 @@ public sealed class PlayerManager
     // would sit under a Draw End's.
     internal void DrawOverlays()
     {
-        NameplateMode mode = _nameplateMode();
-        foreach (View view in _views.Values)
+        // (A draw that throws must never let the throw out: the hook's boundary would let the game's own Draw run
+        // in its place, and this layer's instance has no sprite - the game stops on it, "trying to draw
+        // non-existing sprite", as a client's first moments here did. One bad view is skipped, one bad frame
+        // draws nothing; the log has the first of each.)
+        try
         {
-            // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
-            // stand-in would float alone, and a culled one is off screen.)
-            if (view.Unit.IsNone || view.Unit.IsGone
-                || view.Player.State is not { } state || !state.Visible
-                || view.Sprites is not { IsDisposed: false })
-                continue;
-            if (_showNames() && mode != NameplateMode.Off
-                && (mode == NameplateMode.Always
-                    || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
-                DrawName(view);
-            DrawCloud(view);
+            NameplateMode mode = _nameplateMode();
+            foreach (View view in _views.Values)
+            {
+                // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
+                // stand-in would float alone, and a culled one is off screen.)
+                if (view.Unit.IsNone || view.Unit.IsGone
+                    || view.Player.State is not { } state || !state.Visible
+                    || view.Sprites is not { IsDisposed: false })
+                    continue;
+                try
+                {
+                    if (_showNames() && mode != NameplateMode.Off
+                        && (mode == NameplateMode.Always
+                            || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
+                        DrawName(view);
+                    DrawCloud(view);
+                }
+                catch (Exception e) { _logOnce("nameplates", e); }
+            }
         }
+        catch (Exception e) { _logOnce("nameplates", e); }
+    }
+
+    // Logs a draw failure once (a draw runs every frame: one line, not a thousand).
+    private bool _loggedDrawFailure;
+    private void _logOnce(string what, Exception e)
+    {
+        if (_loggedDrawFailure)
+            return;
+        _loggedDrawFailure = true;
+        _context.Log($"The {what} draw threw and is skipped until it can: {e.Message}");
     }
 
     // Their name over them, in the world's font. As the game's own scr_drawText: the name scales with the

@@ -70,10 +70,10 @@ public sealed class MpTab : UIScrollArea
         // attack on a player wears is each screen's own.)
         ("Player", new[] {
             "attackPlayerColor",
+            "sharedIntel",
             "allowTeamkill",
             "playerInterceptProjectiles",
-            "sharedIntel"
-        }), (""),
+        }), ("")
 
         ("World", new[] {
             "containerMutex",

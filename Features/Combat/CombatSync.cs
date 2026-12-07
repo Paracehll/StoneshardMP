@@ -706,6 +706,23 @@ public sealed class CombatSync
         attacker["is_deal_damage"] = false;
         if (!attacker.Get("force_attack").AsBool)
             Units.EndTurn(attacker);
+        // (The swing the skipped attack would have shown: the attacker turns to the target, and the hit's
+        // deformation wobbles them both - the stand-in away from the blow, the attacker with it. Without this,
+        // an attack on a client read on this screen as the enemy standing still. The deformation reads the
+        // target's own attack fields - a stand-in's are only its player's game's to have made - so any it
+        // hasn't are put in as the game's rest state first.)
+        Game.CallScript("scr_setside", attacker, target);
+        if (target.Get("attack_result").IsUndefined)
+            target.Set("attack_result", "");
+        if (target.Get("DamageType").IsUndefined)
+            target.Set("DamageType", "");
+        if (target.Get("diss").IsUndefined)
+            target.Set("diss", 0.0);
+        if (target.Get("unitAttackDiss").IsUndefined)
+            target.Set("unitAttackDiss", 0.0);
+        if (target.Get("drawdir").IsUndefined)
+            target.Set("drawdir", 0.0);
+        Game.CallScript("scr_hit_deformation", target, attacker);
         call.Result = 0;
         GmValue slot = target.Get("mp_slot");
         if (slot.IsUndefined || _areaUnits.SyncIdOf(attacker) is not { } unitId)

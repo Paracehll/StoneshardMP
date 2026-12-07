@@ -278,13 +278,15 @@ public sealed class CorpseSync
     // them, then return them to the culling list's original deactivated state.
     private static T Awake<T>(Instance corpse, Func<T> action)
     {
+        // Out of the culling controller's list as it's woken (a raw activate would leave its id listed - destroyed
+        // in here, the controller's walk would read one that's gone), back deactivated after if it's still with us.
         bool culled = corpse.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", corpse);
+            CullingList.Release(corpse);
         try { return action(); }
         finally
         {
-            if (culled)
+            if (culled && !corpse.IsNone && corpse.Exists)
                 Game.CallBuiltin("instance_deactivate_object", corpse);
         }
     }

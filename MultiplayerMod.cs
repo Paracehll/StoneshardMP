@@ -32,6 +32,7 @@ using StoneshardMP.Features.Map;
 using StoneshardMP.Features.Menu;
 using StoneshardMP.Features.Party;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.Psyche;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Saves;
 using StoneshardMP.Features.Sounds;
@@ -62,6 +63,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private DevTools _dev = null!;
     private DeathSync _death = null!;
     private SleepSync _sleep = null!;
+    private PsycheSync _psyche = null!;
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
@@ -100,6 +102,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
     private ServerSettings _serverRules = null!;
+    private ItemRetention _itemRetention = null!;
 
     public void Load(ModContext context)
     {
@@ -116,7 +119,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
         // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
-            settings.PlayerInterceptProjectiles, settings.ContainerMutex, context.Log);
+            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -173,8 +176,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
-        _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.
         _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);
@@ -185,6 +186,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
         // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
+        // The psyche's enemy counts see only what fights us: a teammate's stand-in is out of them, so each player's
+        // morale and sanity change on their own.
+        _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
@@ -225,6 +229,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SaveCheck(context);
         // Live ground loot where players are together: the place's owner's is the real one.
         _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // A player's dropped things kept how long the host's "Player item retention" says, spared the game's
+        // wipe of dropped loot where a place respawns it, each cleared as its own turns run out - the place's
+        // owner's watch (ItemRetention).
+        _itemRetention = new ItemRetention(context, _session, _ownership, () => _join.InSharedWorld,
+            () => _serverRules.ItemRetention);
         // What a place is built with to be picked - herbs, mushrooms, sticks, berry bushes: picked once for everyone.
         _gather = new GatherSync(context, _session, _ownership, () => _join.InSharedWorld);
         // A client dying: back to its checkpoint (the host's last save), what it picked up since dropped where it fell.
@@ -275,6 +284,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
                 ("chests", () => _chests.DevSummary),
+                ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
@@ -284,6 +294,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             {
                 _areaUnits.Clear();
                 _loot.Clear();
+                _itemRetention.Rescan();
                 _gather.Clear();
                 _corpses.Clear();
                 _placeables.Clear();
@@ -323,6 +334,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _talk.Clear();
         _death.Clear();
         _sleep.Clear();
+        _psyche.Clear();
         _recipes.Clear();
         _mapFog.Clear();
         _summons.Clear();
@@ -341,6 +353,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _world.Clear();
         _transitGuard.Clear();
         _loot.Clear();
+        _itemRetention.Clear();
         _gather.Clear();
         _quests.Clear();
         _contracts.Clear();
@@ -367,6 +380,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Who runs our place, before anything that goes by it.)
             Profiler.Measure(_context, "ownership", _ownership.Tick);
             Profiler.Measure(_context, "loot", _loot.Tick);
+            Profiler.Measure(_context, "item retention", _itemRetention.Tick);
             Profiler.Measure(_context, "gather", _gather.Tick);
             Profiler.Measure(_context, "doors", _doors.Tick);
             Profiler.Measure(_context, "entrances", _entrances.Tick);
@@ -378,6 +392,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "talk", _talk.Tick);
             Profiler.Measure(_context, "death", _death.Tick);
             Profiler.Measure(_context, "sleep", _sleep.Tick);
+            Profiler.Measure(_context, "psyche", _psyche.Tick);
             Profiler.Measure(_context, "recipes", _recipes.Tick);
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);

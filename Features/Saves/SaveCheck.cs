@@ -70,12 +70,13 @@ public sealed class SaveCheck
         }
     }
 
-    // (An instance's own variables can't be read off screen: it's woken for the moment, then put back.)
+    // (An instance's own variables can't be read off screen: it's woken for the moment, then put back - out of the
+    // culling controller's list as it's woken, so a clean that destroys it leaves no destroyed id listed there.)
     private static int Clean(Instance thing, string[] lists)
     {
         bool culled = thing.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", thing);
+            CullingList.Release(thing);
         try
         {
             int removed = 0;
@@ -86,7 +87,7 @@ public sealed class SaveCheck
         }
         finally
         {
-            if (culled)
+            if (culled && !thing.IsNone && thing.Exists)
                 Game.CallBuiltin("instance_deactivate_object", thing);
         }
     }

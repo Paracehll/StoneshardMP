@@ -17,16 +17,18 @@ internal sealed class PartyFrame : UIElement
     // Assets by name (heads, bars, effect icons), looked up once: -1 for none.
     private static readonly Dictionary<string, int> Assets = new();
 
-    public PartyFrame(RemotePlayer player, ModLocalization texts)
+    public PartyFrame(RemotePlayer player, ModLocalization texts, Func<double> scale)
     {
         Player = player;
         _texts = texts;
+        _scale = scale;
         Width = PartyFrames.FrameWidth;
         Height = PartyFrames.FrameHeight;
     }
 
     public RemotePlayer Player { get; }
     private readonly ModLocalization _texts;
+    private readonly Func<double> _scale;
 
     protected override void OnUpdate(double deltaTime)
     {
@@ -41,6 +43,10 @@ internal sealed class PartyFrame : UIElement
 
     protected override void OnDraw(double x, double y)
     {
+        // Everything drawn at x, y with its offsets and sizes scaled by hand: this runner has no draw_set_transform
+        // to set (the call stops the game's whole HUD pass), and the game's own text script takes a scale in hand.
+        double s = _scale();
+        double width = PartyFrames.FrameWidth * s, height = PartyFrames.FrameHeight * s;
         PlayerState? state = Player.State;
         PartyInfo? party = Player.Party;
         bool inWorld = state != null;
@@ -54,54 +60,54 @@ internal sealed class PartyFrame : UIElement
             healthPart = Math.Clamp(state.Health / maxHealth, 0, 1);
         }
 
-        Draw.Frame(x, y, Width, Height);
+        Draw.Frame(x, y, width, height);
         // (Low health, still standing: the frame pulses red.)
         if (inWorld && !dead && !quiet && healthPart < 0.3)
         {
             double pulse = 0.35 + 0.35 * Math.Sin(Environment.TickCount64 / 160.0);
-            Draw.Rectangle(x + 1, y + 1, x + Width - 2, y + Height - 2, LowRed, pulse, outline: true);
-            Draw.Rectangle(x + 2, y + 2, x + Width - 3, y + Height - 3, LowRed, pulse * 0.6, outline: true);
+            Draw.Rectangle(x + s, y + s, x + width - 2 * s, y + height - 2 * s, LowRed, pulse, outline: true);
+            Draw.Rectangle(x + 2 * s, y + 2 * s, x + width - 3 * s, y + height - 3 * s, LowRed, pulse * 0.6, outline: true);
         }
 
         // Portrait: their head, in a dark inset.
-        Draw.Rectangle(x + 4, y + 4, x + 35, y + Height - 5, Dark);
+        Draw.Rectangle(x + 4 * s, y + 4 * s, x + 35 * s, y + height - 5 * s, Dark);
         if (party is { Head.Length: > 0 } && Asset(party.Head + "_normal") is >= 0 and int head)
-            Draw.SpriteExt(head, 0, x + 20, y + 38, colour: dead || coma || !inWorld || quiet ? Dimmed : Draw.White);
+            Draw.SpriteExt(head, 0, x + 20 * s, y + 38 * s, s, s, colour: dead || coma || !inWorld || quiet ? Dimmed : Draw.White);
 
         // Name and level (or out cold).
         string name = Player.Name.Length > 14 ? Player.Name[..13] + "." : Player.Name;
-        Text(x + 40, y + 5, name, party?.InCombat == true && inWorld ? CombatRed : Gold, Draw.AlignLeft, Draw.AlignTop, GameFont.Default);
+        Text(x + 40 * s, y + 5 * s, name, party?.InCombat == true && inWorld ? CombatRed : Gold, Draw.AlignLeft, Draw.AlignTop, GameFont.Default, s);
         if (coma)
-            Text(x + Width - 30, y + 5, _texts.Get("party.frame.unconscious"), Coma, Draw.AlignRight, Draw.AlignTop, GameFont.Default);
+            Text(x + width - 30 * s, y + 5 * s, _texts.Get("party.frame.unconscious"), Coma, Draw.AlignRight, Draw.AlignTop, GameFont.Default, s);
         else if (party is { Level: > 0 })
-            Text(x + Width - 30, y + 5, "Lv " + party.Level, Grey, Draw.AlignRight, Draw.AlignTop, GameFont.Default);
+            Text(x + width - 30 * s, y + 5 * s, "Lv " + party.Level, Grey, Draw.AlignRight, Draw.AlignTop, GameFont.Default, s);
 
         // Their status effects: the game's icons, half size, in rows of 6 to the left of the frame.
         if (inWorld && party != null)
             for (int i = 0; i < party.Effects.Length; i++)
                 if (EffectIcon(party.Effects[i]) is >= 0 and int icon)
-                    Draw.SpriteExt(icon, 0, x - 9 - i % 6 * 15, y + 12 + i / 6 * 15, 0.5, 0.5);
+                    Draw.SpriteExt(icon, 0, x - 9 * s - i % 6 * 15 * s, y + 12 * s + i / 6 * 15 * s, 0.5 * s, 0.5 * s);
 
-        double barWidth = Width - 40 - 30;
+        double barWidth = width - 70 * s;
         if (inWorld)
         {
             double maxEnergy = Math.Max(1, Math.Round(state!.MaxEnergy * (party?.EnergyCap ?? 100) / 100));
-            Bar(x + 40, y + 18, barWidth, healthPart, "s_holdbar", "s_healthbar", $"{Math.Round(state.Health)}/{maxHealth}");
-            Bar(x + 40, y + 29, barWidth, state.Energy / maxEnergy, "s_holdbar_mana", "s_hp_n", $"{Math.Round(state.Energy)}/{maxEnergy}");
+            Bar(x + 40 * s, y + 18 * s, barWidth, healthPart, s, "s_holdbar", "s_healthbar", $"{Math.Round(state.Health)}/{maxHealth}");
+            Bar(x + 40 * s, y + 29 * s, barWidth, state.Energy / maxEnergy, s, "s_holdbar_mana", "s_hp_n", $"{Math.Round(state.Energy)}/{maxEnergy}");
             if (quiet)
-                Text(x + 40 + barWidth / 2, y + 26, _texts.Get("party.frame.noWord"), Grey, Draw.AlignCenter, Draw.AlignMiddle, GameFont.Default);
+                Text(x + 40 * s + barWidth / 2, y + 26 * s, _texts.Get("party.frame.noWord"), Grey, Draw.AlignCenter, Draw.AlignMiddle, GameFont.Default, s);
         }
         else
-            Text(x + 40, y + 22, _texts.Get("party.frame.notInWorld"), Grey, Draw.AlignLeft, Draw.AlignTop, GameFont.Default);
+            Text(x + 40 * s, y + 22 * s, _texts.Get("party.frame.notInWorld"), Grey, Draw.AlignLeft, Draw.AlignTop, GameFont.Default, s);
 
-        DrawCompass(x + Width - 15, y + 25, y + Height - 3, inWorld && !quiet ? state : null, OurPlayer.State());
+        DrawCompass(x + width - 15 * s, y + 25 * s, y + height - 3 * s, s, inWorld && !quiet ? state : null, OurPlayer.State());
     }
 
     // The needle and its label: which way they are, and how far (see PartyFrames).
-    private static void DrawCompass(double cx, double cy, double labelY, PlayerState? theirs, PlayerState? mine)
+    private static void DrawCompass(double cx, double cy, double labelY, double s, PlayerState? theirs, PlayerState? mine)
     {
-        Draw.Circle(cx, cy, 10, Dark);
-        Draw.Circle(cx, cy, 10, Grey, outline: true);
+        Draw.Circle(cx, cy, 10 * s, Dark);
+        Draw.Circle(cx, cy, 10 * s, Grey, outline: true);
         if (theirs == null || mine == null)
             return;
         var (myInside, myArea) = Split(mine.Place);
@@ -130,16 +136,16 @@ internal sealed class PartyFrame : UIElement
         {
             Point At(double length, double degrees)
                 => new(cx + length * Math.Cos(degrees * Math.PI / 180), cy - length * Math.Sin(degrees * Math.PI / 180));
-            var tip = At(8, angle);
-            var left = At(4, angle + 140);
-            var right = At(4, angle - 140);
-            var tail = At(5, angle + 180);
+            var tip = At(8 * s, angle);
+            var left = At(4 * s, angle + 140);
+            var right = At(4 * s, angle - 140);
+            var tail = At(5 * s, angle + 180);
             Draw.Triangle(tip.X, tip.Y, left.X, left.Y, right.X, right.Y, Gold);
             Draw.Triangle(tail.X, tail.Y, left.X, left.Y, right.X, right.Y, NeedleBack);
         }
         else
-            Draw.Circle(cx, cy, 2, Gold);
-        Text(cx, labelY, label, Grey, Draw.AlignCenter, Draw.AlignBottom, GameFont.Digits);
+            Draw.Circle(cx, cy, 2 * s, Gold);
+        Text(cx, labelY, label, Grey, Draw.AlignCenter, Draw.AlignBottom, GameFont.Digits, s);
     }
 
     // GameMaker's point_direction for a step (dx, dy): degrees, anticlockwise from right, y down.
@@ -165,22 +171,25 @@ internal sealed class PartyFrame : UIElement
 
     // One bar, drawn as the HUD draws its own (scr_healbar): the empty bar, the filled part up to `part`, and
     // "value/max" in the digit font on top - squeezed to `width`.
-    private static void Bar(double x, double y, double width, double part, string back, string fill, string text)
+    private static void Bar(double x, double y, double width, double part, double s, string back, string fill, string text)
     {
         int backSprite = Asset(back), fillSprite = Asset(fill);
         if (backSprite < 0 || fillSprite < 0)
             return;
         double backWidth = Draw.SpriteWidth(backSprite), fillWidth = Draw.SpriteWidth(fillSprite), height = Draw.SpriteHeight(fillSprite);
-        Draw.SpritePart(backSprite, 0, 0, 0, backWidth, height, x, y, width / backWidth);
+        Draw.SpritePart(backSprite, 0, 0, 0, backWidth, height, x, y, width / backWidth, s);
         double filled = Math.Clamp(Math.Round(fillWidth * Math.Clamp(part, 0, 1)), 0, fillWidth);
         if (filled > 0)
-            Draw.SpritePart(fillSprite, 0, 0, 0, filled, height, x, y, width / fillWidth);
-        Text(x + width / 2, y + height / 2, text, Draw.White, Draw.AlignCenter, Draw.AlignMiddle, GameFont.Digits);
+            Draw.SpritePart(fillSprite, 0, 0, 0, filled, height, x, y, width / fillWidth, s);
+        Text(x + width / 2, y + height * s / 2, text, Draw.White, Draw.AlignCenter, Draw.AlignMiddle, GameFont.Digits, s);
     }
 
-    // The game's text in one of its fonts (a global's name), at its usual half size, with its shadow.
-    private static void Text(double x, double y, string text, int colour, int halign, int valign, GameFont font)
-        => Draw.Text(x, y, text, colour, halign, valign, font);
+    // The game's own text call (its fonts, alignment and shadow), at its usual half size of the font times the
+    // frame's scale. (This runner has no draw_set_transform to set - the call stops the game's whole HUD pass -
+    // and the game's script takes the scale in hand.)
+    private static void Text(double x, double y, string text, int colour, int halign, int valign, GameFont font, double scale)
+        => Scripts.scr_drawText.Call(null, x, y, text, colour, halign, valign,
+            Game.Global[font == GameFont.Digits ? "f_digits" : "f_dmg"], 0.5 * scale, 1);
 
     private static int EffectIcon(string effect)
     {

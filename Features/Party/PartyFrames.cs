@@ -94,23 +94,31 @@ public sealed class PartyFrames
             _screen.Remove(_frames[slot]);
             _frames.Remove(slot);
         }
-        double x = Draw.Width - FrameWidth - RightMargin + Math.Round(_slide * Travel), y = Top;
+        // Where the frames sit: the screen's right edge, from the top, as the offsets have it (negative left / up),
+        // each frame scaled (its hover box with it, and the stack's step, and how far sliding away takes them).
+        double scale = _settings.PartyScale.Value;
+        double x = Draw.Width - FrameWidth * scale - RightMargin + Math.Round(_slide * Travel * scale)
+            + _settings.PartyOffsetX.Value;
+        double y = Top + _settings.PartyOffsetY.Value;
         foreach (var player in players)
         {
             if (!_frames.TryGetValue(player.Slot, out var frame) || frame.Player != player)
             {
                 if (frame != null)
                     _screen.Remove(frame);
-                _frames[player.Slot] = frame = _screen.Add(new PartyFrame(player, _context.Localization));
+                _frames[player.Slot] = frame = _screen.Add(new PartyFrame(player, _context.Localization,
+                    () => _settings.PartyScale.Value));
             }
+            frame.Width = FrameWidth * scale;
+            frame.Height = FrameHeight * scale;
             frame.X = x;
             frame.Y = y;
             frame.Visible = _slide < 1;
-            y += FrameHeight + Gap;
+            y += (FrameHeight + Gap) * scale;
         }
         _tab.Visible = show;
-        _tab.X = Draw.Width - 6 - TabWidth;
-        _tab.Y = Top + (FrameHeight - TabHeight) / 2;
+        _tab.X = Draw.Width - 6 - TabWidth + _settings.PartyOffsetX.Value;
+        _tab.Y = Top + _settings.PartyOffsetY.Value + (FrameHeight * scale - TabHeight) / 2;
     }
 
     // ---- ours, for the others ----

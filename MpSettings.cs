@@ -22,6 +22,15 @@ public sealed class MpSettings
     public ToggleSetting PartyFrames { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
+    // Where the frames sit (the game's own place is the screen's right edge, from the top).
+    public SliderSetting PartyOffsetX { get; }
+    public SliderSetting PartyOffsetY { get; }
+    public SliderSetting PartyScale { get; }
+    // The turn order (under the status effects, screen centre): where it sits, how big, and which way it runs.
+    public SliderSetting TurnOffsetX { get; }
+    public SliderSetting TurnOffsetY { get; }
+    public SliderSetting TurnScale { get; }
+    public ChoiceSetting TurnDirection { get; }
 
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
     public ChoiceSetting NameplateEnabled { get; }
@@ -55,7 +64,12 @@ public sealed class MpSettings
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
-    public ToggleSetting ContainerMutex { get; }
+
+    // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
+    // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // (ServerSettings): one rule for the session, wherever the drops are made.
+    public NumberSetting ItemRetention { get; }
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -77,6 +91,22 @@ public sealed class MpSettings
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
+        PartyOffsetX = settings.Slider("partyOffsetX", texts.Get("partyOffsetX"), 0, min: -900, max: 0, step: 1, tooltip: texts.Get("partyOffsetX.tooltip"));
+        PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: -250, max: 500, step: 1, tooltip: texts.Get("partyOffsetY.tooltip"));
+        PartyOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
+        PartyScale.Format = value => $"{value:0.0}x";
+        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
+        TurnScale.Format = value => $"{value:0.0}x";
+        // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
+        TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
+            new[] { texts.Get("turnLayout.horizontal"), texts.Get("turnLayout.vertical") },
+            defaultIndex: 0, texts.Get("turnDirection.tooltip"));
 
         // Nameplate settings group. The choice's options are this folder's localization texts, as its other
         // settings' labels are (the Mods window shows them as declared), in NameplateMode's order: 2 (Always)
@@ -101,6 +131,7 @@ public sealed class MpSettings
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
         PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -109,6 +140,13 @@ public sealed class MpSettings
         _byKey["maxPlayers"] = MaxPlayers;
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
+        _byKey["partyOffsetX"] = PartyOffsetX;
+        _byKey["partyOffsetY"] = PartyOffsetY;
+        _byKey["partyScale"] = PartyScale;
+        _byKey["turnOffsetX"] = TurnOffsetX;
+        _byKey["turnOffsetY"] = TurnOffsetY;
+        _byKey["turnScale"] = TurnScale;
+        _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
         _byKey["nameplateSize"] = NameplateSize;
@@ -121,6 +159,7 @@ public sealed class MpSettings
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
+        _byKey["itemRetention"] = ItemRetention;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

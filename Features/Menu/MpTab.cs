@@ -24,6 +24,22 @@ public sealed class MpTab : UIScrollArea
     {
         ("menu.tip.reset"),
 
+        ("World", new[] {
+            "containerMutex",
+            "itemRetention",
+            "turnMultiplier",
+            "dayLength",
+            "statusLength"
+        }), (""),
+
+        ("TurnOrder", new[] {
+            "turnUiOffsetX",
+            "turnUiOffsetY",
+            "turnUiScale",
+            "turnDirection",
+            "dotForcesTurns"
+        }), (""),
+
         ("Party", new[] {
             // "showNames",
             "partyFrames",
@@ -57,17 +73,9 @@ public sealed class MpTab : UIScrollArea
         ("Player", new[] {
             "attackPlayerColor",
             "allowTeamkill",
-            "playerInterceptProjectiles"
-        }), (""),
-
-        ("World", new[] {
-            "containerMutex",
-            "itemRetention",
-            "dayLength",
-            "statusLength"
-        }),
-        ("Logs", new[] { 
-            "showOtherPlayersLogs" 
+            "playerInterceptProjectiles",
+            "sharedIntel",
+            "showOtherPlayersLogs",
         }), (""),
 
         ("Hosting", new[] {

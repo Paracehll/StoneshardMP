@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Summons;
 using StoneshardMP.Net;
@@ -62,11 +63,20 @@ public sealed class CombatSync
     // (How near a kill a player gets its share of the XP, in tiles - the game's own reach for its player.)
     private const int KillXpReach = 20;
 
+    // An attack on a stand-in, waiting for the call to finish so it can be sent to its player.
+    private sealed class PendingAttack
+    {
+        public required int Slot { get; init; }
+        public required long SummonId { get; init; }
+        public required long UnitId { get; init; }
+    }
+
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly AreaUnits _areaUnits;
     private readonly AreaOwnership _ownership;
     private readonly PlayerManager _players;
+    private readonly FrameLogSync _frameLog;
     private readonly Func<bool> _inSharedWorld;
     // Follower: attacks under way (one may start inside another: a counterattack), each on one of the owner's units with
     // its health before - or null, an attack on anything else.
@@ -103,33 +113,41 @@ public sealed class CombatSync
     // hit applied here, so don't send that one on or show the other game's copy of it as well.
     private readonly Dictionary<long, long> _recentRemoteHits = new();
     private long _remotePlayerHitUntil;
+    // Owner: the attack on a player's stand-in that a hook has just begun, paired with _attacks above (null otherwise).
+    private readonly Stack<PendingAttack?> _pendingAttacks = new();
 
     public CombatSync(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
-        Func<bool> inSharedWorld)
+        FrameLogSync frameLog, Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
         _areaUnits = areaUnits;
         _ownership = ownership;
         _players = players;
+        _frameLog = frameLog;
         _inSharedWorld = inSharedWorld;
         Scripts.scr_attack.Before(context, call =>
         {
-            if (AttackOnPlayer(call))
+            if (AttackOnPlayer(call, out PendingAttack? pending))
             {
                 _attacks.Push(null);
+                _pendingAttacks.Push(pending);
                 Begin(false);
                 return true;
             }
             _attacks.Push(Started(call));
+            _pendingAttacks.Push(null);
             Begin(IsOurPlayer(call.Self));
             return false;
         });
         Scripts.scr_attack.After(context, _ =>
         {
+            PendingAttack? pending = _pendingAttacks.Count > 0 ? _pendingAttacks.Pop() : null;
             End();
             if (_attacks.Count > 0 && _attacks.Pop() is { } attack)
                 Finished(attack);
+            if (pending is not null)
+                SendAttack(pending);
         });
         // (A knockback our player owns: what it does is ours.)
         Scripts.scr_knockback.Before(context, call =>
@@ -260,6 +278,7 @@ public sealed class CombatSync
         _standInHits.Clear();
         _recentRemoteHits.Clear();
         _remotePlayerHitUntil = 0;
+        _pendingAttacks.Clear();
         _showingHealthChange = false;
     }
 
@@ -454,8 +473,9 @@ public sealed class CombatSync
 
     // Owner: one of our units attacking a player's stand-in - not resolved here (the stand-in has none of their stats):
     // sent to their game, and the unit's turn goes on as the attack would have taken it.
-    private bool AttackOnPlayer(ScriptCall call)
+    private bool AttackOnPlayer(ScriptCall call, out PendingAttack? pending)
     {
+        pending = null;
         if (!Owning || call.Args.Length < 1)
             return false;
         // (Our own player's - or our summon's - attack on a stand-in isn't an enemy's to send to their game: it resolves
@@ -475,12 +495,25 @@ public sealed class CombatSync
         GmValue slot = target.Get("mp_slot");
         if (slot.IsUndefined || _areaUnits.SyncIdOf(attacker) is not { } unitId)
             return true;
-        // (A summon's stand-in: its caster's game has the real one.)
-        if (target.Get("mp_summon") is { Kind: GmKind.Real } summon)
-            _session.Send(new SummonAttackedPacket(unitId, (long)summon.AsReal), slot.AsInt);
-        else
-            _session.Send(new EnemyAttackPacket(unitId), slot.AsInt);
+        GmValue summon = target.Get("mp_summon");
+        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
+        pending = new PendingAttack
+        {
+            Slot = slot.AsInt,
+            SummonId = summonId,
+            UnitId = unitId,
+        };
         return true;
+    }
+
+    // The attack call has finished: send the client the packet that replays the attack. The skill lines
+    // our game made for it go on a FrameLogPacket, not here.
+    private void SendAttack(PendingAttack attack)
+    {
+        if (attack.SummonId >= 0)
+            _session.Send(new SummonAttackedPacket(attack.UnitId, attack.SummonId), attack.Slot);
+        else
+            _session.Send(new EnemyAttackPacket(attack.UnitId), attack.Slot);
     }
 
     // Follower: one of the owner's units attacks us - our copy of it attacks our character, as a forced attack (its turn
@@ -496,7 +529,13 @@ public sealed class CombatSync
             return;
         }
         _hostsAttack++;
-        try { StoneForge.Combat.Attack(unit, player, forced: true); }
+        try
+        {
+            // The replay's own "attack" line isn't the owner's skill line - the owner's real lines arrive on a
+            // FrameLogPacket. Suppress capture so the replay's line isn't captured and re-sent as an echo.
+            using (_frameLog.SuppressCapture())
+                _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, player, forced: true));
+        }
         finally { _hostsAttack--; }
     }
 
@@ -509,7 +548,11 @@ public sealed class CombatSync
         if (unit.IsNone || !summon.Exists || !SummonSync.IsOurs(summon))
             return;
         _hostsAttack++;
-        try { StoneForge.Combat.Attack(unit, summon, forced: true); }
+        try
+        {
+            using (_frameLog.SuppressCapture())
+                _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, summon, forced: true));
+        }
         finally { _hostsAttack--; }
     }
 
@@ -518,21 +561,31 @@ public sealed class CombatSync
     // takes it, as the stand-in would have if it had our health and armour. Not sent back: we're not the owner's unit.
     private void ReceivePlayerHit(RemotePlayer from, StandInHitPacket hit)
     {
-        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame || hit.Damage <= 0)
+        if (!Following || from.Slot != _ownership.Owner || !_inSharedWorld() || !Gm.InGame)
             return;
         Instance unit = _areaUnits.LocalOf(hit.UnitId);
         Instance target = hit.SummonId >= 0 ? Instance.FromId((int)hit.SummonId) : OurPlayer.Instance;
-        if (unit.IsNone || target.IsNone || !target.Exists || target.Get("HP").AsReal <= 0
+        if (unit.IsNone || target.IsNone || !target.Exists
             || (hit.SummonId >= 0 && !SummonSync.IsOurs(target)))
             return;
-        // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
-        target["last_attacker"] = unit;
-        _remotePlayerHitUntil = Environment.TickCount64 + 1500;
-        _hostsAttack++;
-        try { StoneForge.Combat.Hit(target, hit.Damage, unit); }
-        finally { _hostsAttack--; }
-        _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
-            + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
+        // A dodged or blocked spell has no damage still to apply, but its cast and miss are part of the log.
+        if (hit.Damage > 0 && target.Get("HP").AsReal > 0)
+        {
+            // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
+            target["last_attacker"] = unit;
+            _remotePlayerHitUntil = Environment.TickCount64 + 1500;
+            _hostsAttack++;
+            try
+            {
+                // Suppress capture so the replay's line isn't captured and re-sent as an echo; the owner's real lines
+                // arrive on a FrameLogPacket.
+                using (_frameLog.SuppressCapture())
+                    _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Hit(target, hit.Damage, unit));
+                _context.Log($"Hit by the owner's unit {hit.UnitId} without an attack: {hit.Damage} damage"
+                    + $"{(hit.SummonId >= 0 ? $" on summon {hit.SummonId}" : "")}");
+            }
+            finally { _hostsAttack--; }
+        }
     }
 
     // ---- what else a follower's actions do to the owner's units ----

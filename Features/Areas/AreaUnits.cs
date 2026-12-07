@@ -607,6 +607,12 @@ public sealed class AreaUnits
             && !SummonSync.IsOurs(unit) && !IsCampPerson(ObjectOf(unit))).ToList())
         {
             removed.Add(Gm.ObjectGetName(ObjectOf(gone)));
+            // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
+            // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
+            // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL
+            // argument incorrect type undefined", the Mannshire orchard's beehive, on a place's second player). The
+            // owner's still alive as they go: their own events read it freely.
+            KillPassiveSkills(gone);
             Units.Remove(gone);
             _applied.Remove(gone);
             _objectOf.Remove(gone);
@@ -615,6 +621,17 @@ public sealed class AreaUnits
         // (What the owner has decides what's here - a unit dead there, alive here, or the reverse: #35.)
         if (removed.Count > 0)
             _context.Log($"Units here the owner doesn't have, removed: {string.Join(", ", removed)}");
+    }
+
+    // A unit's passive skills, destroyed at once (see Tidy): each of them its owner's while it lived.
+    private static void KillPassiveSkills(Instance unit)
+    {
+        if (unit.IsNone || !unit.Exists)
+            return;
+        Instance owner = unit.Persist();
+        foreach (Instance skill in Instances.All(GameObjectId.o_skill_passive, includeCulled: true))
+            if (skill.Exists && Instance.Of(skill.Get("owner")).Persist().Equals(owner))
+                skill.Destroy(runDestroyEvent: false);
     }
 
     // Whether an object is one of the caravan camp's people (CampPeople, or one of theirs - each follower's own object).

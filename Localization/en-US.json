@@ -33,7 +33,7 @@
   "nameplateSize.tooltip": "Size of the nameplate text.",
   "nameplateOffsetX.tooltip": "How far the nameplate sits sideways from its place over the player's head, in pixels (negative: left).",
   "nameplateOffsetY.tooltip": "How far the nameplate sits up or down from its place over the player's head, in pixels (negative: up).",
-  "nameplateColor.tooltip": "Color of the nameplate text, its hue and brightness picked on two sliders and previewed beside them (the value is hex 0xRRGGBB; default: 0xFFFF00 aqua).",
+  "nameplateColor.tooltip": "Color of the nameplate text, its hue, saturation and brightness picked on three sliders and previewed beside them (the value is hex 0xRRGGBB; default: 0xFFFF00 yellow).",
   "nameplateAlpha.tooltip": "Opacity of the nameplate text (0 = invisible, 1 = fully opaque).",
   "showOtherPlayersLogs.tooltip": "Whether to show action log messages from other players in your log.",
   "menu.hostGame": "Host Game",

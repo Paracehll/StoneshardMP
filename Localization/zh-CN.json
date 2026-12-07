@@ -37,7 +37,7 @@
   "nameplateSize.tooltip": "名牌文字的大小。",
   "nameplateOffsetX.tooltip": "名牌相對玩家頭上位置的左右偏移（像素，負值向左）。",
   "nameplateOffsetY.tooltip": "名牌相對玩家頭上位置的上下偏移（像素，負值向上）。",
-  "nameplateColor.tooltip": "名牌文字的顏色，以兩條滑桿調整色相與明度並即時預覽（數值為 0xRRGGBB 十六進位；預設：0xFFFF00 水藍色）。",
+  "nameplateColor.tooltip": "名牌文字的顏色，以三條滑桿調整色相、飽和度與明度並即時預覽（數值為 0xRRGGBB 十六進位；預設：0xFFFF00 黃色）。",
   "nameplateAlpha.tooltip": "名牌文字的不透明度（0 = 全透明，1 = 完全不透明）。",
   "showOtherPlayersLogs.tooltip": "是否在你的行動日誌中顯示其他玩家的訊息。",
   "menu.hostGame": "主持遊戲",

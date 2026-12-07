@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
@@ -24,6 +25,8 @@ public sealed class MpSettings
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
     public ChoiceSetting NameplateEnabled { get; }
     public SliderSetting NameplateSize { get; }
+    public SliderSetting NameplateOffsetX { get; }
+    public SliderSetting NameplateOffsetY { get; }
     public NumberSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
 
@@ -57,6 +60,10 @@ public sealed class MpSettings
             defaultIndex: 2, texts.Get("nameplateEnabled.tooltip"));
         NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
         NameplateSize.Format = value => $"{value:0.0}x";
+        NameplateOffsetX = settings.Slider("nameplateOffsetX", texts.Get("nameplateOffsetX"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetX.tooltip"));
+        NameplateOffsetY = settings.Slider("nameplateOffsetY", texts.Get("nameplateOffsetY"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetY.tooltip"));
+        NameplateOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        NameplateOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
@@ -74,6 +81,8 @@ public sealed class MpSettings
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
         _byKey["nameplateSize"] = NameplateSize;
+        _byKey["nameplateOffsetX"] = NameplateOffsetX;
+        _byKey["nameplateOffsetY"] = NameplateOffsetY;
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;

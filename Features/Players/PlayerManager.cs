@@ -55,12 +55,11 @@ public sealed class PlayerManager
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
-    // A stand-in's cell is also settled now and then, for one whose target was occupied before.
-    private const int SettleEvery = 30;
     // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
     // later, standing together is a swap's or a follow's doing, theirs to manage.)
     private const long ArrivedMs = 4000;
-    private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
+    // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
+    private const int ShowLootBind = 14;
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -70,6 +69,8 @@ public sealed class PlayerManager
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
     private readonly Func<double> _nameplateAlpha;
+    private readonly Func<double> _nameplateOffsetX;
+    private readonly Func<double> _nameplateOffsetY;
     private readonly Player _object;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
@@ -77,15 +78,16 @@ public sealed class PlayerManager
     private RemotePlayer? _mirror;
     private int _frame;
     private string _sentLook = "";
-    private string _sentProfile = "";
-    private bool _wasInGame;
     // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
     private string? _place;
     private long _enteredAt;
     private bool _steppedAsideLog;
-
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
+        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
@@ -95,6 +97,8 @@ public sealed class PlayerManager
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
         _nameplateAlpha = nameplateAlpha;
+        _nameplateOffsetX = nameplateOffsetX;
+        _nameplateOffsetY = nameplateOffsetY;
         _object = new Player(this);
         context.Objects.Add(_object);
         session.On<StatePacket>( (from, r) =>
@@ -421,18 +425,23 @@ public sealed class PlayerManager
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
         // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
-        // only while the cursor is over them (their cell, as the game's position grid has it), or always.
+        // only while the cursor is over them (their cell, as the game's position grid has it), or always. On
+        // hover, holding the vanilla show-loot key shows everyone's at once, the way it highlights the loot.
         NameplateMode mode = _nameplateMode();
         if (_showNames() && mode != NameplateMode.Off
-            && (mode == NameplateMode.Always || Mouse.Unit.Equals(view.Unit)))
+            && (mode == NameplateMode.Always
+                || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
         {
             double size = _nameplateSize();
             int color = _nameplateColor();
             double alpha = _nameplateAlpha();
+            double offsetX = _nameplateOffsetX();
+            double offsetY = _nameplateOffsetY();
             // As the game's own scr_drawText: the name scales with the size setting (half the font, times it),
             // while its bottom stays a fixed 36 over their sprite origin - anchored to their head, growing
-            // upward as it gets bigger. Alpha is a draw state, not a colour's top byte: GameMaker reads only
-            // 24 bits of colour, which is why the opacity slider used to do nothing.
+            // upward as it gets bigger. The X and Y offset settings move the name from that anchor, in
+            // pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte: GameMaker
+            // reads only 24 bits of colour, which is why the opacity slider used to do nothing.
             double scale = 0.5 * size;
             double shadow = 2 * scale;
             int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
@@ -442,9 +451,9 @@ public sealed class PlayerManager
             Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
             Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
             Game.CallBuiltin("draw_set_colour", Black);
-            Game.CallBuiltin("draw_text_transformed", view.VisX + shadow, view.VisY - 36 + shadow, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
-            Game.CallBuiltin("draw_text_transformed", view.VisX, view.VisY - 36, view.Player.Name, scale, scale, 0);
+            Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
             Game.CallBuiltin("draw_set_alpha", oldAlpha);
             Game.CallBuiltin("draw_set_colour", oldColour);
             Game.CallBuiltin("draw_set_halign", oldHalign);
@@ -461,6 +470,19 @@ public sealed class PlayerManager
             if (npc.Exists)
                 StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
         }
+    }
+
+    // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding
+    // counts, and text being typed holds it off). Held, it highlights the loot around - and shows every
+    // player's nameplate. Once a frame: a script call per stand-in per draw would be wasteful.
+    private bool LootKeyHeld()
+    {
+        if (_lootKeyFrame != _frame)
+        {
+            _lootKeyFrame = _frame;
+            _lootKeyHeld = Game.CallScript("scr_check_keyboard_array", default, ShowLootBind).AsBool;
+        }
+        return _lootKeyHeld;
     }
 
     // One of our area's units (not a player's stand-in, not our own player) off a cell: onto a free one beside it, nearest

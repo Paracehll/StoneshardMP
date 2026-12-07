@@ -27,6 +27,8 @@ public sealed class MpTab : UIScrollArea
         ("Nameplates", new[] {
             "nameplateEnabled",
             "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
             "nameplateColor",
             "nameplateAlpha"
         }),

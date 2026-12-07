@@ -24,6 +24,10 @@ using StoneshardMP.Net;
 // Damage dealt any way but an attack - a skill's or spell's (scr_skill_damage, scr_damage_with_calc), a summon's, a
 // throw's - all comes off a unit's health here: a follower's own, to one of the owner's units, goes to the owner.
 [assembly: HookScript(nameof(Scripts.scr_simple_damage))]
+// The damage a blow works out against its target - scr_skill_damage and scr_damage_with_calc read it, and so do the
+// attack's outcomes (scr_attack_result_hit and its kin): with teamkill off, a player's own doing on another player's
+// stand-in is refused here, before anything is worked out and while there's nothing yet to show for it.
+[assembly: HookScript(nameof(Scripts.scr_damage_calculation))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -77,7 +81,9 @@ namespace StoneshardMP.Features.Combat;
 //   here in full - the hand's game has the weapon, the skill and the crit - its damage and effects going to their game
 //   as a spell's do; the stand-in wears the game's attack highlight while the mode is held (PlayerManager's Draw - the
 //   game's own can't, the stand-in's look is never its compositor's to copy). Out of the mode, or with the setting
-//   off, the stand-in's click events are skipped again and an attack on them is stopped here, as it always was.
+//   off, the stand-in's click events are skipped again and an attack on them is stopped here, as it always was - and
+//   what lands without an attack (a skill, a spell, a throw) works no damage out on the stand-in either: the
+//   calculation is refused and plain damage skipped, so no number shows and nothing comes off it.
 // - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: where the spell
 //   moved their stand-in, they're told, and their game puts their real character there (their state carries it on).
 // (Still to come: players knocked out.)
@@ -103,8 +109,9 @@ public sealed class CombatSync
     private readonly SoundSync _sounds;
     private readonly Func<bool> _inSharedWorld;
     // Whether an attack or a spell that reaches another player may harm them (the "Allow teamkill" setting).
-    // Off, our harm passes through their stand-in untouched - only the movement spells still take them, and
-    // a status or damage another player sends is refused on arrival. On, both go to their game as packets.
+    // Off, our harm on a stand-in is refused before it's even worked out: no damage calculated, no number, and
+    // no plain damage taken - only the movement spells still take them, and a status or damage another player
+    // sends is refused on arrival. On, both go to their game as packets.
     private readonly Func<bool> _allowTeamkill;
     // Follower: attacks under way (one may start inside another: a counterattack), each on one of the owner's units with
     // its health before - or null, an attack on anything else.
@@ -272,14 +279,32 @@ public sealed class CombatSync
             _refreshing++;
             return false;
         });
-        // (A skill's, spell's, summon's or throw's damage to one of the owner's units: ours, to the owner.)
+        // Teamkill off: our own doing on another player's stand-in (their character's, or a summon's) is no harm at
+        // all. The damage is never worked out - the calculation refused, so the callers deal what it returned: none,
+        // and with none dealt they take no health off, show no number, no blood, no hit sound. (On the owner's game
+        // an attack on a stand-in is stopped whole in AttackOnPlayer already; a follower's melee skill still lands
+        // here, as does any game's skill or spell.) PvE - one of the place's units' doing - is not ours, and is
+        // worked out as ever, its figure the one the player's own game takes.
+        Scripts.scr_damage_calculation.Before(context, call =>
+        {
+            if (!Gm.InGame || !_inSharedWorld() || _allowTeamkill() || call.Args.Length < 1
+                || StandInSlotOf(call.Args[0]) is not { } slot || !IsOursDeep(call.Self))
+                return false;
+            call.Result = 0;
+            _context.Log($"Teamkill off: no damage worked out on {_session.Players.First(p => p.Slot == slot).Name}");
+            return true;
+        });
+        // (A skill's, spell's, summon's or throw's damage to one of the owner's units: ours, to the owner. Refused
+        // whole when it's our own doing on a stand-in with teamkill off - StandInHitRefused - nothing pushed, and
+        // the call itself skipped: the stacks stay balanced for the After, which runs either way.)
         Scripts.scr_simple_damage.Before(context, call =>
         {
-            _blows.Push(BlowStarted(call));
-            _theirHits.Push(OnUsStarted(call));
-            _damages.Push(DamageStarted(call));
-            _standInHits.Push(StandInHitStarted(call));
-            return false;
+            bool refused = StandInHitRefused(call);
+            _blows.Push(refused ? null : BlowStarted(call));
+            _theirHits.Push(refused ? null : OnUsStarted(call));
+            _damages.Push(refused ? null : DamageStarted(call));
+            _standInHits.Push(refused ? null : StandInHitStarted(call));
+            return refused;
         });
         Scripts.scr_simple_damage.After(context, call =>
         {
@@ -483,6 +508,15 @@ public sealed class CombatSync
     // Who dealt it decides what it takes: one of the place's units (a roster id, PvE - always sent, teamkill has no
     // say in it), or one of us (UnitId of -1, no roster id to name us by) - ours only when teamkill is on.
     private const long PlayerAttacker = -1;
+
+    // Teamkill off: our own doing on another player's stand-in (their character's, or a summon's) - refused whole.
+    // The damage such a blow works out was refused already (scr_damage_calculation above, so the callers deal none);
+    // plain damage reaching the health regardless - a bleed or poison still ticking from before the setting moved,
+    // say - is skipped here: no health off the stand-in, no flash, no reaction, nothing sent. PvE (one of the
+    // place's units', or anything not ours) lands as ever.
+    private bool StandInHitRefused(ScriptCall call)
+        => Gm.InGame && _inSharedWorld() && !_allowTeamkill() && call.Args.Length >= 1
+            && StandInSlotOf(call.Args[0]) is not null && IsOursDeep(call.Self);
 
     private (Instance, double, int, long, long)? StandInHitStarted(ScriptCall call)
     {

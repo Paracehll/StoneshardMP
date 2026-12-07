@@ -136,6 +136,15 @@ internal static class SharedWorld
 
     // ---- tiles ----
 
+    // Whether a number names a data structure alive in this game: the tile data's structure-valued keys (the enter
+    // markers' list, the game keeps one per location) hold such ids, and they're this game's own - a number means
+    // nothing to another game. The types asked in turn: the game's map, list and (this runtime's) the list again.
+    internal static bool LiveStructure(GmValue value)
+        => value.Kind == GmKind.Real && value.AsReal >= 0
+            && (Game.CallBuiltin("ds_exists", value.AsReal, 0).AsBool
+                || Game.CallBuiltin("ds_exists", value.AsReal, 1).AsBool
+                || Game.CallBuiltin("ds_exists", value.AsReal, 2).AsBool);
+
     /// <summary>A world-map tile as JSON for the others (TileApply): the seeds its areas are built from (-1: not set
     /// here), its dungeon, if it has one - every value: numbers and text as they are, its maps (the saved floor
     /// graphs, which rooms dropped what, the boss's name) as {m: their JSON}, its lists as {l: their JSON}. (Its
@@ -153,7 +162,13 @@ internal static class SharedWorld
             {
                 if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
                     continue;
-                if (saved[key.AsString].ToJsonNode() is { } scalar)
+                GmValue value = saved[key.AsString];
+                // (A data structure's id - the enter markers' list, the game keeps one per location - is this
+                // game's own: the number means nothing to another game, and sent across it points their tile at
+                // a structure that isn't there. Theirs builds its own as its markers enter.)
+                if (LiveStructure(value))
+                    continue;
+                if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;
             }
         JsonNode dungeon = -1;

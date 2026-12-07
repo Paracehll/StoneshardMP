@@ -11,9 +11,9 @@ namespace StoneshardMP.Features.Combat;
 // ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day length",
 // "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
 // players in the world now - or 1 manual, the lengths as they stand), and how much of what players sense is
-// shared ("Shared intel": 0 none, 1 partial - a "?" over what another player sees, 2 full - their vision
-// counted as ours). All are the server's to set, so every game runs them as the host has them; the host sends
-// this when a setting changes and to each player as they join (ServerSettings).
+// shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees). All are the server's to
+// set, so every game runs them as the host has them; the host sends this when a setting changes and to each
+// player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool PlayerInterceptProjectiles,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
     int TurnMultiplier, int SharedIntel) : IPacket

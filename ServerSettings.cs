@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Combat;
 using StoneshardMP.Net;
@@ -70,7 +71,7 @@ public sealed class ServerSettings
                 packet.ItemRetention, packet.DotForcesTurns, packet.DayLength, packet.StatusLength,
                 packet.TurnMultiplier, packet.SharedIntel);
             Sync();
-            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 2 ? "full" : packet.SharedIntel == 1 ? "partial" : "none")}");
+            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 1 ? "partial" : "none")}");
         });
         // A rule applied - by the host's player or put in as theirs: the host's goes out, ours goes back.
         _allowTeamkill.Changed += _ => RuleChanged();
@@ -82,23 +83,21 @@ public sealed class ServerSettings
         _statusLength.Changed += _ => RuleChanged();
         _turnMultiplier.Changed += _ =>
         {
-            // (Into automatic, what the sliders hold is kept for Manual to find again; out of it, back they go -
-            // before the change is put out, so the one packet carries the restored values with the mode.)
+            // (Into automatic, what the day's slider holds is kept for Manual to find again; out of it, back it
+            // goes - before the change is put out, so the one packet carries the restored value with the mode.)
             if (AutomaticLengths)
             {
                 if (!_keeping)
                 {
                     _keptDayLength = _dayLength.Value;
-                    _keptStatusLength = _statusLength.Value;
                     _keeping = true;
                 }
             }
             else if (_keeping)
             {
                 _dayLength.Value = _keptDayLength;
-                _statusLength.Value = _keptStatusLength;
                 _keeping = false;
-                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}, the long statuses' at x{_keptStatusLength:0.0#}.");
+                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}.");
             }
             RuleChanged();
         };
@@ -137,7 +136,7 @@ public sealed class ServerSettings
     private bool AutomaticLengths => _turnMultiplier.Value == Automatic;
 
     // What the two lengths were before automatic took them over, kept for Manual to find again.
-    private double _keptDayLength, _keptStatusLength;
+    private double _keptDayLength;
     private bool _keeping;
 
     // How many turns a day takes, over the game's own 2880 (TurnTime scales each world turn's 30 seconds by it):
@@ -150,9 +149,8 @@ public sealed class ServerSettings
     // when the multiplier is automatic, the players now.
     public double StatusLength => _statusLength.Value;
 
-    // How much of what players sense is shared ("Shared intel"): 0 none, 1 partial - the game's "?" over what
-    // another player sees - 2 full, what another player sees showing plainly (SenseSync). The same everywhere,
-    // so nobody's screen knows more than the rule allows.
+    // How much of what players sense is shared ("Shared intel"): 0 none, or 1 partial - the game's "?" over what
+    // another player sees (SenseSync). The same everywhere, so nobody's screen knows more than the rule allows.
     public int SharedIntel => _sharedIntel.Value;
 
     // The host's word made ours: each rule's setting takes the value heard, so the settings page shows the
@@ -202,7 +200,7 @@ public sealed class ServerSettings
         _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.PlayerInterceptProjectiles, now.ContainerMutex,
             now.ItemRetention, now.DotForcesTurns, (float)now.DayLength, (float)now.StatusLength,
             now.TurnMultiplier, now.SharedIntel));
-        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 2 ? "full" : now.SharedIntel == 1 ? "partial" : "none")}");
+        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 1 ? "partial" : "none")}");
     }
 
     private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,
@@ -211,10 +209,12 @@ public sealed class ServerSettings
             _dotForcesTurns.Value, _dayLength.Value, _statusLength.Value, _turnMultiplier.Value, _sharedIntel.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
-    // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into the
-    // two settings as the session's size moves - what was there first kept for Manual, and given back when the
-    // session is over (the rules ours again) or automatic is off. A client leaves its sliders as the host's word
-    // put them (Sync) while the session stands.
+    // the settings' own Changed says so). The host's automatic day length rides here: the players now written into
+    // the day's setting as the session's size moves - what was there first kept for Manual, and given back when the
+    // session is over (the rules ours again) or automatic is off. The statuses' length is the host's own word at
+    // every moment: it rode the players once, and every join and leave re-stretched every status on every screen -
+    // a client's fresh vigor doubling as a map was crossed. A client leaves its sliders as the host's word put
+    // them (Sync) while the session stands.
     public void Tick()
     {
         if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
@@ -223,23 +223,20 @@ public sealed class ServerSettings
             if (!_keeping)
             {
                 _keptDayLength = _dayLength.Value;
-                _keptStatusLength = _statusLength.Value;
                 _keeping = true;
-                _log($"Turn multiplier: automatic - the day's and the long statuses' lengths follow the players in the world (x{players} now).");
+                _log($"Turn multiplier: automatic - the day's length follows the players in the world (x{players} now).");
             }
-            if (_dayLength.Value != players || _statusLength.Value != players)
+            if (_dayLength.Value != players)
             {
                 _dayLength.Value = players;
-                _statusLength.Value = players;
-                _log($"Automatic turn multiplier now x{players}: {players} in the world - the day and the long statuses stretched {players} over the game's own, {2880 * players} turns of a day to each player.");
+                _log($"Automatic day length now x{players}: {players} in the world - a day of {2880 * players} turns to each player.");
             }
         }
         else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))
         {
             _dayLength.Value = _keptDayLength;
-            _statusLength.Value = _keptStatusLength;
             _keeping = false;
-            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
+            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}.");
         }
         Publish();
     }

@@ -11,6 +11,9 @@ namespace StoneshardMP.Features.World;
 // saved state, and the weather. (Legacy: scr_mp_tile_*, scr_mp_dungeon_*, scr_mp_location_*, scr_mp_weather_*.)
 internal static class SharedWorld
 {
+    // (Where the world's words are logged - the world sync's context, given as it's made.)
+    internal static ModContext? Logger;
+
     // Floors the game rejected and is building again: (cell, floor, day) -> attempts.
     private static readonly Dictionary<string, int> DungeonRetries = new();
 
@@ -163,11 +166,25 @@ internal static class SharedWorld
                 if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
                     continue;
                 GmValue value = saved[key.AsString];
-                // (A data structure's id - the enter markers' list, the game keeps one per location - is this
-                // game's own: the number means nothing to another game, and sent across it points their tile at
-                // a structure that isn't there. Theirs builds its own as its markers enter.)
-                if (LiveStructure(value))
+                // (A key the game marked as holding a structure - the enter markers' list, the settlement's npc
+                // data - travels as its contents, typed: a bare number naming one of ours would mean nothing to
+                // another game, and sent across it pointed their tile at a structure that isn't there. The marks
+                // are the game's own word (ds_map_is_list, ds_map_is_map) and the only word taken: everything the
+                // game writes by plain scr_globaltile_set is a value - a name, a faction, a room's rent and its
+                // days - and goes as it is. An older guess here (a number that merely named one of our live
+                // structures) held a room's rent home and the bed it paid for stayed shut to the others.)
+                if (saved.GetList(key.AsString) is { } list)
+                {
+                    data[key.AsString] = new JsonObject { ["l"] = list.ToJson() };
                     continue;
+                }
+                if (saved.GetMap(key.AsString) is { } map)
+                {
+                    data[key.AsString] = new JsonObject { ["m"] = map.ToJson() };
+                    continue;
+                }
+                if (key.AsString.StartsWith("rent") && value.Kind == GmKind.Real)
+                    Logger?.Log($"Tile {tile.Tag}: {key.AsString} = {value.AsReal:0} goes to the others");
                 if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;
             }
@@ -214,9 +231,30 @@ internal static class SharedWorld
             if (!standing && GmValue.FromJsonNode(seeds[i]) is { Kind: GmKind.Real } seed && seed.AsReal != -1)
                 tile[keys[i]!.GetValue<string>()] = seed;
         if (s["data"] is JsonObject data)
+        {
+            if (data.Any(k => k.Key.StartsWith("rent")))
+                Logger?.Log($"Tile {tile.Tag}: the room's rent came from the writer - {string.Join(", ", data.Where(k => k.Key.StartsWith("rent")).Select(k => $"{k.Key}={k.Value?.ToJsonString()}"))}");
             foreach (var (key, value) in data.ToList())
+            {
+                // (A structure travels as its contents and is remade here - the game's own setters store it (a
+                // fresh one; the tile's stale one destroyed there), its contents the writer's.)
+                if (value is JsonObject { } typed)
+                {
+                    if (typed["l"] is { } listJson && DsList.FromJson(listJson.GetValue<string>()) is { } made)
+                    {
+                        Game.CallScript("scr_globaltile_set_list", default, key, made.Id, tile.X, tile.Y);
+                        continue;
+                    }
+                    if (typed["m"] is { } mapJson && DsMap.FromJson(mapJson.GetValue<string>()) is { } madeMap)
+                    {
+                        Game.CallScript("scr_globaltile_set_map", default, key, madeMap.Id, tile.X, tile.Y);
+                        continue;
+                    }
+                }
                 if (value is not (JsonObject or JsonArray) && GmValue.FromJsonNode(value) is { } set)
                     tile[key] = set;
+            }
+        }
         if (standing || s["dungeon"] is not JsonObject dungeon)
             return;
         // (Through the game's own setters - they make the dungeon if the tile has none yet.)

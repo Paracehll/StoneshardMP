@@ -57,6 +57,11 @@ namespace StoneshardMP.Features.Combat;
 // - Kills: XP is shared. When a unit any player took part in dies on the owner, every player in that place within 20
 //   tiles gets its XP - a follower's game works it out from its copy of the unit as the game does (o_enemy's Destroy), and
 //   the owner's comes from the game's own death code.
+// - A unit its own passive holds up - the blood golem's exploding countdown, a doom thrall's, a chainbound's unbreakable,
+//   a KO'd NPC: a killing blow dealt it from here is still sent as one, dealt in full on the owner so the real unit's own
+//   passive takes over (its dying throw, then its death - brought below one health, the game holds it there itself). The
+//   copy it held stands at one health till the roster says otherwise, and what the copy's dying throw deals to us here is
+//   undone: the real one's game deals the same and sends it as a hit on us.
 // - Skills' and spells' damage: whatever a follower's own doing takes off one of the owner's units by the game's damage
 //   (scr_simple_damage - where every skill, spell, summon and thrown hit ends; an attack's own hit is counted above) - its
 //   source our player, our summon, or anything of theirs (the spell, the skill, the projectile: its owner) - goes to the
@@ -114,6 +119,19 @@ public sealed class CombatSync
     // Follower: damage being dealt (scr_simple_damage) to one of the owner's units - each with its health before, and
     // whether it's ours (sent to the owner) or not (undone here: the owner's own copy takes it) - or null, any other.
     private readonly Stack<(Instance Target, long HostId, double Health, bool Ours)?> _damages = new();
+    // Follower: every blow (scr_simple_damage) landing on one of the owner's units, each with its health before - an
+    // attack's own hit included, whose account the attack's Finished keeps - or null, any other.
+    private readonly Stack<(Instance Target, long HostId, double Health)?> _blows = new();
+    // Follower: blows that had killed one of the owner's units but the unit's own cheat-death passive held up at one
+    // health (the blood golem's exploding countdown, a doom thrall's, a chainbound's unbreakable, a KO'd NPC's - the
+    // game clamps the health back inside the damage). Killing blows still: sent as one, so the owner's real unit is
+    // brought below one health and its own passive takes over there - else it is left standing at one for good, while
+    // our copy dies of its dying throw and the roster makes the unit anew, whole again.
+    private readonly List<(Instance Target, long HostId)> _absorbed = new();
+    // Follower: damage a copy of the owner's is dealing to our own character or summon, outside the owner's unit's
+    // attack replay - the real unit's game deals the same damage and sends it as a hit on us, so a copy's own is that
+    // blow twice: each with its health before, or null, any other.
+    private readonly Stack<(Instance Target, double Health)?> _theirHits = new();
     // Owner: plain damage dealt to a player's or summon's stand-in here - its health before, whose stand-in, and the sync
     // id of one of our units it came from. Nested hits are possible (a hit's own effects), so this is a stack like theirs.
     private readonly Stack<(Instance Target, double Health, int Slot, long SummonId, long UnitId)?> _standInHits = new();
@@ -256,20 +274,26 @@ public sealed class CombatSync
         // (A skill's, spell's, summon's or throw's damage to one of the owner's units: ours, to the owner.)
         Scripts.scr_simple_damage.Before(context, call =>
         {
+            _blows.Push(BlowStarted(call));
+            _theirHits.Push(OnUsStarted(call));
             _damages.Push(DamageStarted(call));
             _standInHits.Push(StandInHitStarted(call));
             return false;
         });
-        Scripts.scr_simple_damage.After(context, _ =>
+        Scripts.scr_simple_damage.After(context, call =>
         {
             if (_standInHits.Count > 0 && _standInHits.Pop() is { } standIn)
                 SentToPlayer(standIn);
+            if (_theirHits.Count > 0 && _theirHits.Pop() is { } onUs)
+                OnUsUndone(onUs);
+            if (_blows.Count > 0 && _blows.Pop() is { } blow)
+                BlowFinished(blow, call.Result);
             if (_damages.Count == 0 || _damages.Pop() is not { } damage)
                 return;
             if (damage.Ours)
                 Finished((damage.Target, damage.HostId, damage.Health));
             else
-                Undone(damage.Target, damage.Health);
+                Undone(damage);
         });
         Scripts.scr_effect_update.After(context, call =>
         {
@@ -336,6 +360,9 @@ public sealed class CombatSync
         _damages.Clear();
         _justSwapped.Clear();
         _standInHits.Clear();
+        _blows.Clear();
+        _absorbed.Clear();
+        _theirHits.Clear();
         _pendingAttacks.Clear();
         _showingHealthChange = false;
     }
@@ -381,11 +408,39 @@ public sealed class CombatSync
 
     // Follower: damage that wasn't ours to one of the owner's units, undone - its health back as it was. Left, our copy
     // could die before the real one: the game killed it here ("Poacher dies", its XP) while the owner's lived on, and the
-    // roster brought it back.
-    private void Undone(Instance target, double health)
+    // roster brought it back. A blow the unit's own cheat-death passive held up, though - it stands at one health, its
+    // dying throw begun - isn't undone: the same blow lands on the real one, whose passive holds it the same way there,
+    // and the two die of it together.
+    private void Undone((Instance Target, long HostId, double Health, bool Ours) damage)
     {
-        if (target.Exists && target.Get("HP").AsReal < health)
-            target["HP"] = health;
+        if (!damage.Target.Exists)
+            return;
+        if (_absorbed.RemoveAll(a => a.Target.Equals(damage.Target)) > 0)
+            return;
+        if (damage.Target.Get("HP").AsReal < damage.Health)
+            damage.Target["HP"] = damage.Health;
+    }
+
+    // Follower: a blow (scr_simple_damage) starting on one of the owner's units - an attack's own hit included, whose
+    // account the attack's Finished keeps - with its health before.
+    private (Instance, long, double)? BlowStarted(ScriptCall call)
+    {
+        if (!Following || !_inSharedWorld() || call.Args.Length < 1 || Ours(call.Args[0]) is not var (target, hostId))
+            return null;
+        return (target, hostId, target.Get("HP").AsReal);
+    }
+
+    // Follower: the blow done. One that took the unit's health below one but left it at exactly one was held up by its
+    // own cheat-death passive - the game clamps the health back inside the damage (scr_simple_damage broadcasts the
+    // passives, o_enemy_pass_flesh_explosion and its kin set the health back to one) - and is a killing blow still:
+    // sent as one, so the owner's real unit is brought below one health and its own passive takes over there.
+    private void BlowFinished((Instance Target, long HostId, double Health) blow, GmValue dealt)
+    {
+        if (!blow.Target.Exists || dealt.Kind != GmKind.Real)
+            return;
+        double health = blow.Target.Get("HP").AsReal;
+        if (blow.Health > 0 && health == 1 && blow.Health - dealt.AsReal <= 0)
+            _absorbed.Add((blow.Target, blow.HostId));
     }
 
     // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
@@ -485,6 +540,46 @@ public sealed class CombatSync
         _context.Log($"{_session.Players.First(p => p.Slot == hit.Slot).Name} took {damage} damage {by}{on}");
     }
 
+    // Follower: damage a copy of the owner's is dealing to our own character or summon, outside the owner's unit's
+    // attack replay (its blows are dealt here on purpose). The real unit's game deals the same damage and sends it as a
+    // hit on us - a copy's own is that blow twice: undone here, its flash and number left. (A dying unit's own doing -
+    // the blood golem's exploding, a retaliating passive's - lands on the real one's stand-in there, whose game sends
+    // it on: held up or dying, the unit's blows come from its owner's game, never from our copy of it.)
+    private (Instance, double)? OnUsStarted(ScriptCall call)
+    {
+        if (!Following || _hostsAttack > 0 || !_inSharedWorld() || call.Args.Length < 1)
+            return null;
+        Instance target = Instance.Of(call.Args[0]);
+        if (target.IsNone || !target.Exists || !(IsOurPlayer(target) || SummonSync.IsOurs(target)) || !Theirs(call.Self))
+            return null;
+        return (target, target.Get("HP").AsReal);
+    }
+
+    private void OnUsUndone((Instance Target, double Health) hit)
+    {
+        if (hit.Target.Exists && hit.Target.Get("HP").AsReal < hit.Health)
+            hit.Target["HP"] = hit.Health;
+    }
+
+    // Follower: whether what's dealing damage here is one of the owner's units, or something of theirs - a spell, a
+    // projectile, an explosion of theirs (its owner, or its owner's owner).
+    private bool Theirs(Instance source)
+    {
+        for (int depth = 0; depth < 4 && !source.IsNone && source.Exists; depth++)
+        {
+            Instance kept = Handles.Kept(source);
+            if (kept.IsNone || !kept.Exists)
+                return false;
+            if (_areaUnits.OwnerIdOf(kept) is not null)
+                return true;
+            GmValue owner = kept.Get("owner");
+            if (owner.IsUndefined)
+                return false;
+            source = Handles.Owner(owner);
+        }
+        return false;
+    }
+
     // Whether an owner as the game keeps it (an instance, its id, or an object - Handles.Owner) is our player, our summon
     // or anything of theirs.
     internal static bool IsOursDeep(GmValue owner) => IsOursDeep(Handles.Owner(owner));
@@ -527,19 +622,22 @@ public sealed class CombatSync
     }
 
     // Follower: the attack done - what it took off the unit goes to the owner, and our copy stays alive till the owner
-    // says otherwise.
+    // says otherwise. A killing blow the unit's own passive held up - it stands at one health, its dying throw begun -
+    // is a killing blow still: the owner deals it in full, and the real unit's own passive takes over there.
     private void Finished((Instance Target, long HostId, double Health) attack)
     {
         if (!attack.Target.Exists)
             return;
+        bool held = _absorbed.RemoveAll(a => a.Target.Equals(attack.Target)) > 0;
         double health = attack.Target.Get("HP").AsReal, damage = attack.Health - health;
         if (damage <= 0)
             return;
-        bool killed = health <= 0;
+        bool killed = health <= 0 || held;
         if (killed)
             attack.Target["HP"] = 1;
         _session.Send(new UnitHitPacket(attack.HostId, (float)damage, killed), _ownership.Owner);
-        _context.Log($"Hit the host's unit {attack.HostId}: {damage} damage{(killed ? ", leaving it none" : "")}");
+        _context.Log($"Hit the host's unit {attack.HostId}: {damage} damage"
+            + (killed ? (held ? ", its own dying throw begun" : ", leaving it none") : ""));
     }
 
     // Owner: a follower's hit, dealt to our unit as the game deals damage (scr_simple_damage: the flash, its morale, its
@@ -562,13 +660,17 @@ public sealed class CombatSync
         Instance attacker = _players.UnitOf(from.Slot);
         if (!attacker.IsNone)
             unit["last_attacker"] = attacker;
-        StoneForge.Combat.Hit(unit, hit.Damage, attacker);
+        // (A killing blow is dealt in full: the copy's health and ours may differ by a rounding, and a unit its own
+        // passive holds up - the blood golem's exploding countdown, a doom thrall's, a chainbound's unbreakable - must
+        // be brought below one health for its own passive to take over: its dying throw, then its death, are the game's.)
+        StoneForge.Combat.Hit(unit, hit.Killed ? Math.Max(hit.Damage, unit.Get("HP").AsReal) : hit.Damage, attacker);
         // (Counted against them as the game counts a hit's damage - scr_save_damage_received - so the unit weighs them
         // as it weighs our player choosing whom to fight: a follower hitting it from afar drew none of it, #47.)
         if (!attacker.IsNone && unit.Exists)
             Game.CallScript("scr_save_damage_received", unit, attacker, hit.Damage);
-        // (Their copy had no health left: neither has ours - the two may have differed by a rounding.)
-        if (hit.Killed && unit.Exists && unit.Get("HP").AsReal > 0)
+        // (Their copy had no health left: neither has ours. Left with one, the unit's own doing held it up - a
+        // cheat-death passive's, or a KO'd NPC's - and its dying throw is the game's own to run here: not forced.)
+        if (hit.Killed && unit.Exists && unit.Get("HP").AsReal > 1)
             unit["HP"] = 0;
         _context.Log($"{from.Name} hit unit {hit.UnitId} ({Gm.ObjectGetName(unit.Get("object_index").AsInt)}): {hit.Damage} damage, "
             + $"{unit.Get("HP").AsReal} health left");

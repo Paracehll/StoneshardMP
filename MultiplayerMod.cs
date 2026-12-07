@@ -111,7 +111,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
-            () => settings.NameplateEnabled.Value,
+            () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => settings.NameplateColor.Value,
             () => settings.NameplateAlpha.Value);

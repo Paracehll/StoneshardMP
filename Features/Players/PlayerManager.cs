@@ -8,6 +8,14 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
 
+// How another player's nameplate shows: the "nameplateEnabled" setting's three choices, in their order.
+public enum NameplateMode 
+{
+    Off,
+    OnHover,
+    Always,
+}
+
 // The other players on our screen: our state sent every other frame and our look when it changes (and to newcomers); each
 // player in the same place as us gets a Player object, made again after a room change, gone when they leave or go
 // elsewhere. Ctrl+Shift+G: the mirror test - our own player copied two cells to the right, for trying it with one game.
@@ -55,7 +63,7 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
-    private readonly Func<bool> _nameplateEnabled;
+    private readonly Func<NameplateMode> _nameplateMode;
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
     private readonly Func<double> _nameplateAlpha;
@@ -70,13 +78,13 @@ public sealed class PlayerManager
     private bool _wasInGame;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<bool> nameplateEnabled, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
-        _nameplateEnabled = nameplateEnabled;
+        _nameplateMode = nameplateMode;
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
         _nameplateAlpha = nameplateAlpha;
@@ -354,8 +362,11 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
-        // Their name over them, in the world's font, with a shadow.
-        if (_showNames() && _nameplateEnabled())
+        // Their name over them, in the world's font, with a shadow: as the nameplates setting chose - never,
+        // only while the cursor is over them (their cell, as the game's position grid has it), or always.
+        NameplateMode mode = _nameplateMode();
+        if (_showNames() && mode != NameplateMode.Off
+            && (mode == NameplateMode.Always || Mouse.Unit.Equals(view.Unit)))
         {
             double size = _nameplateSize();
             int color = _nameplateColor();

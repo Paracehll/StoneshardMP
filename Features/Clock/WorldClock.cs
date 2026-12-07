@@ -181,14 +181,38 @@ public sealed class WorldClock
     // The host's clock (GameClock.Snapshot) made ours.
     internal static void ApplyClock(string clock)
     {
-        string[] fields = clock.Split('|');
-        if (fields.Length != 5 ||
-            !int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seconds) ||
-            !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes) ||
-            !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hours) ||
-            !int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int days) ||
-            !int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int months))
+        if (!TryParseClock(clock, out int seconds, out int minutes, out int hours, out int days, out int months))
             return;
         GameClock.Apply(seconds, minutes, hours, days, months);
+    }
+
+    // Another player's clock made ours - but never backwards: a sleep that ended behind the play we got through while
+    // it went on (our world kept the host's clock) leaves ours as it is.
+    internal static void ApplyClockForward(string clock)
+    {
+        if (!TryParseClock(clock, out int seconds, out int minutes, out int hours, out int days, out int months))
+            return;
+        try
+        {
+            if (Time.Available && new GameTime(months, days, hours, minutes, seconds).Timestamp <= Time.Now.Timestamp)
+                return;
+        }
+        catch (ArgumentOutOfRangeException) { return; }
+        GameClock.Apply(seconds, minutes, hours, days, months);
+    }
+
+    // A clock snapshot ("seconds|minutes|hours|days|months") as its parts; false if it isn't one.
+    private static bool TryParseClock(string clock, out int seconds, out int minutes, out int hours, out int days, out int months)
+    {
+        string[] fields = clock.Split('|');
+        seconds = minutes = hours = days = months = 0;
+        if (fields.Length != 5 ||
+            !int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out seconds) ||
+            !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes) ||
+            !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out hours) ||
+            !int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out days) ||
+            !int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out months))
+            return false;
+        return true;
     }
 }

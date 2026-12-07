@@ -3,13 +3,13 @@ using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Clock;
 
-/// <summary>Host to everyone: the host is sleeping (Asleep: its sleep began - fade out) or awake again (not: fade back
-/// in), with its clock as it is (GameClock.Snapshot: "seconds|minutes|hours|days|months") - the hours slept, ours too.
-/// Waking, where it slept (its place) and the vigor its sleep gave it (o_b_fresh: the turns, and the most it can stack to;
-/// 0: none - a poor bed, nightmares): a client in the same place gets the same. Also sent, not Asleep and without a fade
-/// before it, when its time jumped another way (a fast travel). Rest: how its sleep rested it - the arguments of the
-/// game's scr_lifeParamsUpdate (the hours, then how much each need, wound and fatigue is restored), comma-separated; ""
-/// if it didn't sleep: a client rests too, as the host did if it's in the same place.</summary>
+/// <summary>Whoever sleeps - the host or a client - to everyone else: the sleep began (Asleep: fade out - "<name> is
+/// sleeping...") or is over (not: fade back in), with the sleeper's clock as it is (GameClock.Snapshot:
+/// "seconds|minutes|hours|days|months") - its hours, everyone's. Waking, where it slept (its place) and the vigor its
+/// sleep gave it (o_b_fresh: the turns, and the most it can stack to; 0: none - a poor bed, nightmares). Also sent, not
+/// Asleep and without a fade before it, when its time jumped another way (a fast travel). Rest: how the sleep rested the
+/// sleeper - the arguments of the game's scr_lifeParamsUpdate (the hours, then how much each need, wound and fatigue is
+/// restored), comma-separated; "" if it didn't sleep: everyone rests the same, wherever they stand.</summary>
 public readonly record struct SleepPacket(bool Asleep, string Clock, string Place, double Vigor, double VigorMax, string Rest = "") : IPacket
 {
     public const byte PacketId = 55;

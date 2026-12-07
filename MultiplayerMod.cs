@@ -187,7 +187,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
-        // Only the host sleeps; everyone fades out with it, and wakes at its clock.
+        // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock.
         _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);
         // Recipes and schematics are the party's: one player learning one teaches everyone.
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);

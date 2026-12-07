@@ -5,6 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Anyone can sleep, and everyone sleeps with it.** A client's bed only ever said no ("Only the host can sleep..."):
+  now a client sleeps its own sleep, and every other player fades out with it ("<name> is sleeping..."), then wakes at
+  the sleeper's clock - its hours are the world's, host or client (another sleeper's clock only ever moves the world
+  forward). Waking, everyone rests as the sleeper did, wherever they are: the hours pass on them too (fatigue, health
+  and energy restored, pain eased, hunger and thirst grown - the bed's own rates), and the vigor a good bed gives is
+  everyone's, not only whoever stood beside it. A sleeper gone with its sleep under way (a crash, a kick) takes the
+  dark with it instead of holding everyone in it. And a client's fast travel now moves the whole world's clock, as the
+  host's does, instead of being taken back by the next tick. Protocol 66, so every player needs this version.
 - **With "Allow teamkill" off, a player's own blow at another player works nothing out now**: the game's damage
   calculation is refused on their stand-in - no number shows over it, and with nothing dealt, no health comes off
   it, no blood, no hit sound - and plain damage reaching it without a calculation (a bleed or poison still ticking

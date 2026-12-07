@@ -136,16 +136,41 @@ internal static class SharedWorld
 
     // ---- tiles ----
 
+    // Whether a number names a data structure alive in this game: the tile data's structure-valued keys (the enter
+    // markers' list, the game keeps one per location) hold such ids, and they're this game's own - a number means
+    // nothing to another game. The types asked in turn: the game's map, list and (this runtime's) the list again.
+    internal static bool LiveStructure(GmValue value)
+        => value.Kind == GmKind.Real && value.AsReal >= 0
+            && (Game.CallBuiltin("ds_exists", value.AsReal, 0).AsBool
+                || Game.CallBuiltin("ds_exists", value.AsReal, 1).AsBool
+                || Game.CallBuiltin("ds_exists", value.AsReal, 2).AsBool);
+
     /// <summary>A world-map tile as JSON for the others (TileApply): the seeds its areas are built from (-1: not set
-    /// here), and its dungeon, if it has one - every value: numbers and text as they are, its maps (the saved floor
+    /// here), its dungeon, if it has one - every value: numbers and text as they are, its maps (the saved floor
     /// graphs, which rooms dropped what, the boss's name) as {m: their JSON}, its lists as {l: their JSON}. (Its
-    /// contract_map is an index into the handed-out contracts, the same in every game: ContractSync.) "" outside a
-    /// world.</summary>
+    /// contract_map is an index into the handed-out contracts, the same in every game: ContractSync.) And the tile's
+    /// own data keys the game keeps saved on it - the location's name and kind, its fraction, a room's rent - the
+    /// word of the game that wrote them. "" outside a world.</summary>
     public static string TileExport(WorldTile tile)
     {
         if (!WorldMap.Available || tile.X < 0 || tile.Y < 0 || tile.X >= WorldMap.Width || tile.Y >= WorldMap.Height)
             return "";
         var seeds = new JsonArray(TileSeeds.Names.Select(name => (JsonNode)tile.Seeds[name]).ToArray());
+        var data = new JsonObject();
+        if (tile.Saved is { } saved)
+            foreach (GmValue key in saved.Keys)
+            {
+                if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
+                    continue;
+                GmValue value = saved[key.AsString];
+                // (A data structure's id - the enter markers' list, the game keeps one per location - is this
+                // game's own: the number means nothing to another game, and sent across it points their tile at
+                // a structure that isn't there. Theirs builds its own as its markers enter.)
+                if (LiveStructure(value))
+                    continue;
+                if (value.ToJsonNode() is { } scalar)
+                    data[key.AsString] = scalar;
+            }
         JsonNode dungeon = -1;
         if (tile.Dungeon is { } found)
         {
@@ -166,13 +191,15 @@ internal static class SharedWorld
         return new JsonObject
         {
             ["x"] = tile.X, ["y"] = tile.Y, ["keys"] = new JsonArray(TileSeeds.Names.Select(k => (JsonNode)k).ToArray()),
-            ["seeds"] = seeds, ["dungeon"] = dungeon,
+            ["seeds"] = seeds, ["data"] = data, ["dungeon"] = dungeon,
         }.ToJsonString();
     }
 
     /// <summary>Another game's world-map tile (TileExport): its seeds (-1: not set there, ours kept) and its dungeon's
     /// values, so the areas and dungeon there are built and behave as theirs - a floor they've built is rebuilt from their
-    /// saved graph. Not the tile we're standing on: it's built here already, and we'd take it on our next visit.</summary>
+    /// saved graph. And its data keys - the location's name, its fraction, a room's rent - the writer's word, the tile
+    /// we're standing on included (a room booked here is this bed's business here). The seeds and dungeon of the tile
+    /// we're on are not taken: it's built here already, and we'd take it on our next visit.</summary>
     public static void TileApply(string json)
     {
         if (!Gm.InstanceExists(GameObjectId.o_player) || WorldMap.PlayerCell is not { } here)
@@ -180,12 +207,17 @@ internal static class SharedWorld
         if (JsonNode.Parse(json) is not JsonObject s || s["seeds"] is not JsonArray seeds || s["keys"] is not JsonArray keys)
             return;
         var tile = new WorldTile(s["x"]!.GetValue<int>(), s["y"]!.GetValue<int>());
-        if (tile == here || tile.X < 0 || tile.Y < 0 || tile.X >= WorldMap.Width || tile.Y >= WorldMap.Height)
+        bool standing = tile == here;
+        if (tile.X < 0 || tile.Y < 0 || tile.X >= WorldMap.Width || tile.Y >= WorldMap.Height)
             return;
         for (int i = 0; i < keys.Count && i < seeds.Count; i++)
-            if (GmValue.FromJsonNode(seeds[i]) is { Kind: GmKind.Real } seed && seed.AsReal != -1)
+            if (!standing && GmValue.FromJsonNode(seeds[i]) is { Kind: GmKind.Real } seed && seed.AsReal != -1)
                 tile[keys[i]!.GetValue<string>()] = seed;
-        if (s["dungeon"] is not JsonObject dungeon)
+        if (s["data"] is JsonObject data)
+            foreach (var (key, value) in data.ToList())
+                if (value is not (JsonObject or JsonArray) && GmValue.FromJsonNode(value) is { } set)
+                    tile[key] = set;
+        if (standing || s["dungeon"] is not JsonObject dungeon)
             return;
         // (Through the game's own setters - they make the dungeon if the tile has none yet.)
         foreach (var (key, value) in dungeon.ToList())

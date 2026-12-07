@@ -10,6 +10,7 @@ using StoneshardMP.Net.Packets;
 
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
+[assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_list))]
@@ -91,6 +92,29 @@ public sealed class WorldSync
             if (SharedWorld.TileSeedValidate(Arg(call, 0), Arg(call, 1), Arg(call, 2)) is { } tile)
                 _changedTiles.Add(tile);
             return true;
+        });
+        // A tile's own value set (scr_globaltile_set: the location's keys - a room's rent among them): its tile to
+        // send, the data map with it now (TileExport). Applied news doesn't go back out (_applying), and out of the
+        // shared world what's queued is dropped (Tick), so a world's own load says nothing.
+        Scripts.scr_globaltile_set.Before(context, call =>
+        {
+            if (!_applying)
+                QueueTile(Arg(call, 2), Arg(call, 3));
+            return false;
+        });
+        // A repair for tiles the data sync's first build poisoned: an enter marker's list is a data structure this
+        // game owns, and that first build sent its number across - the receiver's tile pointed at a structure that
+        // isn't there, and the game's own marker step died reading it (scr_enterMarkerExists). A marker's step over
+        // such a tile heals it: the dead word deleted, and the game's own list made anew as the marker adds itself.
+        context.OnCode("gml_Object_o_enter_marker_Step_0", before: (_, _) =>
+        {
+            if (WorldMap.PlayerCell is not { } tile || tile.Saved is not { } saved
+                || saved["enterMarkersList"] is not { Kind: GmKind.Real } list
+                || SharedWorld.LiveStructure(list))
+                return false;
+            Game.CallBuiltin("ds_map_delete", saved, "enterMarkersList");
+            _context.Log($"The enter markers' list at {tile.Tag} was another game's structure - deleted; the marker makes its own");
+            return false;
         });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>

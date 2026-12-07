@@ -56,10 +56,16 @@ public sealed class PlayerManager
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
     // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
-    // later, standing together is a swap's or a follow's doing, theirs to manage.)
-    private const long ArrivedMs = 4000;
+    // A stand-in's cell is also settled now and then, for one whose target was occupied before.
+    private const int SettleEvery = 30;
+    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
+    // later, standing together is a swap's or a follow's doing, theirs to manage. But first the player already
+    // there is given this long to be pushed aside for us, as the game pushes an NPC off a tile taken from under
+    // it; and a stand-in made on our cell has us step aside for only this long after it was made.)
+    private const long ArrivedMs = 4000, YieldWaitMs = 1000, HereMs = 1000, PushMs = 4000;
     // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
     private const int ShowLootBind = 14;
+    private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -85,6 +91,11 @@ public sealed class PlayerManager
     // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
     private int _lootKeyFrame = -1;
     private bool _lootKeyHeld;
+    // (A newcomer's stand-in made on the cell we're standing on: who, and how long we keep trying to step aside
+    // for them.)
+    private RemotePlayer? _pushedFor;
+    private long _pushUntil;
+
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
         Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
         Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
@@ -134,6 +145,10 @@ public sealed class PlayerManager
     /// <summary>Whether a unit was just swapped onto its cell (a follower's Planar Exchange) - MakeWay leaves it: the
     /// caster's stand-in, told its old cell again (a stale state), would otherwise push it aside.</summary>
     public Func<Instance, bool> JustSwapped { get; set; } = _ => false;
+
+    /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
+    /// where everyone stands.</summary>
+    public Func<bool> RoundActive { get; set; } = () => false;
 
     /// <summary>A summon's stand-in - the same object, marked mp_summon (SummonSync) - stepped and drawn by SummonSync.</summary>
     public Action<Instance>? SummonStep { get; set; }
@@ -220,6 +235,7 @@ public sealed class PlayerManager
         }
         _wasInGame = inGame;
         Place(mine);
+        Yield(mine);
         StepAside(mine);
     }
 
@@ -248,6 +264,15 @@ public sealed class PlayerManager
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
                 view.Unit["mp_slot"] = player.Slot;
                 view.Placed = false;
+                // (Their stand-in made on the cell we're standing on - they've just come in, and we've been here
+                // longer than a moment: we're the ones pushed aside, below, as the game pushes an NPC off a tile
+                // taken from under it. When we've only just come in ourselves, both of us are new here, and our
+                // own StepAside decides.)
+                if (state.Cell == mine!.Cell && now - _enteredAt > HereMs)
+                {
+                    _pushedFor = player;
+                    _pushUntil = now + PushMs;
+                }
             }
             else if (!here && exists)
             {
@@ -260,15 +285,17 @@ public sealed class PlayerManager
         }
     }
 
-    // Another player was on the cell we came into the place on: they were there first - we step aside onto the free
-    // cell nearest ours, as the game's swap moves a character out of the way (scr_change_coordinat). Only just after
-    // coming in: later, sharing a cell is a swap's or a follow's doing, theirs to manage. (The game keeps one unit to
-    // a cell in its position grid; two on one is what it reads wrong - and what crossing a map onto a player looked
-    // like before it stopped the game.)
+    // Another player was on the cell we came into the place on: we step aside onto the free cell nearest ours, as
+    // the game's swap moves a character out of the way (scr_change_coordinat). The player already there is pushed
+    // aside first (Yield, from their game) - this is the fallback for when they can't be moved (mid-walk, mid-menu,
+    // in a round), so it waits a moment for them, and only works just after coming in: later, sharing a cell is a
+    // swap's or a follow's doing, theirs to manage. (The game keeps one unit to a cell in its position grid; two on
+    // one is what it reads wrong - and what crossing a map onto a player looked like before it stopped the game.)
     private void StepAside(PlayerState? mine)
     {
-        if (mine == null || Rooms.IsChanging || _frame % 10 != 0
-            || Environment.TickCount64 - _enteredAt > ArrivedMs)
+        long sinceArrival = Environment.TickCount64 - _enteredAt;
+        if (mine == null || Rooms.IsChanging || RoundActive() || _frame % 10 != 0
+            || sinceArrival < YieldWaitMs || sinceArrival > ArrivedMs)
             return;
         long now = Environment.TickCount64;
         RemotePlayer? squatter = _session.Players.FirstOrDefault(p => p.State is { } state
@@ -296,6 +323,35 @@ public sealed class PlayerManager
     private static bool Idle(Instance me)
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
+
+    // A newcomer's stand-in was made on the cell we're standing on: we were there first, but the cell is theirs
+    // now - we step aside onto the free cell nearest ours, as the game's swap moves a character out of the way
+    // (scr_change_coordinat). Only while the overlap lasts, only standing still, and never in a round: mid-walk,
+    // mid-menu or mid-turn we're left to finish, and their own StepAside takes the cell instead if we don't move.
+    private void Yield(PlayerState? mine)
+    {
+        long now = Environment.TickCount64;
+        if (mine == null || now > _pushUntil)
+        {
+            _pushedFor = null;
+            return;
+        }
+        Instance me = OurPlayer.Instance;
+        if (me.IsNone || Rooms.IsChanging || RoundActive() || !Idle(me))
+            return;
+        if (Units.NearestFreeCell(me, mine.Cell) is not { } free)
+        {
+            if (!_steppedAsideLog)
+            {
+                _steppedAsideLog = true;
+                _context.Log($"{_pushedFor!.Name} came in on the cell we're on, and there's no free cell beside it");
+            }
+            return;
+        }
+        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
+        _context.Log($"Stepped aside to {free} for {_pushedFor!.Name}, who came in on our cell");
+        _pushedFor = null;
+    }
 
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
     // steady walk however the states come - and at once for jumps.

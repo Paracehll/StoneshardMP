@@ -80,7 +80,28 @@ public sealed class ServerSettings
         _dotForcesTurns.Changed += _ => RuleChanged();
         _dayLength.Changed += _ => RuleChanged();
         _statusLength.Changed += _ => RuleChanged();
-        _turnMultiplier.Changed += _ => RuleChanged();
+        _turnMultiplier.Changed += _ =>
+        {
+            // (Into automatic, what the sliders hold is kept for Manual to find again; out of it, back they go -
+            // before the change is put out, so the one packet carries the restored values with the mode.)
+            if (AutomaticLengths)
+            {
+                if (!_keeping)
+                {
+                    _keptDayLength = _dayLength.Value;
+                    _keptStatusLength = _statusLength.Value;
+                    _keeping = true;
+                }
+            }
+            else if (_keeping)
+            {
+                _dayLength.Value = _keptDayLength;
+                _statusLength.Value = _keptStatusLength;
+                _keeping = false;
+                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}, the long statuses' at x{_keptStatusLength:0.0#}.");
+            }
+            RuleChanged();
+        };
         _sharedIntel.Changed += _ => RuleChanged();
     }
 
@@ -103,12 +124,30 @@ public sealed class ServerSettings
     // lasts (TurnReasons.Dots): the same, so nobody's ticks are hurried along by another's moves.
     public bool DotForcesTurns => _dotForcesTurns.Value;
 
+    // The "Turn multiplier" choice's automatic option - its first (MpSettings registers them in this order).
+    private const int Automatic = 0;
+
+    // How many players are in the world now: us, and everyone else in it with a state (as TurnTime counts them
+    // for the sharing of a turn's time).
+    private int Players => 1 + _session.Players.Count(p => p.State != null);
+
+    // Whether the two lengths follow the party: "Turn multiplier" set to its automatic option. Each of them is
+    // then the count of players in the world now - with three, x3 - written into the settings themselves as the
+    // session's size moves, and back to what was there the moment Manual is chosen or the session is over.
+    private bool AutomaticLengths => _turnMultiplier.Value == Automatic;
+
+    // What the two lengths were before automatic took them over, kept for Manual to find again.
+    private double _keptDayLength, _keptStatusLength;
+    private bool _keeping;
+
     // How many turns a day takes, over the game's own 2880 (TurnTime scales each world turn's 30 seconds by it):
-    // the same, so the sun sets for everyone at the same move.
+    // the same, so the sun sets for everyone at the same move. Automatic, the count of players now is what the
+    // setting itself holds (Tick), so the page shows the rule as it runs.
     public double DayLength => _dayLength.Value;
 
     // How many turns the long-lasting statuses (food, prayers, drugs, medicines, training, the sleep's vigor...)
-    // take, over their own (StatusLength): the same, so a meal feeds everyone alike.
+    // take, over their own (StatusLength): the same, so a meal feeds everyone alike - and stretches with the day
+    // when the multiplier is automatic, the players now.
     public double StatusLength => _statusLength.Value;
 
     // How much of what players sense is shared ("Shared intel"): 0 none, 1 partial - the game's "?" over what
@@ -172,6 +211,36 @@ public sealed class ServerSettings
             _dotForcesTurns.Value, _dayLength.Value, _statusLength.Value, _turnMultiplier.Value, _sharedIntel.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
-    // the settings' own Changed says so).
-    public void Tick() => Publish();
+    // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into the
+    // two settings as the session's size moves - what was there first kept for Manual, and given back when the
+    // session is over (the rules ours again) or automatic is off. A client leaves its sliders as the host's word
+    // put them (Sync) while the session stands.
+    public void Tick()
+    {
+        if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
+        {
+            int players = Math.Max(1, Players);
+            if (!_keeping)
+            {
+                _keptDayLength = _dayLength.Value;
+                _keptStatusLength = _statusLength.Value;
+                _keeping = true;
+                _log($"Turn multiplier: automatic - the day's and the long statuses' lengths follow the players in the world (x{players} now).");
+            }
+            if (_dayLength.Value != players || _statusLength.Value != players)
+            {
+                _dayLength.Value = players;
+                _statusLength.Value = players;
+                _log($"Automatic turn multiplier now x{players}: {players} in the world - the day and the long statuses stretched {players} over the game's own, {2880 * players} turns of a day to each player.");
+            }
+        }
+        else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))
+        {
+            _dayLength.Value = _keptDayLength;
+            _statusLength.Value = _keptStatusLength;
+            _keeping = false;
+            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
+        }
+        Publish();
+    }
 }

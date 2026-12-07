@@ -207,7 +207,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
-            () => _serverRules.DayLength);
+            () => _serverRules.DayLength, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
         // over their own as the host's "Status length" says, stretched or shrunk again when it changes in play.
         _statusLength = new StatusLength(context, () => _serverRules.StatusLength);

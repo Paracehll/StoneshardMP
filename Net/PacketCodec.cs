@@ -139,6 +139,7 @@ public static class PacketCodec
             HealthChangePacket.PacketId => HealthChangePacket.Read(ref reader),
             StandInHitPacket.PacketId => StandInHitPacket.Read(ref reader),
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
+            SwapPacket.PacketId => SwapPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

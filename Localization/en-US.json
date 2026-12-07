@@ -23,6 +23,7 @@
   "nameplateColor": "Nameplate color (hex)",
   "nameplateAlpha": "Nameplate opacity",
   "showOtherPlayersLogs": "Show other players' logs",
+  "allowTeamkill": "Allow teamkill",
   "name.tooltip": "Your name to the other players (empty: your Steam name).",
   "port.tooltip": "The UDP port the host listens on (the host forwards it on their router to be reached over the internet).",
   "joinAddress.tooltip": "The host's IP address or name, to join their game.",
@@ -174,5 +175,6 @@
   "turns.youOnFire": "You are on fire",
   "turns.onFire": "{0} is on fire",
 
-  "sleep.other": "{0} is sleeping..."
+  "sleep.other": "{0} is sleeping...",
+  "allowTeamkill.tooltip": "When on, an attack or a spell that reaches another player deals damage or puts a status effect on them. When off, players cannot be harmed - but movement spells (Wormhole, Planar Exchange) still take them along. Auto-targeting never locks onto players either way."
 }

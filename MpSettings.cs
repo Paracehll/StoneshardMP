@@ -8,6 +8,8 @@ namespace StoneshardMP;
 
 // The mod's settings (on its page in the Mods window): who we are, and the host's port and player limit.
 // Where to join is asked by the Join Game dialog, which keeps the last address typed (JoinAddress: not on the page).
+// Labels and tooltips come from this folder's Localization\<language>.json (StoneForge's ModLocalization), which
+// has a key for each - ModSetting's texts are read-only after registration, so this is the one moment they're set.
 public sealed class MpSettings
 {
     public TextSetting Name { get; }
@@ -32,30 +34,30 @@ public sealed class MpSettings
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
 
-    public MpSettings(ModSettings settings)
+    public MpSettings(ModSettings settings, ModLocalization texts)
     {
-        Name = settings.Text("name", "Name", "", maxLength: 32, tooltip: "Your name to the other players (empty: your Steam name).");
-        JoinAddress = settings.Text("joinAddress", "Join address", "127.0.0.1", maxLength: 64, tooltip: "The host's IP address or name, to join their game.");
+        Name = settings.Text("name", texts.Get("name"), "", maxLength: 32, tooltip: texts.Get("name.tooltip"));
+        JoinAddress = settings.Text("joinAddress", texts.Get("joinAddress"), "127.0.0.1", maxLength: 64, tooltip: texts.Get("joinAddress.tooltip"));
         JoinAddress.Visible = false;
         // (Typed - digits only - and a port: 1 to 65535, what a UDP port can be.)
-        Port = settings.Number("port", "Port", 7777, min: 1, max: ushort.MaxValue, tooltip: "The UDP port the host listens on (the host forwards it on their router to be reached over the internet).");
-        MaxPlayers = settings.Slider("maxPlayers", "Max players", 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: "Hosting: how many players, you included, can be in your game.");
+        Port = settings.Number("port", texts.Get("port"), 7777, min: 1, max: ushort.MaxValue, tooltip: texts.Get("port.tooltip"));
+        MaxPlayers = settings.Slider("maxPlayers", texts.Get("maxPlayers"), 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: texts.Get("maxPlayers.tooltip"));
         MaxPlayers.Format = value => $"{value:0}";
-        ShowNames = settings.Toggle("showNames", "Name tags", true, "Other players' names over their characters.");
-        PartyFrames = settings.Toggle("partyFrames", "Party frames", true, "A frame for each other player at the right of the screen: health, energy, level, status effects and which way they are.");
-        PartyHidden = settings.Toggle("partyHidden", "Party frames hidden", false);
+        ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
+        PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
+        PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
         // Nameplate settings group
-        NameplateEnabled = settings.Toggle("nameplateEnabled", "Show nameplates", true, "Whether to show nameplates over other players' characters.");
-        NameplateSize = settings.Slider("nameplateSize", "Nameplate size", 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: "Size of the nameplate text.");
+        NameplateEnabled = settings.Toggle("nameplateEnabled", texts.Get("nameplateEnabled"), true, texts.Get("nameplateEnabled.tooltip"));
+        NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
         NameplateSize.Format = value => $"{value:0.0}x";
-        NameplateColor = settings.Number("nameplateColor", "Nameplate color (hex)", 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: "Color of the nameplate text as hex (default: 0xFFFF00 aqua).");
-        NameplateAlpha = settings.Slider("nameplateAlpha", "Nameplate opacity", 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: "Opacity of the nameplate text (0 = invisible, 1 = fully opaque).");
+        NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
+        NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
 
         // Logging settings
-        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", "Show other players' logs", true, "Whether to show action log messages from other players in your log.");
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
 
         // Index each setting by the key it was created with, so controls can look it up generically.
         _byKey["name"] = Name;

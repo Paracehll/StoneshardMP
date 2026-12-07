@@ -103,7 +103,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The mod's texts follow the game's language through StoneForge's localization: this folder's
         // Localization\<language>.json, read where they're used via _context.Localization (follow/swap menu
         // entries, the MP settings tab's labels).
-        var settings = new MpSettings(context.Settings);
+        var settings = new MpSettings(context.Settings, context.Localization);
         // Add MP settings tab to the game's Settings menu (Esc → Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log);

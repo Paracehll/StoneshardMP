@@ -56,7 +56,8 @@ public sealed class MpTab : UIScrollArea
         Spacing = 8;
     }
 
-    // Rebuilt each time the tab opens, so the controls show the settings as they are now.
+    // Rebuilt each time the tab opens, so the controls show the settings as they are now, in the language the
+    // game is on (labels and tooltips by the setting's key, straight from the Localization folder).
     public void Rebuild()
     {
         Clear();
@@ -101,18 +102,19 @@ public sealed class MpTab : UIScrollArea
     // one case here; nothing else on the page needs to know its key or its value.
     private void AddSetting(ModSetting setting)
     {
-        string label = Label(setting);
+        string label = _texts.Get(setting.Key);
+        string? tooltip = _texts.Get(setting.Key + ".tooltip");
         switch (setting)
         {
             case ToggleSetting toggle:
             {
-                var box = AddCheckbox(label, toggle.Value, toggle.Tooltip);
+                var box = AddCheckbox(label, toggle.Value, tooltip);
                 box.Changed += value => toggle.Value = value;
                 break;
             }
             case SliderSetting slider:
             {
-                var control = Row(label, slider.Tooltip).Add(new UISlider(ControlX, 1, slider.Min, slider.Max,
+                var control = Row(label, tooltip).Add(new UISlider(ControlX, 1, slider.Min, slider.Max,
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
@@ -120,14 +122,14 @@ public sealed class MpTab : UIScrollArea
             }
             case TextSetting text:
             {
-                var control = Row(label, text.Tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
                 { MaxLength = text.MaxLength });
                 control.Submitted += value => text.Value = value;
                 break;
             }
             case NumberSetting number:
             {
-                var control = Row(label, number.Tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
                 { MaxLength = 12, Accepts = character => char.IsDigit(character)
                     || (IsColour(number) && "xXabcdefABCDEF#".Contains(character)) });
                 control.Submitted += value =>
@@ -141,7 +143,7 @@ public sealed class MpTab : UIScrollArea
             }
             case ChoiceSetting choice:
             {
-                var control = Row(label, choice.Tooltip).Add(
+                var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
                 control.Changed += index => choice.Value = index;
                 break;
@@ -155,14 +157,6 @@ public sealed class MpTab : UIScrollArea
         var row = Add(new UIGroup(0, 0, ContentWidth - 5, 18) { Tooltip = tooltip });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
-    }
-
-    // The setting's label in the player's language when the Localization folder has one (the key not found
-    // comes back as itself), else the label the setting declares.
-    private string Label(ModSetting setting)
-    {
-        string label = _texts.Get(setting.Key);
-        return label == setting.Key ? setting.Label : label;
     }
 
     // A colour is the one whole number the player enters in hex; the rest are decimal.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
@@ -24,11 +25,25 @@ public sealed class MpSettings
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
     public ChoiceSetting NameplateEnabled { get; }
     public SliderSetting NameplateSize { get; }
+    public SliderSetting NameplateOffsetX { get; }
+    public SliderSetting NameplateOffsetY { get; }
     public NumberSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
 
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
+
+    // Teamkill: when on, an attack or a spell that reaches another player deals its damage and puts its status
+    // effects on them, as CombatSync sends it to their game. When off (the default) they can't be harmed - but
+    // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
+    // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
+    public ToggleSetting AllowTeamkill { get; }
+
+    // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
+    // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
+    // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
+    // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
+    public ToggleSetting PlayerInterceptProjectiles { get; }
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -57,12 +72,18 @@ public sealed class MpSettings
             defaultIndex: 2, texts.Get("nameplateEnabled.tooltip"));
         NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
         NameplateSize.Format = value => $"{value:0.0}x";
+        NameplateOffsetX = settings.Slider("nameplateOffsetX", texts.Get("nameplateOffsetX"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetX.tooltip"));
+        NameplateOffsetY = settings.Slider("nameplateOffsetY", texts.Get("nameplateOffsetY"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetY.tooltip"));
+        NameplateOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        NameplateOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         NameplateColor = settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip"));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+        AllowTeamkill = settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip"));
+        PlayerInterceptProjectiles = settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip"));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -74,9 +95,13 @@ public sealed class MpSettings
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
         _byKey["nameplateSize"] = NameplateSize;
+        _byKey["nameplateOffsetX"] = NameplateOffsetX;
+        _byKey["nameplateOffsetY"] = NameplateOffsetY;
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
+        _byKey["allowTeamkill"] = AllowTeamkill;
+        _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

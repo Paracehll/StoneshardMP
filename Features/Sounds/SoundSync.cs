@@ -8,8 +8,10 @@ using StoneshardMP.Net;
 
 // Sounds where players are together. The game plays a sound in the game that made it - a shout, a shot, a spell -
 // and the others' games, where that player is only a stand-in, heard nothing. Now what our player, our summon or
-// what one of them owns (a projectile, a skill: CombatSync.IsOursDeep) makes is sent, and played in the others'
-// games from the sender's stand-in, as the game's scr_audio_play_at hears it from where it is.
+// what one of them owns (a projectile, a skill: CombatSync.IsOursDeep) makes is sent with where it was made, and
+// played in the others' games from there, as the game's scr_audio_play_at hears it. The same goes the other way
+// when the owner's unit attacks us: our game replays the attack (CombatSync), and its sounds are the attack's -
+// the owner's own attack was skipped, so it heard none of them - those are forwarded as they're made.
 [assembly: HookScript(nameof(Scripts.scr_audio_play_at))]
 [assembly: HookScript(nameof(Scripts.scr_random_snd_list))]
 
@@ -30,6 +32,9 @@ public sealed class SoundSync
     private int _aimLoop;
     // A sender's loop as we play it here: their slot -> the sound instance, to stop that one, not every one of the asset.
     private readonly Dictionary<int, int> _loops = new();
+    // Inside a replay of the owner's unit's attack on us (CombatSync.ReceiveAttack): every sound the replay makes is
+    // the attack's, and the owner's game skipped its own attack - send them all, ours to hear and theirs to hear too.
+    private bool _forwarding;
 
     public SoundSync(ModContext context, Session session, PlayerManager players, Func<bool> inSharedWorld)
     {
@@ -70,17 +75,43 @@ public sealed class SoundSync
             Forget(slot);
         _loops.Clear();
         _aimLoop = 0;
+        _forwarding = false;
     }
 
-    // A positional sound was made in our game: ours to send, if it was our player's, our summon's or theirs.
+    // A scope that sends every positional sound made while it's alive, ours or not, with where it was made.
+    // Used around the replay of the owner's unit's attack on us: the owner's game skipped its own attack, so it
+    // heard none of the sounds the attack would have made.
+    public IDisposable ForwardReplay()
+    {
+        _forwarding = true;
+        return new ForwardScope(this);
+    }
+
+    private sealed class ForwardScope : IDisposable
+    {
+        private readonly SoundSync _owner;
+        public ForwardScope(SoundSync owner) => _owner = owner;
+        public void Dispose() => _owner._forwarding = false;
+    }
+
+    // A positional sound was made in our game: ours to send, if it was our player's, our summon's or theirs - or,
+    // inside a replay of the owner's unit's attack on us, any of the attack's sounds: the owner's game skipped its
+    // own attack, so the attack's sounds are made here and nowhere else. Sent with where it was made.
     private void PlayedAt(ScriptCall call)
     {
         if (!_session.Connected || !_inSharedWorld() || call.Args.Length < 1
             || call.Args[0] is not { Kind: GmKind.Real } sound || sound.AsInt < 0
-            || !CombatSync.IsOursDeep(call.Self))
+            || (!_forwarding && !CombatSync.IsOursDeep(call.Self)))
             return;
-        _session.Send(new SoundPacket(sound.AsInt, Play));
+        (float x, float y) = Where(call.Self);
+        _session.Send(new SoundPacket(sound.AsInt, Play, x, y));
     }
+
+    // Where a sound was made: its maker's place, as scr_audio_play_at plays it from.
+    private static (float X, float Y) Where(Instance thing)
+        => thing.IsNone || !thing.Exists
+            ? (0, 0)
+            : ((float)thing.Get("x").AsReal, (float)thing.Get("y").AsReal);
 
     // A sound was picked from a list for the caller: ours to send if the caller is ours (the shout's "hey").
     private void Rolled(ScriptCall call)
@@ -89,7 +120,8 @@ public sealed class SoundSync
             || call.Result is not { Kind: GmKind.Real } sound || sound.AsInt < 0
             || !CombatSync.IsOursDeep(call.Self))
             return;
-        _session.Send(new SoundPacket(sound.AsInt, Play));
+        (float x, float y) = Where(call.Self);
+        _session.Send(new SoundPacket(sound.AsInt, Play, x, y));
     }
 
     // The Taking Aim buff went on our player: start the draw loop on the others' stand-ins.
@@ -107,7 +139,8 @@ public sealed class SoundSync
         if (sound < 0)
             return;
         _aimLoop = sound;
-        _session.Send(new SoundPacket(sound, Loop));
+        (float x, float y) = Where(target);
+        _session.Send(new SoundPacket(sound, Loop, x, y));
     }
 
     // The aim ended in our game (the buff's alarm 2): end the loop on the others' stand-ins.
@@ -116,17 +149,18 @@ public sealed class SoundSync
         if (buff.IsNone || !CombatSync.IsOursDeep(buff.Get("owner")))
             return;
         if (_aimLoop != 0 && _session.Connected && _inSharedWorld())
-            _session.Send(new SoundPacket(_aimLoop, Stop));
+            _session.Send(new SoundPacket(_aimLoop, Stop, 0, 0));
         _aimLoop = 0;
     }
 
     private void Receive(RemotePlayer from, SoundPacket packet)
     {
         if (!_inSharedWorld() || !Gm.InGame || packet.Sound < 0
-            || _players.UnitOf(from.Slot) is not { IsNone: false } player
+            || _players.UnitOf(from.Slot) is not { IsNone: false }
             || !Game.CallBuiltin("audio_exists", packet.Sound).AsBool)
             return;
-        double x = player.Get("x").AsReal, y = player.Get("y").AsReal;
+        // (From where the sender's game played it: the maker's place, not the stand-in's now.)
+        double x = packet.X, y = packet.Y;
         switch (packet.Mode)
         {
             case Play:

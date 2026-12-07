@@ -98,6 +98,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
+    private ServerSettings _serverRules = null!;
 
     public void Load(ModContext context)
     {
@@ -110,13 +111,18 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
+        // projectiles" are the server's to set, and every game runs them as the host has them (ServerSettings).
+        _serverRules = new ServerSettings(_session, () => settings.AllowTeamkill.Value,
+            () => settings.PlayerInterceptProjectiles.Value, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => settings.NameplateColor.Value,
-            () => settings.NameplateAlpha.Value);
+            () => settings.NameplateAlpha.Value,
+            () => settings.NameplateOffsetX.Value,
+            () => settings.NameplateOffsetY.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
@@ -134,11 +140,17 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // (Nobody pushed across a cell while a round's turns are where everyone stands.)
+        _players.RoundActive = () => _rounds.Active;
         // The action log: each frame's lines go to the others in the same place.
         _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
-        // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
-            () => _join.InSharedWorld);
+        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
+        // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
+        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
+        // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
+        // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
+            () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
         _players.JustSwapped = unit => _combat.JustSwapped(unit);
@@ -160,16 +172,15 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
-        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting.
-        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld);
+        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
+        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
-        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games.
-        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
         _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.
@@ -328,6 +339,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
+        // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
+        _serverRules.Tick();
         if (Game.Running)
         {
             Profiler.Measure(_context, "menu", _menu.Tick);

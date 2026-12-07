@@ -11,6 +11,7 @@ using StoneshardMP.Features.Summons;
 [assembly: HookScript(nameof(Scripts.scr_enemy_count_around))]
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_enemy))]
 [assembly: HookScript(nameof(Scripts.scr_enemy_find_target_tile_new))]
+[assembly: HookScript(nameof(Scripts.scr_projectile_scan_tiles))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -23,12 +24,19 @@ public sealed class TargetingSync
     private readonly PlayerManager _players;
     private readonly SummonSync _summons;
     private readonly Func<bool> _inSharedWorld;
+    // Whether a shot in flight may take a player standing on its line of fire as its target (the "Player intercept
+    // projectiles" setting). On, the game's own scan picks us as it picks any unit; off, players are filtered out of
+    // it - a shot aimed elsewhere passes them by, and a stray miss never swings onto one (an aim at the cell we stand
+    // on still finds us: the game's own answer for an aimed target is returned past the scan either way).
+    private readonly Func<bool> _playerIntercept;
 
-    public TargetingSync(ModContext context, PlayerManager players, SummonSync summons, Func<bool> inSharedWorld)
+    public TargetingSync(ModContext context, PlayerManager players, SummonSync summons, Func<bool> inSharedWorld,
+        Func<bool> playerIntercept)
     {
         _players = players;
         _summons = summons;
         _inSharedWorld = inSharedWorld;
+        _playerIntercept = playerIntercept;
 
         // scr_enemy_find_ally_target - used by many skills for ally/enemy targeting
         Scripts.scr_enemy_find_ally_target.After(context, call =>
@@ -38,12 +46,20 @@ public sealed class TargetingSync
             FilterPlayerTargetsFromResult(call);
         });
 
-        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills
+        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills. One target in, one
+        // out: the game's own answer is what was aimed at, frenzy's retarget aside. Never "no target" (-4): the cast
+        // is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y to discharge
+        // at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment the spell fires).
+        // So: a retarget onto one of ours is undone (back to what was aimed at), and an aim at one of ours stands -
+        // it's a valid target, its hit goes to its player (CombatSync).
         Scripts.scr_player_enemy_target_validate.After(context, call =>
         {
-            if (!_inSharedWorld())
+            if (!_inSharedWorld() || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
+                || call.Result.Kind != GmKind.Real)
                 return;
-            FilterPlayerTargetsFromResult(call);
+            if (call.Result.AsReal == call.Args[0].AsReal || !IsMpUnit(call.Result))
+                return;
+            call.Result = call.Args[0];
         });
 
         // scr_enemy_count_around - used by Mana Crystal and other summons for target selection
@@ -81,6 +97,31 @@ public sealed class TargetingSync
             if (!_inSharedWorld())
                 return;
             FilterPlayerTargetsFromResult(call);
+        });
+
+        // scr_projectile_scan_tiles - the units a missile, a throw or a skill's pick can land on, along the line of
+        // fire: what a shot "locks onto" by itself, and what a stray miss is swung onto. Players out only when the
+        // "Player intercept projectiles" setting is off: then a shot whose aim was elsewhere must not swing onto one
+        // of us standing near its line (the caller falls back to what was aimed at, or to the bare trajectory, as if
+        // we weren't there), and a miss's deflection never picks us either. An aim at one of us is ours to keep
+        // either way: it never goes through this scan - it's the caller's own target, passed past the scan and
+        // returned as such.
+        Scripts.scr_projectile_scan_tiles.After(context, call =>
+        {
+            if (!_inSharedWorld() || _playerIntercept() || call.Result.AsArray is not { } array)
+                return;
+            var kept = new List<GmValue>();
+            bool filtered = false;
+            foreach (var item in array)
+            {
+                if (IsMpUnit(item))
+                    filtered = true;
+                else
+                    kept.Add(item);
+            }
+            // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
+            if (filtered)
+                call.Result = GmArray.From(kept);
         });
     }
 

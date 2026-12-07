@@ -18,6 +18,7 @@ using StoneshardMP.Features.Doors;
 using StoneshardMP.Features.Effects;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Music;
+using StoneshardMP.Features.Npcs;
 using StoneshardMP.Features.GroundEffects;
 using StoneshardMP.Features.Join;
 using StoneshardMP.Features.Log;
@@ -147,6 +148,7 @@ public static class PacketCodec
             PlayerEffectPacket.PacketId => PlayerEffectPacket.Read(ref reader),
             HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
             StatusesClearPacket.PacketId => StatusesClearPacket.Read(ref reader),
+            NpcDataPacket.PacketId => NpcDataPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

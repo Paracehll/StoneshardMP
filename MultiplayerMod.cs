@@ -98,9 +98,19 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     public void Load(ModContext context)
     {
         _context = context;
+        // The mod's menu texts follow the game's language (CSV in Features/Players/Translations.csv).
+        Translation.Initialize(context);
         var settings = new MpSettings(context.Settings);
+        // Add MP settings tab to the game's Settings menu (Esc → Settings).
+        new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log);
-        _players = new PlayerManager(context, _session, () => settings.ShowNames.Value, () => _join.InSharedWorld);
+        _players = new PlayerManager(context, _session,
+            () => settings.ShowNames.Value,
+            () => _join.InSharedWorld,
+            () => settings.NameplateEnabled.Value,
+            () => settings.NameplateSize.Value,
+            () => settings.NameplateColor.Value,
+            () => settings.NameplateAlpha.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
@@ -115,7 +125,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
         // The action log: each frame's lines go to the others in the same place.
-        _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld);
+        _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
         // Combat where players are together: fights, noise, Determination's strikes.
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
             () => _join.InSharedWorld);

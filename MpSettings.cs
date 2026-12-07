@@ -1,9 +1,12 @@
+using System;
 using StoneForge;
+using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
 
 namespace StoneshardMP;
 
-// The mod's settings (on its page in the Mods window): who we are, and the host's port and player limit. Where to join
-// is asked by the Join Game dialog, which keeps the last address typed (JoinAddress: not on the page).
+// The mod's settings (on its page in the Mods window): who we are, and the host's port and player limit.
+// Where to join is asked by the Join Game dialog, which keeps the last address typed (JoinAddress: not on the page).
 public sealed class MpSettings
 {
     public TextSetting Name { get; }
@@ -14,6 +17,15 @@ public sealed class MpSettings
     public ToggleSetting PartyFrames { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
+
+    // Nameplate settings
+    public ToggleSetting NameplateEnabled { get; }
+    public SliderSetting NameplateSize { get; }
+    public NumberSetting NameplateColor { get; }
+    public SliderSetting NameplateAlpha { get; }
+
+    // Logging settings
+    public ToggleSetting ShowOtherPlayersLogs { get; }
 
     public MpSettings(ModSettings settings)
     {
@@ -28,5 +40,20 @@ public sealed class MpSettings
         PartyFrames = settings.Toggle("partyFrames", "Party frames", true, "A frame for each other player at the right of the screen: health, energy, level, status effects and which way they are.");
         PartyHidden = settings.Toggle("partyHidden", "Party frames hidden", false);
         PartyHidden.Visible = false;
+
+        // Nameplate settings group
+        NameplateEnabled = settings.Toggle("nameplateEnabled", "Show nameplates", true, "Whether to show nameplates over other players' characters.");
+        NameplateSize = settings.Slider("nameplateSize", "Nameplate size", 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: "Size of the nameplate text.");
+        NameplateSize.Format = value => $"{value:0.0}x";
+        NameplateColor = settings.Number("nameplateColor", "Nameplate color (hex)", 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: "Color of the nameplate text as hex (default: 0xFFFF00 aqua).");
+        NameplateAlpha = settings.Slider("nameplateAlpha", "Nameplate opacity", 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: "Opacity of the nameplate text (0 = invisible, 1 = fully opaque).");
+        NameplateAlpha.Format = value => $"{value:0%}";
+
+        // Logging settings
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", "Show other players' logs", true, "Whether to show action log messages from other players in your log.");
     }
+
+    /// <summary>Gets the localized text for a mod menu key (e.g., "Follow", "Stop following", "Swap Position").</summary>
+    /// <returns>Localized text for the current game language, or English fallback, or the key itself.</returns>
+    public static string GetMenuText(string key) => Translation.Get(key);
 }

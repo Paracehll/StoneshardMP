@@ -42,6 +42,22 @@ public sealed class MerchantSync
         context.OnCode("gml_Object_o_trade_inventory_Other_13", after: (window, _) => Closed(window));
         // (An NPC set up in our world: one we were sent before it was here.)
         context.OnCode("gml_Object_o_NPC_Alarm_1", after: (npc, _) => Made(npc));
+        // (A trade only with a trader at work. The state is the owner's word of them, come with the roster - the
+        // game's own word of a trader off duty is that they're not here to trade with, and in vanilla it holds for
+        // free: their stall is where they stand. A copy stands where the roster put it for ever, and its time of
+        // day never moves, so the trade was theirs to open at any hour - onto a stock's word that had gone home.)
+        context.OnCode("gml_Object_o_NPC_Other_24", before: (npc, _) =>
+        {
+            if (!_inSharedWorld() || npc.IsNone || !npc.Exists)
+                return false;
+            GmValue state = npc.Get("state");
+            if (state.IsUndefined || state.AsString is "" or "work")
+                return false;
+            GmValue name = npc.Get("name");
+            string who = name.Kind == GmKind.String && name.AsString != "" ? name.AsString : Gm.ObjectGetName(npc.Get("object_index").AsInt);
+            Game.CallScript("scr_actionsLogAddMessage", default, $"{who} isn't trading now.");
+            return true;
+        });
     }
 
     public void Clear() => _pending.Clear();

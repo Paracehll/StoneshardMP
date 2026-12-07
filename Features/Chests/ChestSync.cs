@@ -110,6 +110,11 @@ public sealed class ChestSync
     private readonly Dictionary<string, (string Json, long Stamp)> _owed = new();
     private readonly HashSet<string> _awaiting = new();
     private readonly Dictionary<string, long> _closedAt = new();
+    // What a window of ours opened with, cell by cell - the roll's product (or the news that was waiting): the
+    // second game to open a container rolled the same loot again, and where its roll reads otherwise than the
+    // first opener's (an equipment's rolled parts do), the roll's word is a phantom of ours to lose, not a put
+    // of ours to keep.
+    private readonly Dictionary<string, Dictionary<int, string>> _rolled = new();
     // What we last knew each of the caravan's storage's tabs held: a change against it is one made outside any
     // window (fodder taken for the horses, gold counted out), and is to be sent.
     private readonly string[] _tabLast = new string[StashTabs.Length];
@@ -183,6 +188,7 @@ public sealed class ChestSync
         _pending.Clear();
         _inUse.Clear();
         _baseline.Clear();
+        _rolled.Clear();
         _takes.Clear();
         _writer.Clear();
         _held.Clear();
@@ -309,6 +315,7 @@ public sealed class ChestSync
         _writer.Remove(key);
         foreach (var (cell, item, _) in WindowItems(open))
             baseline[cell] = (item, default);
+        _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         if (_pending.Remove(key, out var wait))
         {
             _context.Log($"Containers here: {key} had news waiting from another game, taken as it opens");
@@ -345,6 +352,7 @@ public sealed class ChestSync
         long stamp = NewStamp();
         _pending.Remove(key);
         _baseline.Remove(key);
+        _rolled.Remove(key);
         _takes.Remove(key);
         _writer.Remove(key);
         _awaiting.Remove(key);
@@ -686,7 +694,26 @@ public sealed class ChestSync
         {
             InventoryItem? standing = SlotAt(open, cell);
             if (standing is { } ours)
-                Relocate(open, key, ours, who, cell);        // (ours makes way for theirs, as a window op's does)
+            {
+                // (Ours reading otherwise than theirs is one of two things: a put of ours - ours to keep, moved
+                // aside as any window op's is - or the same loot rolled again here, the second opening's word of
+                // a cell the first opener's word now names: a phantom of ours, gone, and theirs made - one copy
+                // of what rolled, where two games' rolls of an equipment's parts read otherwise. A put is known
+                // by its writer: our slot set the cell last; a roll by its being the window's opening word.)
+                var mineNow = now.FirstOrDefault(n => n.Cell == cell);
+                bool phantom = mineNow.Json != null && writers.TryGetValue(cell, out int writer) is false
+                    && _rolled.TryGetValue(key, out var rolled) && rolled.TryGetValue(cell, out string? was)
+                    && was == mineNow.Json;
+                if (phantom)
+                {
+                    ItemDestroy(ours.Slot);
+                    baseline.Remove(cell);
+                    _rolled[key]?.Remove(cell);
+                    _context.Log($"Containers here: {key} cell {cell}: {new InventoryItem(ours.Slot).Name} was our roll's word, gone as {who}'s stands");
+                }
+                else
+                    Relocate(open, key, ours, who, cell);        // (ours makes way for theirs, as a window op's does)
+            }
             if (LoadItem(open, item, cell))
             {
                 // (As it reads back here, not as it was sent: the next look at the window won't see a difference to

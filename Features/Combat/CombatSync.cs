@@ -493,7 +493,8 @@ public sealed class CombatSync
         _context.Log($"Put {name} ({length}) on {_session.Players.First(p => p.Slot == slot).Name}"
             + $"{(summonId >= 0 ? $" (summon {summonId})" : "")}");
     }
-    // Owner: plain damage to one of our players' stand-ins - the path a projectile, a spell or a thrown item takes, where
+
+    // Plain damage to another player's stand-in - the path a projectile, a spell or a thrown item takes, where
     // no scr_attack is called (AttackOnPlayer only sees attacks). Their stand-in is in the "Player" faction and has a
     // mp_slot; a summon's stand-in carries its summon's id as well. The damage is the game's final figure, worked out
     // against the stand-in, so it's that figure the player's own game takes. Whichever game the damage is dealt in
@@ -519,7 +520,7 @@ public sealed class CombatSync
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return null;
         GmValue slot = target.Get("mp_slot");
-        if (slot.Kind != GmKind.Real || slot.AsInt == _session.Slot)
+        if (slot.IsUndefined || slot.AsInt == _session.Slot)
             return null;
         GmValue summon = target.Get("mp_summon");
         long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;

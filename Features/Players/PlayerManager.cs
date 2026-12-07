@@ -56,7 +56,6 @@ public sealed class PlayerManager
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
-    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
     // A stand-in's cell is also settled now and then, for one whose target was occupied before.
     private const int SettleEvery = 30;
     // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
@@ -83,6 +82,9 @@ public sealed class PlayerManager
     // (PlayerCursor): the "attackPlayerColor" setting's (the wiring hands it over as the game's drawing reads
     // colours), the game's own attack red by default.
     private readonly Func<int> _attackPlayerColor;
+    // The colour a merely-hovered stand-in wears (Draw, out of the attack-select mode): the "hoverPlayerColor"
+    // setting's, white by default - who's who at a glance, whatever teamkill says.
+    private readonly Func<int> _hoverPlayerColor;
     private readonly Func<NameplateMode> _nameplateMode;
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
@@ -97,21 +99,24 @@ public sealed class PlayerManager
     private RemotePlayer? _mirror;
     private int _frame;
     private string _sentLook = "";
+    private string _sentProfile = "";
+    private bool _wasInGame;
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
     // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
     private string? _place;
     private long _enteredAt;
     private bool _steppedAsideLog;
-    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
-    private int _lootKeyFrame = -1;
-    private bool _lootKeyHeld;
     // (A newcomer's stand-in made on the cell we're standing on: who, and how long we keep trying to step aside
     // for them.)
     private RemotePlayer? _pushedFor;
     private long _pushUntil;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<NameplateMode> nameplateMode, Func<double> nameplateSize,
-        Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
+        Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<int> hoverPlayerColor, Func<NameplateMode> nameplateMode,
+        Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX,
+        Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
@@ -119,6 +124,7 @@ public sealed class PlayerManager
         _inSharedWorld = inSharedWorld;
         _allowTeamkill = allowTeamkill;
         _attackPlayerColor = attackPlayerColor;
+        _hoverPlayerColor = hoverPlayerColor;
         _nameplateMode = nameplateMode;
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
@@ -159,6 +165,9 @@ public sealed class PlayerManager
 
     // The colour that offer wears (the "attackPlayerColor" setting's).
     internal int AttackPlayerColor => _attackPlayerColor();
+
+    // The colour a hovered stand-in wears, out of the attack-select mode (the "hoverPlayerColor" setting's).
+    internal int HoverPlayerColor => _hoverPlayerColor();
 
     // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
     internal bool IsStandIn(Instance unit)
@@ -564,15 +573,24 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
-        // Attacking them on offer (MayAttackPlayers) and the cursor on them - the hover the game's own test
-        // (scr_hl_check, as its highlights ask it) - the stand-in wears the game's own attack highlight, outline
-        // and all, as any enemy does under the cursor. The game can't make one: its highlight copies the unit its
-        // compositor rendered, and a stand-in's look is drawn here, never by the compositor. In the attack-player
-        // colour, not the game's red: that much is ours to choose.
-        if (_inSharedWorld() && MayAttackPlayers && Game.CallScript("scr_hl_check", self).AsBool)
+        // The cursor on a stand-in - the hover the game's own test (scr_hl_check, as its highlights ask it):
+        // the stand-in wears the game's own highlight, outline and all, as any enemy does under the cursor. The
+        // game can't make one: its highlight copies the unit its compositor rendered, and a stand-in's look is
+        // drawn here, never by the compositor. Attacking on offer (the mode held, teamkill on) it wears the
+        // attack-player colour, not the game's red - that much is ours to choose; merely hovered, out of the
+        // mode, whatever teamkill says, the hover-player colour: who's who at a glance. In the mode with
+        // teamkill off it stays unadorned - no offer is made, so no hint of one.
+        if (_inSharedWorld() && Game.CallScript("scr_hl_check", self).AsBool)
         {
-            Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
-                state.ScaleX, state.ScaleY, state.Angle, AttackPlayerColor, state.Alpha, state.Alpha * 0.3);
+            bool attackMode = Game.Global["attack_mode_on"].AsBool;
+            // (MayAttackPlayers is the mode held with teamkill on; out of the mode a player is hovered, never
+            // attacked - teamkill makes no difference to that.)
+            if (MayAttackPlayers || !attackMode)
+            {
+                int colour = attackMode ? AttackPlayerColor : HoverPlayerColor;
+                Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
+                    state.ScaleX, state.ScaleY, state.Angle, colour, state.Alpha, state.Alpha * 0.3);
+            }
         }
     }
 

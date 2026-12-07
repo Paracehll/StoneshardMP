@@ -128,12 +128,14 @@ internal sealed class TurnOrder : UIElement
         // down it.
         if (vertical)
         {
+            // The column, its whose-turn bar at its left edge, and the labels further left of that - right-aligned,
+            // so they hug the column whatever their length.
             double left = cx - BoxWidth * scale / 2;
             Draw.Rectangle(left - 4, midY - BoxHeight * scale / 2, left - 3, midY + BoxHeight * scale / 2 - 1, titleColour);
-            double labelX = cx + BoxWidth * scale / 2 + 8;
-            Text(labelX, midY - 3 * scale, title, titleColour, scale, Draw.AlignLeft, Draw.AlignBottom);
+            double labelX = left - 10;
+            Text(labelX, midY - 3 * scale, title, titleColour, scale, Draw.AlignRight, Draw.AlignBottom);
             if (Why() is { Length: > 0 } why)
-                Text(labelX, midY + 3 * scale, why, WhyColour, scale, Draw.AlignLeft, Draw.AlignTop);
+                Text(labelX, midY + 3 * scale, why, WhyColour, scale, Draw.AlignRight, Draw.AlignTop);
         }
         else
         {

@@ -15,8 +15,9 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Effects;
 
-// Streams the visible, sprite-only side of the local player's effects. The source objects stay entirely local:
-// receiving games make an Effect (no parent, no game logic) and refresh its draw properties until it ends.
+// Streams the visible, sprite-only side of effects, and of projectiles in flight - an arrow or bolt (a shot's, or a
+// missile spell's), a thrown net. The source objects stay entirely local: receiving games make an Effect (no parent,
+// no game logic) and refresh its draw properties until it ends.
 public sealed class EffectManager
 {
     private const int MaxEffects = 128;
@@ -39,6 +40,11 @@ public sealed class EffectManager
         // object burns at every campfire, and none of those are ours to send.)
         "o_startcast_loop", "o_melting_ray_birth", "o_melting_ray_impact",
         "c_hit_parent", "o_spells", "o_shell", "o_spellbirth_ext", "c_buff_anim", "o_onUnitEffectSprite",
+        // A projectile exists in the game that fired it alone: the games its hit lands in take the damage as packets
+        // (an arrow's hit is scr_simple_damage, no attack to replay), and make no projectile of their own - so
+        // streaming it shows the flight there, and nothing is ever drawn twice. (Thrown items fly already, as the
+        // item LootSync carries along the arc; a spell's shell is o_shell above.)
+        "o_arrow", "o_net_throw",
     };
 
     private readonly ModContext _context;

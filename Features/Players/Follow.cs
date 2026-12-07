@@ -26,7 +26,6 @@ public sealed class Follow
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly PlayerManager _players;
-    // The mod's texts, in the game's language (Localization\<language>.json).
     private ModLocalization Texts => _context.Localization;
     // Who we follow (null: nobody); the click that chose it (gone by our Step) isn't one to stop it.
     private int? _following;

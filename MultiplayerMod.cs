@@ -103,17 +103,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     {
         _context = context;
         // The mod's texts follow the game's language through StoneForge's localization: this folder's
-<<<<<<< ours
-        // Localization\<language>.json, read where they're used via _context.Localization (follow/swap menu
-        // entries, the MP settings tab's labels).
-=======
         // Localization\<language>.json, read where they're used via context.Localization (the MP settings tab's
-        // labels and its page's section titles, the Multiplayer screens and dialogs, the players' panel, and Follow).
->>>>>>> theirs
+        // labels and its page's section titles, the Multiplayer screens and dialogs, the players' panel, Follow, the
+        // session's and joining's statuses, the death screen, the party frames and turn order, and the sleep's black screen).
         var settings = new MpSettings(context.Settings, context.Localization);
-        // Add MP settings tab to the game's Settings menu (Esc → Settings).
+        // Add MP settings tab to the game's Settings menu (Esc ??Settings).
         new SettingsMenuIntegration(context, settings);
-        _session = new Session(context.Manifest.Version, context.Log);
+        _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -153,9 +149,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
         // with their turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
-        // Looking at a unit is not an action: the Explore card still opens while another player has the turn.
         new InspectInRound(context, _rounds);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex));
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.

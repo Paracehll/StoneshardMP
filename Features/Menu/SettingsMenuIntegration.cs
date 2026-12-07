@@ -24,7 +24,7 @@ public sealed class SettingsMenuIntegration
 
         // The page lives on a screen of its own, shown while the menu is open on the MP tab; rebuilt each time
         // it appears, so the controls show the settings as they are now.
-        var page = new MpTab(settings);
+        var page = new MpTab(settings, context.Localization);
         var screen = context.UI.When(TabOpen);
         screen.Add(page);
         screen.Shown += page.Rebuild;

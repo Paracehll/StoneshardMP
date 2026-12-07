@@ -1,0 +1,18 @@
+{
+  "Follow": "Follow",
+  "Stop following": "Stop following",
+  "Swap Position": "Swap Position",
+  "Multiplayer": "Multiplayer",
+  "Hosting": "Hosting",
+  "Nameplates": "Nameplates",
+  "Logs": "Logs",
+  "name": "Your name",
+  "showNames": "Name tags",
+  "partyFrames": "Party frames",
+  "maxPlayers": "Max players",
+  "nameplateEnabled": "Show nameplates",
+  "nameplateSize": "Nameplate size",
+  "nameplateColor": "Nameplate color (hex)",
+  "nameplateAlpha": "Nameplate opacity",
+  "showOtherPlayersLogs": "Show other players' logs"
+}

@@ -15,9 +15,7 @@ namespace StoneshardMP.Features.Combat;
 // follower's footsteps, fights and spells woke nobody: only the owner's own noise did. Now a follower's own noise - made
 // by its player, its summon, or anything of theirs (CombatSync.IsOursDeep) - goes to the owner, which makes it there,
 // from the follower's stand-in: the owner's units turn, investigate, wake, as for the owner's own.
-// (Being seen needs nothing more: the game's sight is a unit's vision range and line of sight - the stand-in's, which
-// is where the follower is - with darkness cutting it and light countering, and the stand-in carries the follower's
-// light.)
+// Enemy noises (detection roar, combat sounds) are broadcast by the area owner to ALL players in the area.
 public sealed class NoiseSync
 {
     private readonly Session _session;
@@ -41,25 +39,62 @@ public sealed class NoiseSync
         });
     }
 
-    // Follower: a noise of ours, to the owner.
+    // A noise was produced locally.
+    // - Follower: our player's/follower's/summon's noise → send to owner (existing behavior).
+    // - Owner: enemy noise (detection roar, etc.) → broadcast to all other players in the area.
     private void Produced(ScriptCall call)
     {
-        if (_replaying || _ownership.Role != AreaRole.Follower || !_session.Connected || !_inSharedWorld() || call.Args.Length < 3)
+        if (_replaying || !_session.Connected || !_inSharedWorld() || call.Args.Length < 3)
             return;
+
+        // Determine the source of the noise.
         Instance source = call.Args.Length > 3 && !call.Args[3].IsUndefined ? Handles.Owner(call.Args[3]) : call.Self;
-        if (!CombatSync.IsOursDeep(source))
-            return;
+        bool isOurNoise = CombatSync.IsOursDeep(source);
+        bool isEnemy = !source.IsNone && source.Exists && Gm.ObjectIsAncestor(source.Get("object_index").AsInt, (int)GameObjectId.o_enemy);
+
         GmValue faction = Game.Global["__noise_faction_key"];
-        _session.Send(new NoisePacket((float)call.Args[0].AsReal, (short)call.Args[1].AsReal, (short)call.Args[2].AsReal,
-            faction.Kind == GmKind.String ? faction.AsString : "Any"), _ownership.Owner);
+        string factionStr = faction.Kind == GmKind.String ? faction.AsString : "Any";
+
+        if (_ownership.Role == AreaRole.Follower)
+        {
+            // Follower: only send our own noises to the owner.
+            if (!isOurNoise)
+                return;
+
+            _session.Send(new NoisePacket((float)call.Args[0].AsReal, (short)call.Args[1].AsReal, (short)call.Args[2].AsReal,
+                factionStr), _ownership.Owner);
+        }
+        else if (_ownership.Role == AreaRole.Owner)
+        {
+            // Owner: broadcast enemy noises (detection roars, combat sounds) to all followers.
+            // Also broadcast our own player's noises for consistency (they'll hear it locally anyway).
+            if (isEnemy || isOurNoise)
+            {
+                foreach (var other in _ownership.Others)
+                {
+                    _session.Send(new NoisePacket((float)call.Args[0].AsReal, (short)call.Args[1].AsReal, (short)call.Args[2].AsReal,
+                        factionStr), other);
+                }
+            }
+        }
     }
 
-    // Owner: a follower's noise, made here from their stand-in.
+    // Receive a noise packet and replay it locally.
     private void Receive(RemotePlayer from, NoisePacket noise)
     {
-        if (_ownership.Role != AreaRole.Owner || !_ownership.Others.Contains(from.Slot) || !Gm.InGame)
+        if (!Gm.InGame)
             return;
-        Instance standIn = _players.UnitOf(from.Slot);
+
+        // Follower receives from owner (enemy noises, owner's player noises).
+        // Owner receives from followers (their noises).
+        bool isOwner = _ownership.Role == AreaRole.Owner;
+        bool fromOwner = from.Slot == _ownership.Owner;
+        bool fromFollower = _ownership.Others.Contains(from.Slot);
+
+        if (isOwner && !fromFollower) return; // Owner only accepts from followers.
+        if (!isOwner && !fromOwner) return;   // Followers only accept from owner.
+
+        Instance standIn = isOwner ? _players.UnitOf(from.Slot) : _players.UnitOf(_ownership.Owner);
         GmValue previous = Game.Global["__noise_faction_key"];
         _replaying = true;
         try

@@ -40,6 +40,8 @@ public sealed class EffectManager
         // object burns at every campfire, and none of those are ours to send.)
         "o_startcast_loop", "o_melting_ray_birth", "o_melting_ray_impact",
         "c_hit_parent", "o_spells", "o_shell", "o_spellbirth_ext", "c_buff_anim", "o_onUnitEffectSprite",
+        // One-off animations: spell flashes, knockback lean-back (6189), level up, scan, roar, etc.
+        "o_simple_animation_object", "o_gui_animation",
         // A projectile exists in the game that fired it alone: the games its hit lands in take the damage as packets
         // (an arrow's hit is scr_simple_damage, no attack to replay), and make no projectile of their own - so
         // streaming it shows the flight there, and nothing is ever drawn twice. (Thrown items fly already, as the

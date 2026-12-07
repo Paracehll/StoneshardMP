@@ -12,19 +12,13 @@ public sealed class SettingsMenuIntegration
     private const int TabStepY = 26;
 
     private readonly ModContext _context;
-    private readonly MpCheckbox _checkbox;
-    private readonly MpSlider _slider;
     private readonly MpTab _tab;
     private bool _warned;
 
     public SettingsMenuIntegration(ModContext context, MpSettings settings)
     {
         _context = context;
-        _checkbox = new MpCheckbox(settings);
-        _slider = new MpSlider(settings);
-        _tab = new MpTab(settings, _checkbox, _slider);
-        context.Objects.Add(_checkbox);
-        context.Objects.Add(_slider);
+        _tab = new MpTab(settings);
         context.Objects.Add(_tab);
         context.OnCode("gml_Object_o_settings_menu_Create_0", after: (menu, _) => AddTab(menu));
     }

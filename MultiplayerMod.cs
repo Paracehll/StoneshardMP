@@ -22,6 +22,7 @@ using StoneshardMP.Features.Recipes;
 using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Caravan;
 using StoneshardMP.Features.Music;
+using StoneshardMP.Features.Npcs;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
@@ -72,6 +73,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private BattleMusic _battleMusic = null!;
     private MapFogSync _mapFog = null!;
     private MerchantSync _merchants = null!;
+    private NpcDataSync _npcData = null!;
     private TurnRounds _rounds = null!;
     private TurnTime _turnTime = null!;
     private DoorSync _doors = null!;
@@ -209,6 +211,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
+        // An NPC's word of the world data (the hostage's following among them): what one game's dialogue says, all say.
+        _npcData = new NpcDataSync(context, _session, () => _join.InSharedWorld);
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
             () => _serverRules.DayLength, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
@@ -353,6 +357,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _sounds.Clear();
         _caravan.Clear();
         _merchants.Clear();
+        _npcData.Clear();
         _chests.Clear();
         _breakables.Clear();
         _stash.Clear();

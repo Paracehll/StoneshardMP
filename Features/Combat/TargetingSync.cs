@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using StoneForge;
+using StoneshardMP.Features.Dev;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Summons;
 
@@ -12,6 +13,7 @@ using StoneshardMP.Features.Summons;
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_enemy))]
 [assembly: HookScript(nameof(Scripts.scr_enemy_find_target_tile_new))]
 [assembly: HookScript(nameof(Scripts.scr_projectile_scan_tiles))]
+[assembly: HookScript(nameof(Scripts.scr_throw))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -121,7 +123,34 @@ public sealed class TargetingSync
             }
             // (Only a result that lost someone is rebuilt - and the new array is the game's to keep: not disposed.)
             if (filtered)
+            {
+                DevLog.Add($"projectile scan: {array.Length - kept.Count} of ours on the line of fire passed by (intercept off)");
                 call.Result = GmArray.From(kept);
+            }
+        });
+
+        // scr_throw - every arrow, bolt and thrown thing is born here, its target its first argument: the one place
+        // left where a shot's target can still be set right. The scan above already keeps players out of the game's
+        // own swings when the intercept setting is off, but should a shot land on one of ours all the same (a path
+        // unforseen, this hook not reached), it's put back on course here: what the caller aimed at comes as the
+        // third argument, so a shot whose target is one of ours without having been aimed at one is re-aimed at
+        // what was. An aim at one of ours stands - its first and third arguments are then the same instance, as
+        // every caller of this passes the deliberate aim there. (The call is replaced to run on with the mended
+        // argument: a before hook's plain argument edits don't reach the game's own run of the script.)
+        Scripts.scr_throw.Before(context, call =>
+        {
+            if (!_inSharedWorld() || _playerIntercept() || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
+                || !IsMpUnit(call.Args[0]))
+                return false;
+            GmValue aim = call.Args.Length >= 3 ? call.Args[2] : call.Args[0];
+            if (aim.Kind != GmKind.Real || aim.AsReal == call.Args[0].AsReal || aim.AsReal <= 0 || IsMpUnit(aim)
+                || !Instance.Of(aim).Exists)
+                return false;
+            DevLog.Add($"a shot was swung onto one of ours (id {(int)call.Args[0].AsReal}) though the aim was "
+                + $"id {(int)aim.AsReal} - shot re-aimed (intercept off)");
+            call.Args[0] = aim;
+            call.Result = Scripts.scr_throw.CallOriginal(call);
+            return true;
         });
     }
 

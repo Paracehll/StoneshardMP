@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Combat;
@@ -37,6 +37,11 @@ public sealed class ServerSettings
     // (Putting the host's word into the settings raises their Changed: not the host applying one - nothing to put
     // out, and none to go back.)
     private bool _syncing;
+    // A change of ours isn't yet the word - it's a drag's middle step, most likely. The word goes when the value
+    // has stood this long: the applied value, one packet, however many steps led to it.
+    private const long ApplyAfterMs = 500;
+    private bool _dirty;
+    private long _dirtyAt;
 
     public ServerSettings(Session session, ToggleSetting allowTeamkill, ToggleSetting playerInterceptProjectiles,
         ToggleSetting containerMutex, NumberSetting itemRetention, ToggleSetting dotForcesTurns,
@@ -175,8 +180,9 @@ public sealed class ServerSettings
         finally { _syncing = false; }
     }
 
-    // A rule's setting was changed: as the host, ours are the rules - put the change out to everyone; in the host's
-    // game, a rule of theirs isn't ours to set - theirs goes back in. With no session, ours is ours: nothing.
+    // A rule's setting was changed: as the host, ours are the rules - the change waits to stand (Tick), then out
+    // to everyone; in the host's game, a rule of theirs isn't ours to set - theirs goes back in. With no session,
+    // ours is ours: nothing.
     private void RuleChanged()
     {
         if (_syncing)
@@ -184,7 +190,11 @@ public sealed class ServerSettings
         if (_session.Mode == Session.SessionMode.Client)
             Sync();
         else
-            Publish();
+        {
+            // (Not out yet: a drag's steps land one on another, and the word goes when the value has stood.)
+            _dirty = true;
+            _dirtyAt = Environment.TickCount64;
+        }
     }
 
     // Host: our settings are the rules - any change of them out to everyone (none: nothing).
@@ -238,6 +248,14 @@ public sealed class ServerSettings
             _keeping = false;
             _log($"The session over - the day's length back at x{_keptDayLength:0.0#}.");
         }
-        Publish();
+        // (The events might be missed - the settings' own Changed says so, but a look costs nothing: a divergence
+        // is a change the same as a drag. Either way the word waits for the value to stand, then goes once.)
+        if (!_dirty && _session.Mode == Session.SessionMode.Host && Current() != _published)
+            RuleChanged();
+        if (_dirty && Environment.TickCount64 - _dirtyAt >= ApplyAfterMs)
+        {
+            _dirty = false;
+            Publish();
+        }
     }
 }

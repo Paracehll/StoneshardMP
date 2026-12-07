@@ -116,7 +116,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // session's and joining's statuses, the death screen, the party frames and turn order, and the sleep's black screen).
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
-        new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
         // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
@@ -134,6 +133,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
             // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
             () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
+            () => ColorSetting.GameColour(settings.HoverPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => ColorSetting.GameColour(settings.NameplateColor.Value),
@@ -186,6 +186,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
+        _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.
         _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);

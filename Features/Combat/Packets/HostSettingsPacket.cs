@@ -33,6 +33,7 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
         writer.Write(StatusLength);
         writer.Write(TurnMultiplier);
         writer.Write(SharedIntel);
+    }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
         AllowTeamkill: reader.ReadBoolean(),

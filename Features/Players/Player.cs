@@ -31,7 +31,8 @@ public sealed class Player : GameObject
         // what's done to them (CombatSync). It must still read as breakable (game's words: scr_can_be_broken) and be a
         // normal enemy on its cell, or an arrow, a thrown item or an area spell skips it before damage is even worked
         // out (scr_tile_get_instance passes Unbreakable enemies by). Auto-targeting is kept off it by TargetingSync, not
-        // by an is_player_enemy or NPC flag.
+        // by an is_player_enemy or NPC flag, and CombatSync skips its click event instead, so it stays unclickable
+        // without hiding it from the game's damage lookups.
         self["ai_is_on"] = false;
         self["is_neutral"] = true;
         self["is_player_enemy"] = false;

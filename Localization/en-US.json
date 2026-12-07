@@ -209,7 +209,7 @@
   "turns.dots": "{0}'s turns are burned by a status effect",
   "MP": "Multiplayer",
   "menu.mpTab": "Multiplayer",
-  "turnMultiplier": "Turn multiplier",
+  "turnMultiplier": "Time multiplier mode",
   "turnMultiplier.auto": "Auto",
   "turnMultiplier.manual": "Manual",
   "sharedIntel": "Shared intel",

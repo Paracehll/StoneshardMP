@@ -208,7 +208,7 @@
   "turns.youDots": "異常狀態正在消耗你的回合",
   "turns.dots": "{0} 的回合正被異常狀態消耗",
   "MP": "多人遊戲",
-  "turnMultiplier": "回合倍率",
+  "turnMultiplier": "時間倍率模式",
   "turnMultiplier.auto": "自動",
   "turnMultiplier.manual": "手動設定",
   "hoverPlayerColor": "懸浮玩家顏色",

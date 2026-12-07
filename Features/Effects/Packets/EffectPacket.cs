@@ -14,7 +14,8 @@ public readonly record struct EffectPacket(
     float Angle,
     float Frame,
     float Alpha,
-    int Blend) : IPacket
+    int Blend,
+    bool Light) : IPacket
 {
     public const byte PacketId = 6;
 
@@ -33,6 +34,7 @@ public readonly record struct EffectPacket(
         writer.Write(Frame);
         writer.Write(Alpha);
         writer.Write(Blend);
+        writer.Write(Light);
     }
 
     public static EffectPacket Read(ref SpanReadWrite reader) => new(
@@ -46,5 +48,6 @@ public readonly record struct EffectPacket(
         Angle: reader.ReadSingle(),
         Frame: reader.ReadSingle(),
         Alpha: reader.ReadSingle(),
-        Blend: reader.ReadInt32());
+        Blend: reader.ReadInt32(),
+        Light: reader.ReadBoolean());
 }

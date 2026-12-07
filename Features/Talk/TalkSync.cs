@@ -27,6 +27,9 @@ namespace StoneshardMP.Features.Talk;
 //   conversation ends. Closing it doesn't take a turn (it's a monologue to the game).
 // - Two players starting on one NPC at once: whoever started first keeps it (within half a second, the lower slot), and
 //   the other's window turns into a listener's, or their trade closes.
+// - The whitelist (PerPlayerDialogue) takes conversations out of all that: one on it is each player's own - the Osbrook
+//   sergeant's starting gear. Windows don't listen, nobody yields: both conversations run, and the flags the game
+//   marks in them stay each player's own (QuestSync doesn't share them, JoinSave doesn't copy the host's in).
 // - An NPC in a conversation or trade with anyone stays put: its turn is skipped (in single player the world waits for a
 //   conversation; here others' turns go on), and its cell is held (a town NPC's own kind adds its word after the family's,
 //   and anything that walks it off mid-talk is undone).
@@ -69,7 +72,7 @@ public sealed class TalkSync
         session.On<TalkPacket>(Receive);
         session.PlayerLeft += player => _remote.Remove(player.Slot);
         players.TalkingTo = TalkingTo;
-        Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self));
+        Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self, call.Args));
         // (A listener's window: the game doesn't move it on - not an answer, not a key.)
         Scripts.scr_dialogue_advance.Before(context, call => _panel.Exists && Combat.Handles.Kept(call.Self).Equals(_panel));
         context.OnCode("gml_Object_o_contract_button_Mouse_4", before: (self, _) => Clicked(self));
@@ -88,6 +91,7 @@ public sealed class TalkSync
         _sent = "";
         _sentAt = 0;
         _held.Clear();
+        PerPlayerDialogue.Forget();
         StopListening();
     }
 
@@ -144,10 +148,19 @@ public sealed class TalkSync
 
     // ---- someone else's NPC ----
 
-    // A conversation starting with an NPC someone else has: ours listens in, or is told they're trading.
-    private bool Starting(Instance npc)
+    // A conversation starting with an NPC someone else has: ours listens in, or is told they're trading. On the
+    // whitelist (PerPlayerDialogue) it's each player's own instead: ours starts as the game's own, theirs goes on -
+    // and the flags the game marks in it stay ours.
+    private bool Starting(Instance npc, GmValue[] args)
     {
-        if (!Together || HolderOf(npc) is not { } holder)
+        if (!Together)
+            return false;
+        if (PerPlayerDialogue.Allows(args))
+        {
+            PerPlayerDialogue.NoteStarted(args);
+            return false;
+        }
+        if (HolderOf(npc) is not { } holder)
             return false;
         string who = _session.Players.FirstOrDefault(p => p.Slot == holder.Slot)?.Name ?? "Someone";
         if (holder.Talk.Kind == TalkKind.Trade)
@@ -315,13 +328,17 @@ public sealed class TalkSync
             TalkKind.Trade => Instance.Of(trade.Get("owner")).Persist(),
             _ => default,
         };
+        // (A whitelisted conversation is ours while its window is: the flags the game marks in it stay ours, and
+        // nothing more does once it's gone.)
+        PerPlayerDialogue.Keep(kind == TalkKind.Dialogue && PerPlayerDialogue.Allows(panel));
         if (!npc.Equals(_ourNpc))
         {
             _ourNpc = npc;
             _ourSince = Environment.TickCount64;
         }
-        // (Someone else started on it first - or at the same moment, with the lower slot: theirs.)
-        if (kind != TalkKind.None && HolderOf(npc) is { } holder
+        // (Someone else started on it first - or at the same moment, with the lower slot: theirs. On the whitelist
+        // nobody yields: each player's conversation runs alongside.)
+        if (kind != TalkKind.None && !PerPlayerDialogue.Allows(panel) && HolderOf(npc) is { } holder
             && (_ourSince >= holder.Since || (_session.Slot > holder.Slot && _ourSince >= holder.Since - TieMs)))
         {
             Yield(kind, panel, trade, npc, holder.Slot, holder.Talk);

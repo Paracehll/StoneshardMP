@@ -4,6 +4,7 @@ using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.World;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Talk;
 using StoneshardMP.Net;
 
 // The game scripts quests and the rest of the shared story go through (the patcher makes them hookable).
@@ -55,7 +56,8 @@ namespace StoneshardMP.Features.Quests;
 //   dialogue flag (what's been said), a location's flags, a faction's crime record - goes to the others, who make the
 //   same call (SharedCallPacket). The real script runs there, so their quest book, journal and reputation log update
 //   the game's own way. Not sent back (calls made while applying one aren't sent), and a nested call sent twice is
-//   harmless: the scripts skip what's done already.
+//   harmless: the scripts skip what's done already. A whitelisted conversation's dialogue flags are left out
+//   (PerPlayerDialogue): they stay each player's own.
 // - Shared quest items: both games run the quest triggers (every turn, every hour), which move a quest on or back by
 //   whether *our* character has an item (the lost plane, the black tablet's key and relic), 1000 gold (the abbey
 //   contract) or the thief's wine. The player without it wound the quest back, which synced, and the holder's game
@@ -221,8 +223,12 @@ public sealed class QuestSync
         _shared["scr_atr_set_simple"] = _ => null;
         _incoming["scr_atr_set_simple"] = args => args.Length == 2 && args[0].Kind == GmKind.String
             && args[0].AsString == DarrelLocationKey && args[1].Kind == GmKind.String ? args : null;
-        // Dialogue flags (said, offered, settled): with one argument it only reads.
-        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined ? args : null);
+        // Dialogue flags (said, offered, settled): with one argument it only reads. A whitelisted conversation's
+        // (PerPlayerDialogue) stay each player's own: nothing of what the game marks while one of ours is up goes out,
+        // and nor do the flags that are one of theirs by name.
+        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined
+            && !(args[0].Kind == GmKind.String && PerPlayerDialogue.Claims(args[0].AsString))
+            && !PerPlayerDialogue.MarkingOurs ? args : null);
         // A faction's crime record - set by the town alarm and the game's crime code: these fields, and only sets (with
         // two arguments it reads); absolute values, so a nested repeat is harmless.
         Share(Scripts.scr_globalFraction, args =>

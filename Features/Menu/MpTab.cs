@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using StoneForge;
 
@@ -71,6 +72,8 @@ public sealed class MpTab : UIScrollArea
         SwatchWidth = 16, SwatchMargin = 8;
 
     private readonly MpSettings _settings;
+    // The rows shown, by the setting each is for: a middle-click on one puts that setting back as it shipped.
+    private readonly List<(UIElement Row, ModSetting Setting)> _rows = new();
     private readonly ModLocalization _texts;
 
     public MpTab(MpSettings settings, ModLocalization texts) : base(0, 0, PageWidth, PageHeight)
@@ -85,6 +88,7 @@ public sealed class MpTab : UIScrollArea
     public void Rebuild()
     {
         Clear();
+        _rows.Clear();
         foreach (var (title, keys) in Sections)
         {
             AddHeader(_texts.Get(title));
@@ -110,6 +114,19 @@ public sealed class MpTab : UIScrollArea
             + Game.Global["gameframe_offset_left"].AsReal + Game.Global["window_offset_x"].AsReal / unit;
         Y = Game.CallScript("scr_guiScreenInstanceY", default, page).AsReal
             + Game.Global["gameframe_offset_top"].AsReal + Game.Global["window_offset_y"].AsReal / unit;
+        // (Middle-click a row: that setting is as it shipped - the control rebuilt showing it. The game's own
+        // Defaults button asks first and does them all; this is the one-setting, no-questions way.)
+        if (!Mouse.Pressed(Mouse.Middle))
+            return;
+        double mx = Mouse.X, my = Mouse.Y;
+        foreach (var (row, setting) in _rows)
+        {
+            if (mx < row.ScreenX || mx >= row.ScreenX + row.Width || my < row.ScreenY || my >= row.ScreenY + row.Height)
+                continue;
+            setting.Reset();
+            Rebuild();
+            break;
+        }
     }
 
     // The menu's page container.
@@ -143,7 +160,8 @@ public sealed class MpTab : UIScrollArea
         if (of is { } mod && _settings.IsServer(mod))
             label = $"{_texts.Get("serverSide.short")} {label}";
         string? tooltip = setting switch { ColorSetting colour => SettingTooltip(colour.Setting), ModSetting saved => SettingTooltip(saved), _ => null };
-        
+        UIElement? row = null;
+
         switch (setting)
         {
             case ColorSetting colour:
@@ -154,7 +172,7 @@ public sealed class MpTab : UIScrollArea
                 double swatchX = ContentWidth - 5 - SwatchMargin - SwatchWidth;
                 double sliders = swatchX - 6 - ControlX;
                 double width = Math.Floor((sliders - 12) / 3);
-                var row = Row(label, tooltip);
+                row = Row(label, tooltip);
                 var hue = row.Add(new UISlider(ControlX, 1, 0, 360, colour.Hue, width) { ShowValue = false });
                 hue.Changed += value => colour.Value = ColorSetting.WithHue(colour.Value, value);
                 var saturation = row.Add(new UISlider(ControlX + width + 6, 1, 0, 1, colour.Saturation, width)
@@ -176,6 +194,7 @@ public sealed class MpTab : UIScrollArea
             {
                 var box = AddCheckbox(label, toggle.Value, tooltip);
                 box.Changed += value => toggle.Value = value;
+                row = box;
                 break;
             }
             case SliderSetting slider:
@@ -184,6 +203,7 @@ public sealed class MpTab : UIScrollArea
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
+                row = control.Parent;
                 break;
             }
             case TextSetting text:
@@ -191,6 +211,7 @@ public sealed class MpTab : UIScrollArea
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
                 { MaxLength = text.MaxLength });
                 control.Submitted += value => text.Value = value;
+                row = control.Parent;
                 break;
             }
             case NumberSetting number:
@@ -205,6 +226,7 @@ public sealed class MpTab : UIScrollArea
                     else
                         control.Text = number.Value.ToString(CultureInfo.InvariantCulture);
                 };
+                row = control.Parent;
                 break;
             }
             case ChoiceSetting choice:
@@ -212,9 +234,12 @@ public sealed class MpTab : UIScrollArea
                 var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
                 control.Changed += index => choice.Value = index;
+                row = control.Parent;
                 break;
             }
         }
+        if (row != null && of is { } known)
+            _rows.Add((row, known));
     }
 
     // A setting's tooltip by its key - with the server mark before it when the setting is the server's (the

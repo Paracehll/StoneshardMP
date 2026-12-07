@@ -20,10 +20,11 @@ namespace StoneshardMP.Features.Clock;
 // - The host's sleep (o_sleepController, the game's own: its fade, the hours passing, the save) fades every client out
 //   with it, and when the host wakes they fade back in with the host's clock - the hours it slept (SleepPacket) - and
 //   rested as the game rests a sleeper (scr_lifeParamsUpdate: fatigue, health and energy restored, pain eased, hunger
-//   and thirst grown over the hours). A client in the same place as the host's bed rests as the host did (the bed's,
-//   the inn's own rates) and wakes with the vigor the host's sleep gave it (o_b_fresh: the same turns, and the same most;
-//   none after a poor bed or nightmares); one elsewhere rests plainly (no morale or sanity from it). Before, a client's
-//   fatigue never went down.
+//   and thirst grown over the hours - the rest's morale and sanity included). Everyone sleeps the same hours, so every
+//   client rests as the host's sleep did, wherever they stand - before, one not beside the host's bed got the plain
+//   rates with the morale and sanity at zero, and so recovered none of either from any sleep. What stays the bed's own
+//   is the vigor: a client beside the host's bed wakes with what the sleep gave the host (o_b_fresh: the same turns,
+//   and the same most; none after a poor bed or nightmares). Before any of this, a client's fatigue never went down.
 // - A host's time that jumps without a sleep (a fast travel: o_sleepController too) is sent the same way, without the fade.
 public sealed class SleepSync
 {
@@ -139,7 +140,7 @@ public sealed class SleepSync
         }
         WorldClock.ApplyClock(packet.Clock);
         bool beside = packet.Place.Length > 0 && OurPlayer.Place == packet.Place;
-        if (StoneForge.Player.Exists && Rest(packet.Rest, beside) is { } rest)
+        if (StoneForge.Player.Exists && Rest(packet.Rest) is { } rest)
             Game.CallScript("scr_lifeParamsUpdate", default, rest.Select(r => (GmValue)r).ToArray());
         // (Slept beside the host: its vigor ours too.)
         if (packet.Vigor > 0 && beside && StoneForge.Player.Exists)
@@ -147,9 +148,10 @@ public sealed class SleepSync
         Unfade();
     }
 
-    // How we rest for the host's sleep: as it did, beside it; elsewhere, plainly - its hours at the plain rates, with no
-    // morale or sanity from it (no bed of ours). Null: no sleep's rest sent (a fast travel, an older host).
-    private static double[]? Rest(string sent, bool beside)
+    // How we rest for the host's sleep: as it did - its rates, the morale and sanity among them (we slept the same
+    // hours; where we stood is the vigor's business, not the rest's). Null: no sleep's rest sent (a fast travel, an
+    // older host).
+    private static double[]? Rest(string sent)
     {
         string[] parts = sent.Split(',');
         if (sent.Length == 0 || parts.Length != RestDefaults.Length)
@@ -158,14 +160,7 @@ public sealed class SleepSync
         for (int i = 0; i < parts.Length; i++)
             if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out rest[i]))
                 return null;
-        if (rest[0] <= 0)
-            return null;
-        if (beside)
-            return rest;
-        var plain = (double[])RestDefaults.Clone();
-        plain[0] = rest[0];
-        plain[6] = plain[7] = 0;
-        return plain;
+        return rest[0] <= 0 ? null : rest;
     }
 
     private void Unfade()

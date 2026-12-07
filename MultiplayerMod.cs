@@ -175,3 +175,239 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new PlayerCursor(context, _players);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Only the host sleeps; everyone fades out with it, and wakes at its clock.
+        _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);
+        // Recipes and schematics are the party's: one player learning one teaches everyone.
+        _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
+        // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
+        _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
+        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
+        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
+        // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
+        _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Verren's cart: the players where it leaves ride along.
+        new CartTravel(context, _session, () => _join.InSharedWorld);
+        // The lute: each note played is heard from the player's character in the others' games.
+        _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
+        // Battle music while anyone here fights, not only when the game's own moments ask.
+        _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
+        // The world map's explored land: what one player uncovers, everyone has.
+        _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
+        // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
+        _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
+        _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active);
+        // (A move in another place: only its time passes here, not a turn for our units.)
+        _clock.PassTime = _turnTime.PassTurnTime;
+        _dump = new DebugDump(context, _session, _areaUnits);
+        // Our name to the others: the setting, or the Steam name.
+        string PlayerName() => settings.Name.Value.Trim() is { Length: > 0 } name ? name : SteamName();
+        // The main menu's Multiplayer screens (host, join - its dialog -, the game's Play buttons meanwhile, who's in).
+        var join = context.UI.MainMenu.Add(new JoinDialog(_session, settings, context.Localization, PlayerName));
+        // The host keeps everyone's save: a client joins the host's world, or makes a character for it.
+        // Which of the world's player slots each player plays: the order they joined in, unless the host swaps them.
+        _slots = new WorldSlots(_session);
+        // Who plays which slot, and who that is - the host's, sent to everyone (the main menu's player list).
+        // Host: a save picked on the main menu, gone into with Play - the slots chosen in between.
+        var lobby = new HostLobby(context, _session);
+        _roster = new SlotRoster(_session, _slots, lobby);
+        _join = new JoinManager(context, _session, PlayerName, _slots);
+        // One world for everyone in it: areas built alike, what's in them shared, the host's weather.
+        _world = new WorldSync(context, _session, _join, _ownership);
+        // A room change the game refused (another still under way) leaves the next arrival's placement set:
+        // watched, and put back before anything spends it.
+        _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
+        // A multiplayer world's saves are named for who plays in it.
+        new SaveNames(context, _session, PlayerName);
+        // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
+        // are StoneForge's.)
+        new SaveCheck(context);
+        // Live ground loot where players are together: the place's owner's is the real one.
+        _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // What a place is built with to be picked - herbs, mushrooms, sticks, berry bushes: picked once for everyone.
+        _gather = new GatherSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // A client dying: back to its checkpoint (the host's last save), what it picked up since dropped where it fell.
+        _death = new DeathSync(context, _session, _join, _ownership, _loot);
+        // Doors opened or shut where players are together: the same in every game there.
+        _doors = new DoorSync(context, _session, () => _join.InSharedWorld);
+        // Building entrances unlocked by one player: unlocked for everyone there, and saved so.
+        _entrances = new EntranceLocks(context, _session, () => _join.InSharedWorld);
+        _traps = new TrapSync(context, _session, () => _join.InSharedWorld);
+        // Traps players set - claw traps, caltrops: the place owner's, in everyone's game; they catch enemies only.
+        _placedTraps = new PlacedTrapSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
+        _corpses = new CorpseSync(context, _session, _ownership, () => _join.InSharedWorld);
+        _placeables = new PlaceableSync(context, _session, _ownership, () => _join.InSharedWorld);
+        _groundEffects = new GroundEffectSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Thrown bombs where players are together: their burst seen and heard by all, a jar's swarm the owner's.
+        _bombs = new BombSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Chests, barrels and tombs where players are together: one set of contents - one player in each at a
+        // time, as the host's "Enable Container Mutex Lock" has it (a client's own toggle is nobody's word).
+        _chests = new ChestSync(context, _session, _ownership, () => _join.InSharedWorld,
+            () => _serverRules.ContainerMutex);
+        // The chest by the bed: each player's own stash in it, kept in the host's world.
+        // Crates, barrels and furniture where players are together: one health pool each, broken for everyone.
+        _breakables = new BreakableSync(context, _session, _ownership, () => _join.InSharedWorld);
+        _stash = new PersonalStash(context, _session, () => _join.WorldSlot, _slots, () => _join.InSharedWorld);
+        // One set of markers on the world map for everyone in the world.
+        _markers = new MapMarkerSync(context, _session, () => _join.InSharedWorld);
+        // One story: quest steps, reputation, dialogue and location flags, crime records; quest items held by anyone.
+        _quests = new QuestSync(context, _session, _join);
+        // One set of contracts: the host's, kept alike, with deadlines on the host's clock.
+        _contracts = new ContractSync(context, _session, _join, _quests);
+        // One set of settlement situations - a fair, a pilgrimage, the economy: the host's.
+        _situations = new SituationSync(context, _session, _join);
+        _menu = new MultiplayerMenu(context, _session, settings, PlayerName, join, () => _join.Status, _slots, _roster, lobby);
+        // Dev tools for the mod's contributors (mod.json): Ctrl+Shift+M.
+        _dev = new DevTools(context, new DevHooks
+        {
+            Session = _session,
+            Ownership = _ownership,
+            AreaUnits = _areaUnits,
+            Players = _players,
+            InSharedWorld = () => _join.InSharedWorld,
+            Dump = _dump.Write,
+            Features = new (string, Func<string>)[]
+            {
+                ("units", () => _areaUnits.DevSummary),
+                ("placeables", () => _placeables.DevSummary),
+                ("ground effects", () => _groundEffects.DevSummary),
+                ("bombs", () => _bombs.DevSummary),
+                ("situations", () => _situations.DevSummary),
+                ("chests", () => _chests.DevSummary),
+                ("steam", () => _session.SteamSummary),
+                ("talk", () => _talk.DevSummary),
+                ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
+            },
+            // (What each keeps for the place we're in: dropped, so each starts over and asks the owner again.)
+            Resync = () =>
+            {
+                _areaUnits.Clear();
+                _loot.Clear();
+                _gather.Clear();
+                _corpses.Clear();
+                _placeables.Clear();
+                _groundEffects.Clear();
+                _chests.Clear();
+                _breakables.Clear();
+                _traps.Clear();
+                _placedTraps.Clear();
+                _doors.Clear();
+                _entrances.Clear();
+            },
+        });
+        context.Log($"StoneshardMP {context.Manifest.Version} (protocol {Session.Protocol}), LiteNetLib networking");
+    }
+
+    // Switched off (or reloaded): out of any session, the port freed.
+    public void Unload()
+    {
+        _session.Stop("");
+        _players.Clear();
+        _party.Clear();
+        _effects.Clear();
+        _ownership.Clear();
+        _areaUnits.Clear();
+        _sense.Clear();
+        _combat.Clear();
+        _rounds.Clear();
+        _turnTime.Clear();
+        _doors.Clear();
+        _entrances.Clear();
+        _traps.Clear();
+        _placedTraps.Clear();
+        _corpses.Clear();
+        _placeables.Clear();
+        _groundEffects.Clear();
+        _bombs.Clear();
+        _talk.Clear();
+        _death.Clear();
+        _sleep.Clear();
+        _recipes.Clear();
+        _mapFog.Clear();
+        _summons.Clear();
+        _sounds.Clear();
+        _caravan.Clear();
+        _merchants.Clear();
+        _chests.Clear();
+        _breakables.Clear();
+        _stash.Clear();
+        _slots.Clear();
+        _roster.Clear();
+        _markers.Clear();
+        _follow.Clear();
+        _clock.Clear();
+        _join.Clear();
+        _world.Clear();
+        _transitGuard.Clear();
+        _loot.Clear();
+        _gather.Clear();
+        _quests.Clear();
+        _contracts.Clear();
+        _situations.Clear();
+        _frameLog.Clear();
+    }
+
+    public void Tick(double deltaTime)
+    {
+        // (Where our player is, worked out again this frame when asked.)
+        OurPlayer.NewFrame();
+        // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
+        // out do - an area's units applied, loot made...)
+        Profiler.Measure(_context, "network", _session.Poll);
+        // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
+        _serverRules.Tick();
+        if (Game.Running)
+        {
+            Profiler.Measure(_context, "menu", _menu.Tick);
+            Profiler.Measure(_context, "slots", _roster.Tick);
+            Profiler.Measure(_context, "join", _join.Tick);
+            Profiler.Measure(_context, "world", _world.Tick);
+            Profiler.Measure(_context, "transit guard", _transitGuard.Tick);
+            // (Who runs our place, before anything that goes by it.)
+            Profiler.Measure(_context, "ownership", _ownership.Tick);
+            Profiler.Measure(_context, "loot", _loot.Tick);
+            Profiler.Measure(_context, "gather", _gather.Tick);
+            Profiler.Measure(_context, "doors", _doors.Tick);
+            Profiler.Measure(_context, "entrances", _entrances.Tick);
+            Profiler.Measure(_context, "traps", _traps.Tick);
+            Profiler.Measure(_context, "placed traps", _placedTraps.Tick);
+            Profiler.Measure(_context, "corpses", _corpses.Tick);
+            Profiler.Measure(_context, "placeables", _placeables.Tick);
+            Profiler.Measure(_context, "ground effects", _groundEffects.Tick);
+            Profiler.Measure(_context, "talk", _talk.Tick);
+            Profiler.Measure(_context, "death", _death.Tick);
+            Profiler.Measure(_context, "sleep", _sleep.Tick);
+            Profiler.Measure(_context, "recipes", _recipes.Tick);
+            Profiler.Measure(_context, "summons", _summons.Tick);
+            Profiler.Measure(_context, "caravan", _caravan.Tick);
+            Profiler.Measure(_context, "lute", _lute.Tick);
+            Profiler.Measure(_context, "sounds", _sounds.Tick);
+            Profiler.Measure(_context, "battle music", _battleMusic.Tick);
+            Profiler.Measure(_context, "map fog", _mapFog.Tick);
+            Profiler.Measure(_context, "chests", _chests.Tick);
+            Profiler.Measure(_context, "breakables", _breakables.Tick);
+            Profiler.Measure(_context, "stash", _stash.Tick);
+            Profiler.Measure(_context, "map markers", _markers.Tick);
+            Profiler.Measure(_context, "quests", _quests.Tick);
+            Profiler.Measure(_context, "contracts", _contracts.Tick);
+            Profiler.Measure(_context, "situations", _situations.Tick);
+            Profiler.Measure(_context, "frame log", _frameLog.Tick);
+            Profiler.Measure(_context, "players", _players.Tick);
+            Profiler.Measure(_context, "party", _party.Tick);
+            Profiler.Measure(_context, "effects", _effects.Tick);
+            Profiler.Measure(_context, "area units", _areaUnits.Tick);
+            Profiler.Measure(_context, "senses", _sense.Tick);
+            Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
+            Profiler.Measure(_context, "rounds", _rounds.Tick);
+            Profiler.Measure(_context, "clock", _clock.Tick);
+            Profiler.Measure(_context, "dump", _dump.Tick);
+            Profiler.Measure(_context, "dev tools", _dev.Tick);
+        }
+    }
+
+    // The player's Steam name ("Player" without Steam).
+    private static string SteamName()
+    {
+        string name = Steam.PersonaName;
+        return name.Length > 0 ? name : "Player";
+    }
+}

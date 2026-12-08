@@ -14,6 +14,15 @@ internal static class SharedWorld
     // (Where the world's words are logged - the world sync's context, given as it's made.)
     internal static ModContext? Logger;
 
+    // (Applying another game's shared news - a tile, a shared call - nests: a depth, not a flag. While it's up,
+    // everything that shares writes holds them back: the news was written here by the same call the others make,
+    // and sent back it would be applied there, written, sent here - around forever. WorldSync's tile apply and
+    // QuestSync's shared calls raise it; every hook that shares a write reads it.)
+    private static int _applyingDepth;
+    internal static bool ApplyingNews => _applyingDepth > 0;
+    internal static void BeginApplying() => _applyingDepth++;
+    internal static void EndApplying() => _applyingDepth--;
+
     // Floors the game rejected and is building again: (cell, floor, day) -> attempts.
     private static readonly Dictionary<string, int> DungeonRetries = new();
 

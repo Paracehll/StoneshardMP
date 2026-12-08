@@ -63,8 +63,10 @@ public sealed class WorldSync
     private List<(string Location, GmValue Room, GmValue Preset)> _copyLocations = new();
     private List<WorldTile> _copyTiles = new();
     private int _copyLocation, _copyTile;
-    // (Taking another game's tile: its dungeon keys aren't news to send back.)
-    private bool _applying;
+    // What a tile's word was when last sent (by its Tag): the same word again isn't news. The game rewrites
+    // what it reads - a settlement's counts among them - and a tile re-sent for that would come back applied,
+    // be read and be re-sent here forever.
+    private readonly Dictionary<string, string> _sentTiles = new();
     private bool _wasInWorld;
     // Whether we're following the owner of our place (as of the last frame we were in it): leaving it, our copy isn't sent.
     private bool _following;
@@ -96,12 +98,12 @@ public sealed class WorldSync
             return true;
         });
         // A tile's own value set (scr_globaltile_set: the location's keys - a room's rent among them): its tile to
-        // send, the data map with it now (TileExport). Applied news doesn't go back out (_applying), and out of the
-        // shared world what's queued is dropped (Tick), so a world's own load says nothing. A rent's word set is
+        // send, the data map with it now (TileExport). Applied news doesn't go back out (ApplyingNews), and out of
+        // the shared world what's queued is dropped (Tick), so a world's own load says nothing. A rent's word set is
         // said as it happens: a room booked here is the trace of it the others' beds sleep on.
         Scripts.scr_globaltile_set.Before(context, call =>
         {
-            if (!_applying)
+            if (!SharedWorld.ApplyingNews)
             {
                 if (Arg(call, 0).AsString is { } key && key.StartsWith("rent"))
                     _context.Log($"The room's rent: {key} = {Arg(call, 1).AsReal:0} at the tile we're on");
@@ -151,7 +153,7 @@ public sealed class WorldSync
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>
         {
-            if (!_applying && Arg(call, 0).AsString is { } key && key != DungeonResetKey)
+            if (!SharedWorld.ApplyingNews && Arg(call, 0).AsString is { } key && key != DungeonResetKey)
                 QueueTile(Arg(call, 2), Arg(call, 3));
             return false;
         };
@@ -191,6 +193,7 @@ public sealed class WorldSync
     public void Clear()
     {
         _changedTiles.Clear();
+        _sentTiles.Clear();
         _copyQueue.Clear();
         _copyTo = -1;
         _wasInWorld = false;
@@ -220,10 +223,17 @@ public sealed class WorldSync
         if (!sharing)
         {
             _changedTiles.Clear();
+            _sentTiles.Clear();
             return;
         }
         foreach (WorldTile tile in _changedTiles)
-            Send(WorldData.Tile, SharedWorld.TileExport(tile));
+        {
+            string state = SharedWorld.TileExport(tile);
+            if (state.Length == 0 || (_sentTiles.TryGetValue(tile.Tag, out string? was) && was == state))
+                continue;
+            _sentTiles[tile.Tag] = state;
+            Send(WorldData.Tile, state);
+        }
         _changedTiles.Clear();
         if (_session.Mode == Session.SessionMode.Host)
         {
@@ -339,9 +349,11 @@ public sealed class WorldSync
                     _context.Log($"From {sender.Name}: {result}");
                 break;
             case WorldData.Tile:
-                _applying = true;
+                // (Applying another's tile: while it's in, no tile write of ours is news - theirs already has it,
+                // and no shared call of ours goes out for it - they're making the same writes themselves.)
+                SharedWorld.BeginApplying();
                 try { SharedWorld.TileApply(JoinCompression.Decompress(packet.Data)); }
-                finally { _applying = false; }
+                finally { SharedWorld.EndApplying(); }
                 break;
             case WorldData.Weather when _session.Mode == Session.SessionMode.Client && sender.Slot == 0:
                 SharedWorld.WeatherApply(JoinCompression.Decompress(packet.Data));

@@ -4,6 +4,55 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
+  What a client had last put in a cell of its window kept its place there for good - a say of its own the host
+  had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's
+  word of that cell, and every word of the tab after it was taken over that cell rather than made straight. The
+  host's word of a tab is now taken whole, whatever we last wrote of it: our writer's marks go with the taking,
+  and the window stands as the word has it, cell for cell.
+- **The client's snapshot of the caravan storage is made the host's at every saying of the host's word**: when
+  the host opens the storage (every tab's word said anew, whatever changed lately), when it sorts a tab, when an
+  op of anyone's is heard into its list, when its window shuts or a tab turns - and each little while besides,
+  the host says every tab's word anew whether it changed or no, so a snapshot that missed a saying is made
+  straight whatever became of it.
+- **Fixed: the autosort button of the player's own inventory did nothing at all when pressed.** A before-handler's
+  word of "go on" was said backwards - the mod's say on the button's press skipped the game's own sort wherever it
+  didn't take the press for the storage's (the storage's own sort went on regardless, by a second say of the
+  mod's, so only the pockets' sort stood still). The press is let through now wherever it isn't the storage's,
+  and the storage's is held back from sorting the tab itself on a client: the host sorts it and its word is
+  taken. Only the storage's own button (the game binds it to the stash window by its object) is the mod's to
+  take; the pockets' sort is the player's own, nothing of anyone's shared.
+- **Fixed: the container mutex lock kept everyone out of a container nobody had open.** Whoever held the caravan
+  storage gave their holding up by a word of their own - said when their window shut, whatever became of the
+  window itself (its closing code may be done with it before the mod is told: destroyed, its lists cleared) - and
+  what a player who's gone held is dropped, not kept for good.
+- **Fixed: an item in the caravan storage could stand twice on the host - a timber of five made six - when a
+  client answered the host's asking for a tab's contents out of a snapshot the host's last sort had displaced.**
+  The host asks those with a container open what's in theirs when it opens one - the caravan storage never: its
+  word is the host's list, which heard what they did cell by cell as they said it, and to ask is to hear a
+  window's stale word of the tab again. A client's word of a tab whole is no say over a window of it the host has
+  open, and a client's taking of the host's word makes its own list of the tab the host's, now, not at its
+  window's next save - its snapshot is never staler than the host's last word.
+- **A client can set its snapshot of the caravan storage straight: SyncStash (a tab, or all four tabs) asks the
+  host's word anew and takes it over, list and all - a dev tool's action too ("Sync stash", Ctrl+Shift+M).**
+- **Fixed: an item moved in the caravan storage on one game could stand twice in it - where it was and where it
+  was moved to - for whoever opened the storage next.** A client's word of a tab could make a second of what the
+  host held: its word of a cell filled, heard with a window of the tab open here, was made as it said, whatever
+  the window already held; heard against the host's list with no window open, a put joined whole however much of
+  the thing the host already had, and a stack of theirs put onto one they mirrored stood beside it rather than
+  grown. A client's word of a tab now joins only as far as the host lacks the thing - so much of a stack as the
+  deficit - and a cell's word that says what a window of the tab open here holds is no say over it. The storage is
+  a container now, as the rest are: one player at a time has it open (any of its tabs - the others are told so and
+  it stays shut for them), its holding is given up plainly when its window shuts, and a tab switched to gives the
+  tabs left behind up.
+- **Fixed: the caravan storage's autosort left the others with a stale order of the tab, and a stale window could
+  put items back the sorting had moved - two of a thing where one was.** A client's autosort asks the host to sort
+  the tab and takes the host's word back (its own game never sorts a tab of the storage), and the host answers the
+  same breath - sorting the tab on its own open window if it has one, else on one made for the moment and said back
+  into the tab at once - so the sorted order goes to everyone at once, and whoever has the tab open stands as it
+  says, cell for cell. A host's own autosort is said the same way, its sorted window saved back into the tab the
+  moment the sorting runs.
+
 
 - **A whitelist of conversations every player can have on their own** ("Npc->what for", in
   `Features/Talk/PerPlayerDialogue.cs`), starting with the Osbrook sergeant's starting gear. Everywhere else one

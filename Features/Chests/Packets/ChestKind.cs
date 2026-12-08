@@ -20,4 +20,7 @@ public enum ChestKind : byte
     WindowState = 4,
     // Sent to those the sender knows have it open, just as the sender opens it: "tell me what's in yours".
     WindowRequest = 5,
+    // A client's autosort on a tab of the caravan's storage: "sort it as yours is - the shared tab is your word",
+    // answered with a WindowState of the sorted tab.
+    SortRequest = 6,
 }

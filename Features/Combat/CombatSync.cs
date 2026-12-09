@@ -28,6 +28,9 @@ using StoneshardMP.Net;
 // attack's outcomes (scr_attack_result_hit and its kin): with teamkill off, a player's own doing on another player's
 // stand-in is refused here, before anything is worked out and while there's nothing yet to show for it.
 [assembly: HookScript(nameof(Scripts.scr_damage_calculation))]
+// A stand-in of another player's blocked a blow of ours (the only kind that resolves against a stand-in here): its
+// Block_Power was spent in the roll - their game spends their real character's the same way.
+[assembly: HookScript(nameof(Scripts.scr_attack_result_block))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -54,8 +57,8 @@ namespace StoneshardMP.Features.Combat;
 //   calls scr_attack: it lands on the follower's stand-in as plain damage (scr_simple_damage), and the stand-in has none
 //   of their health or gear. It goes to their game as a hit on their real character (or summon), which takes it there.
 //   The stand-in reads as breakable and sits on its cell as an ordinary enemy (the game's checks skip anything else),
-//   so those hits get there at all - while its click event is skipped, not something our player can click and attack
-//   (teamkill on, the click event runs and they can be).
+//   so those hits get there at all. Its click events run as any target's now (FriendlyFire): what our player does to
+//   it goes to its player's game as below.
 // - The floating damage and healing text (scr_damage_info) is shared too: it's only the game's own text at the entity
 //   it belongs to, never damage or another action. A text made by a hit we just applied in another game stays there, so
 //   one hit shows one number, not the sender's and the receiver's.
@@ -71,21 +74,22 @@ namespace StoneshardMP.Features.Combat;
 //   (scr_simple_damage - where every skill, spell, summon and thrown hit ends; an attack's own hit is counted above) - its
 //   source our player, our summon, or anything of theirs (the spell, the skill, the projectile: its owner) - goes to the
 //   owner as a hit, as an attack's does. The effects such things put on it go too: theirs, not only an attack's.
-// - Players harming players: the same paths, watched wherever the harm lands (a stand-in of theirs in our game). One of
-//   the place's units' doing is PvE and always goes to the player it reached; a player's own doing goes only when the
-//   "Allow teamkill" setting is on, at the hand that dealt it and refused by a receiver whose setting is off. Its
-//   damage goes as a hit whose attacker is -1 (a player, no roster id to name); a status effect as its own packet.
-//   With the setting on a player is also a target like any enemy - but only in the game's attack-select mode
-//   (global.attack_mode_on: the ATTACK_MODE key - Ctrl by default - or the aggressive stance): in it their stand-in's
-//   click events run (a melee blow at them, a ranged shot locked onto the cell they stand on) and the attack is rolled
-//   here in full - the hand's game has the weapon, the skill and the crit - its damage and effects going to their game
-//   as a spell's do; the stand-in wears the game's attack highlight while the mode is held (PlayerManager's Draw - the
-//   game's own can't, the stand-in's look is never its compositor's to copy). Out of the mode, or with the setting
-//   off, the stand-in's click events are skipped again and an attack on them is stopped here, as it always was - and
-//   what lands without an attack (a skill, a spell, a throw) works no damage out on the stand-in either: the
-//   calculation is refused and plain damage skipped, so no number shows and nothing comes off it.
-// - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: where the spell
-//   moved their stand-in, they're told, and their game puts their real character there (their state carries it on).
+// - Players harming players (FriendlyFire, PR #99's way): a player's stand-in is a target like any enemy - it carries
+//   is_player_enemy (Player.cs sets it true, against the PR's false: this fork's cursor reads it), so the game's own
+//   click-to-attack picks it up, with the target validate skipped for it (AutoTargetGuard), and what another player
+//   does to it - a weapon's swing, a shot and its area, a spell, a skill, a summon's hit, a throw - resolves against
+//   it in the attacker's game (it wears the player's real defensive stats - their profile: resistances, dodge,
+//   protection, block, crit avoidance, and whether they can block), and the damage it did - already after all of
+//   that - goes to their game as a hit whose attacker is -1 (a player, no roster id to name), which takes it off
+//   their real character as the game's plain damage. A stand-in that blocked spends its Block_Power the same way
+//   (PlayerBlockPacket). Left with none, the game's death runs for them as any death does (DeathSync). The "Allow
+//   teamkill" setting still rules it: a player's own doing goes only when the hand's setting is on (the sends), and
+//   is refused by a receiver whose setting is off (ReceivePlayerHit, ReceiveBlock) - off, the damage a player's own
+//   doing works out on a stand-in is none (scr_damage_calculation), so no number shows and nothing comes off it.
+//   Status effects a player's spell puts on a stand-in stay in the caster's game: not sent, as the PR has it.
+// - Movement spells (Wormhole, Planar Exchange) take another player along whatever the setting is: wherever the spell
+//   put their stand-in - any move of it inside the spell's own alarms - they're told, and their game puts their real
+//   character there (their state carries it on).
 // (Still to come: players knocked out.)
 public sealed class CombatSync
 {
@@ -150,6 +154,11 @@ public sealed class CombatSync
     // to the owner's units, and why it isn't sent if it isn't, goes in the log - neither reached the host in a report
     // (#29), with nothing logged on either side.
     private int _tracing;
+    // Owner: units a follower's swap (Planar Exchange) just moved - their player's stand-in, told its old cell again (a
+    // stale state sent before the swap) before the swap's own state came, would move back onto it, and MakeWay pushes the
+    // swapped unit aside. Not for a moment, while the follower's fresh state has their stand-in where the swap put it.
+    private readonly Dictionary<Instance, long> _justSwapped = new();
+    private const long SwappedKeepMs = 1500;
     // Showing a health-change text we received (not one to send back).
     private bool _showingHealthChange;
     // Owner: the attack on a player's stand-in that a hook has just begun, paired with _attacks above (null otherwise).
@@ -190,6 +199,20 @@ public sealed class CombatSync
             if (pending is not null)
                 SendAttack(pending);
         });
+        // (A stand-in of another player's blocked a blow resolved here - our own hand's, the only kind that runs
+        // against a stand-in: its Block_Power was spent in the roll, and their game spends their real character's
+        // the same way. Only while the setting permits the harm at all: a block is part of landing it. A summon's
+        // stand-in is its caster's game's to run - its block power is theirs to spend.)
+        Scripts.scr_attack_result_block.After(context, call =>
+        {
+            if (!Gm.InGame || !_inSharedWorld() || !_allowTeamkill()
+                || StandInSlotOf(call.Self) is not { } slot
+                || !Instance.Of(call.Self).Get("mp_summon").IsUndefined)
+                return;
+            float power = (float)call.Self.Get("Block_Power").AsReal;
+            _session.Send(new PlayerBlockPacket(power), slot);
+            _context.Log($"Friendly fire: {_session.Players.First(p => p.Slot == slot).Name} blocked, Block_Power {power}");
+        });
         // (A knockback our player owns: what it does is ours.)
         Scripts.scr_knockback.Before(context, call =>
         {
@@ -220,13 +243,6 @@ public sealed class CombatSync
             },
             after: (exchange, _) =>
             {
-                // (The swap moved both of its targets - whichever of them is another player's stand-in is taken
-                // along for real: told where they now stand here.)
-                if (exchange.Exists && exchange.Get("target_array").AsArray is { } targets)
-                {
-                    for (int i = 0; i < targets.Length && i < 2; i++)
-                        SendStandInTeleport(targets[i]);
-                }
                 _swapping = Math.Max(0, _swapping - 1);
                 _tracing = Math.Max(0, _tracing - 1);
                 End();
@@ -245,9 +261,6 @@ public sealed class CombatSync
                 },
                 after: (mark, _) =>
                 {
-                    // (The mark took its target - another player's stand-in: they're taken along for real, told
-                    // where they now stand here.)
-                    SendStandInTeleport(mark.Get("target"));
                     _tracing = Math.Max(0, _tracing - 1);
                     End();
                 });
@@ -276,10 +289,9 @@ public sealed class CombatSync
         });
         // Teamkill off: our own doing on another player's stand-in (their character's, or a summon's) is no harm at
         // all. The damage is never worked out - the calculation refused, so the callers deal what it returned: none,
-        // and with none dealt they take no health off, show no number, no blood, no hit sound. (On the owner's game
-        // an attack on a stand-in is stopped whole in AttackOnPlayer already; a follower's melee skill still lands
-        // here, as does any game's skill or spell.) PvE - one of the place's units' doing - is not ours, and is
-        // worked out as ever, its figure the one the player's own game takes.
+        // and with none dealt they take no health off, show no number, no blood, no hit sound, and FriendlyFire has
+        // nothing to send. PvE - one of the place's units' doing - is not ours, and is worked out as ever, its figure
+        // the one the player's own game takes.
         Scripts.scr_damage_calculation.Before(context, call =>
         {
             if (!Gm.InGame || !_inSharedWorld() || _allowTeamkill() || call.Args.Length < 1
@@ -321,41 +333,13 @@ public sealed class CombatSync
             _refreshing = Math.Max(0, _refreshing - 1);
             EffectRefreshed(call);
         });
-        // (A stand-in is an ordinary enemy on its cell so the game's projectile and area lookups find it. Put the old
-        // Unbreakable flag back for just its click events - the game's own early exits, including Shift-click
-        // inspection, then run as they always did - and let PlayerManager clear it on the next step. Teamkill on, a
-        // player is a target like any enemy only in the game's attack-select mode (MayAttackPlayers): in it their
-        // click events run, so a left-click attacks them - the melee blow or the ranged shot locked onto their cell -
-        // and the right-click menu offers the game's own Attack (the game leaves Attack off Unbreakable targets
-        // itself). Out of it, or teamkill off, they read as teamkill-off stand-ins: clicks and the Attack menu do
-        // nothing - Shift-click inspect and KO inspect still open, both marked before the flag ever matters.)
-        void Unclickable(string script) => context.OnCode(script, before: (self, _) =>
-        {
-            if (Gm.InGame && _inSharedWorld() && IsStandIn(self) && !MayAttackPlayers)
-                self["Unbreakable"] = true;
-            return false;
-        });
-        Unclickable("gml_Object_o_enemy_Mouse_4");
-        Unclickable("gml_Object_o_enemy_Mouse_5");
-        Unclickable($"gml_Object_{_players.ObjectName}_Mouse_5");
-        // (The menu's Attack forces the attack-select flag true around its simulated click - so a menu opened while
-        // the mode was held and its Attack clicked after it let go would pass the gate above. Decided here, before
-        // the game forces anything: not attackable now, the button does nothing.)
-        context.OnCode("gml_Object_o_context_button_Mouse_4", before: (button, _) =>
-        {
-            if (Gm.InGame && button.Get("func") is { Kind: GmKind.String } func && func.AsString == "Attack"
-                && Instance.Of(button.Get("interact_id")) is { IsNone: false } target && target.Exists
-                && IsStandIn(target) && !MayAttackPlayers)
-                return true;
-            return false;
-        });
         session.On<UnitMovedPacket>(ReceiveMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
         session.On<PlayerHitPacket>(ReceivePlayerHit);
-        session.On<PlayerEffectPacket>(ReceivePlayerEffect);
-        session.On<PlayerTeleportedPacket>(ReceiveTeleport);
+        session.On<PlayerBlockPacket>(ReceiveBlock);
+        session.On<PlayerMovedPacket>(ReceivePlayerMove);
         session.On<SummonAttackedPacket>(ReceiveSummonAttack);
         session.On<UnitKilledPacket>(ReceiveKill);
         session.On<HealthChangePacket>(ReceiveHealthChange);
@@ -382,6 +366,7 @@ public sealed class CombatSync
         _blows.Clear();
         _absorbed.Clear();
         _theirHits.Clear();
+        _justSwapped.Clear();
         _pendingAttacks.Clear();
         _showingHealthChange = false;
     }
@@ -389,11 +374,6 @@ public sealed class CombatSync
     // Whether we run the place we're in with others (our units are the real ones), or follow whoever does (ours are copies).
     private bool Owning => _ownership.Role == AreaRole.Owner;
     private bool Following => _ownership.Role == AreaRole.Follower;
-
-    // Whether attacking another player is on offer right now: the gate lives on PlayerManager (MayAttackPlayers) -
-    // the "Allow teamkill" setting on, and the game's attack-select mode held - where Draw's highlight and the
-    // cursor's colour read the same, so nothing shows a player attackable that this wouldn't attack.
-    private bool MayAttackPlayers => _players.MayAttackPlayers;
 
     // An action starting (whether it's our player's own), and the latest ending.
     private void Begin(bool ours)
@@ -477,21 +457,6 @@ public sealed class CombatSync
         if (slot.IsUndefined || slot.AsInt == _session.Slot)
             return null;
         return (int)slot.AsInt;
-    }
-
-    // A status effect of ours on another player's stand-in, as a packet to them (their game puts it on their real
-    // character - or their summon). The effect by its object's name, the duration it got, its stage, as the unit
-    // effects go (UnitEffectPacket). Teamkill gating is the callers': they know whose hand dealt it.
-    private void SendPlayerEffect(GmValue effect, GmValue duration, GmValue stage, int slot, Instance standIn, bool refresh)
-    {
-        string name = Gm.ObjectGetName(effect.AsInt);
-        double length = duration.AsReal;
-        double stacks = stage.IsUndefined ? 1 : stage.AsReal;
-        GmValue summon = standIn.Get("mp_summon");
-        long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
-        _session.Send(new PlayerEffectPacket(name, (float)length, (float)stacks, refresh, summonId), slot);
-        _context.Log($"Put {name} ({length}) on {_session.Players.First(p => p.Slot == slot).Name}"
-            + $"{(summonId >= 0 ? $" (summon {summonId})" : "")}");
     }
 
     // Plain damage to another player's stand-in - the path a projectile, a spell or a thrown item takes, where
@@ -718,12 +683,11 @@ public sealed class CombatSync
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return false;
         Instance attacker = call.Self;
-        // (Our own hand - our player's or our summon's blow at them, teamkill on: ours to roll, as the game rolls it
-        // against any enemy. What it deals goes to their game from the game's own paths below - the hit through
-        // scr_simple_damage, the effects it puts on them through scr_effect_create - so stopping the attack here
-        // would leave a melee blow, or a shot locked onto their cell, nothing at all. Another hand's attack - one
-        // of the place's units' - stays the PvE replay it is, teamkill or no.)
-        if (_allowTeamkill() && IsOursDeep(attacker))
+        // (Our own hand - our player's or our summon's blow at them: ours to roll, as the game rolls it against any
+        // enemy - PR #99's way. It resolves here, and FriendlyFire sends what it did to their game; teamkill off,
+        // the damage is refused whole in scr_damage_calculation and nothing is sent. Another hand's attack - one of
+        // the place's units' - stays the PvE replay it is.)
+        if (IsOursDeep(attacker))
             return false;
         // (As scr_attack starts: nothing dealt yet, and the attacker's turn taken - unless it's a forced attack.)
         attacker["attack_result"] = "";
@@ -853,79 +817,35 @@ public sealed class CombatSync
         }
     }
 
-    // Another player's spell or skill put a status effect on our stand-in: our real character takes it - a new one,
-    // or a refresh - as the owner's units' effects do (ReceiveEffect). Sent only by a player whose teamkill setting
-    // is on; refused when ours is off: a status effect is harm, and harm is what teamkill permits.
-    private void ReceivePlayerEffect(RemotePlayer from, PlayerEffectPacket effect)
+    // Another player's attack was blocked by our stand-in in their game: our real character spent the same
+    // Block_Power. Refused when our teamkill setting is off - nothing of theirs may land on us to block.
+    private void ReceiveBlock(RemotePlayer from, PlayerBlockPacket block)
     {
         if (!_inSharedWorld() || !Gm.InGame || !_allowTeamkill())
             return;
-        Instance target = effect.SummonId >= 0 ? Instance.FromId((int)effect.SummonId) : OurPlayer.Instance;
-        if (target.IsNone || !target.Exists || (effect.SummonId >= 0 && !SummonSync.IsOurs(target)))
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
             return;
-        // (The duration is the sender's game's word - the "Status length" rule's work done where it was made:
-        // held, so ours doesn't stretch it again.)
-        using (StatusLength.Hold())
-        {
-            if (effect.Refresh)
-                UnitEffects.Refresh(effect.Effect, target, effect.Duration, (int)effect.Stage);
-            else
-                UnitEffects.Create(effect.Effect, target, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
-        }
-        _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on us"
-            + $"{(effect.SummonId >= 0 ? $" (summon {effect.SummonId})" : "")}{(effect.Refresh ? " (a refresh)" : "")}");
+        player["Block_Power"] = block.BlockPower;
+        _context.Log($"{from.Name} made us block, Block_Power {block.BlockPower}");
     }
 
     // ---- a movement spell taking another player along ----
 
-    // Caster: our spell (Wormhole's mark, Planar Exchange) has just moved one of the targets, and it's another
-    // player's stand-in: tell them where they now stand in our game. Sent whatever the teamkill setting is -
-    // these spells trade places, they don't harm. Their game puts their real character there, and their own
-    // state sync carries the move to everyone else.
-    private void SendStandInTeleport(GmValue unit)
+    // Player: a movement spell swapped our stand-in in another player's game - our real character is moved to the cell our
+    // stand-in went to (a teleport, as the swap is). Sent whatever the teamkill setting is: these spells trade places,
+    // they don't harm; our own state sync carries the move to everyone else.
+    private void ReceivePlayerMove(RemotePlayer from, PlayerMovedPacket move)
     {
-        if (!_inSharedWorld() || !Gm.InGame || StandInSlotOf(unit) is not { } slot)
+        if (!_inSharedWorld() || !Gm.InGame)
             return;
-        // (A summon's stand-in: the spell moved the summon, not its caster's character - the caster's game runs
-        // their summons and puts it where it will; only a player's own character is told where it now stands.)
-        if (!Instance.Of(unit).Get("mp_summon").IsUndefined)
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
             return;
-        Cell cell = Units.CellOf(Instance.Of(unit));
-        _session.Send(new PlayerTeleportedPacket(OurPlayer.Place ?? "", (short)cell.X, (short)cell.Y), slot);
-        _context.Log($"{_session.Players.First(p => p.Slot == slot).Name} was taken by our magic to {cell}");
+        Cell cell = move.Cell;
+        Game.CallScript("scr_invisible_teleport", player, cell.Center.X, cell.Center.Y);
+        _context.Log($"{from.Name} swapped us to {cell}");
     }
-
-    // Their side of it: onto the cell their stand-in was moved to here. The same move the game's own teleports
-    // make (scr_change_coordinat: the grids, the tile's effects), our character's walk left to finish - a swap
-    // yanks a walking character, but a player's walk is their own: ours going on, the teleport missed, and said so.
-    private void ReceiveTeleport(RemotePlayer from, PlayerTeleportedPacket packet)
-    {
-        if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || Rooms.IsChanging)
-            return;
-        Instance me = OurPlayer.Instance;
-        if (me.IsNone || OurPlayer.Place is not { } place || packet.Place != place)
-            return;
-        Cell mine = Units.CellOf(me), theirs = new(packet.CellX, packet.CellY);
-        if (theirs == mine)
-            return;
-        if (!IdleHere(me))
-        {
-            _context.Log($"{from.Name}'s magic tried to take us to {theirs} - we were busy, and stayed put");
-            return;
-        }
-        if (!Units.CanTake(me, theirs))
-        {
-            _context.Log($"{from.Name}'s magic tried to take us to {theirs}, which isn't free here");
-            return;
-        }
-        Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
-        _context.Log($"{from.Name}'s magic took us to {theirs}");
-    }
-
-    // Standing still: no path, not moving, on its cell, free to move (Follow's, for our own player here).
-    private static bool IdleHere(Instance me)
-        => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
-            && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
 
     // ---- what else a follower's actions do to the owner's units ----
 
@@ -971,6 +891,19 @@ public sealed class CombatSync
     private void CoordinatesChanged(ScriptCall call)
     {
         Instance unit = call.Args.Length > 2 && !call.Args[2].IsUndefined ? Instance.Of(call.Args[2]) : call.Self;
+        // A movement spell (Planar Exchange, a Wormhole's teleport) moved a player's stand-in: tell that player to move
+        // their real character - wherever the spell ran (the owner's mark ticks on their machine, not the follower's).
+        if (_tracing > 0)
+        {
+            GmValue slot = unit.Get("mp_slot");
+            if (!slot.IsUndefined && unit.Get("mp_summon").IsUndefined)
+            {
+                Cell moved = Units.CellOf(unit);
+                _session.Send(new PlayerMovedPacket((short)moved.X, (short)moved.Y), slot.AsInt);
+                _context.Log($"Told player {slot.AsInt} their character was moved to {moved}");
+                return;
+            }
+        }
         if (_ourActions == 0)
         {
             if (_tracing > 0 && !OurPlayer.Instance.Equals(Handles.Kept(unit).Persist()))
@@ -1001,14 +934,8 @@ public sealed class CombatSync
             return;
         // (Ours: inside our action, or given by something of ours - our player, our summon, their spell or skill.)
         bool ourOwn = (call.Args.Length > 3 && IsOursDeep(call.Args[3])) || IsOursDeep(call.Self);
-        // (On another player's stand-in - our spell's stun on them: theirs to have, when teamkill is on. Their game
-        // puts it on their real character, whose own state sync shows it to everyone.)
-        if ((_ourActions > 0 || ourOwn) && _allowTeamkill() && StandInSlotOf(call.Args[2]) is { } targetSlot)
-        {
-            SendPlayerEffect(call.Args[0], call.Args[1], call.Args.Length > 4 ? call.Args[4] : default, targetSlot,
-                Instance.Of(call.Args[2]), refresh: false);
-            return;
-        }
+        // (On another player's stand-in - ours or not, nothing is sent: a status effect a player's doing puts on one
+        // stays in this game, as the PR has it. Their real character wears what their game's state sync carries.)
         if ((_ourActions == 0 && !ourOwn) || Ours(call.Args[2]) is not var (copy, hostId))
             return;
         string name = Gm.ObjectGetName(call.Args[0].AsInt);
@@ -1020,14 +947,7 @@ public sealed class CombatSync
     // made it): the owner does the same to the real one.
     private void EffectRefreshed(ScriptCall call)
     {
-        // (A refresh of ours on another player's stand-in: theirs to have, when teamkill is on.)
-        if ((_ourActions > 0 || IsOursDeep(call.Self)) && _allowTeamkill() && call.Args.Length >= 3
-            && StandInSlotOf(call.Args[1]) is { } targetSlot)
-        {
-            SendPlayerEffect(call.Args[0], call.Args[2], call.Args.Length > 3 ? call.Args[3] : default, targetSlot,
-                Instance.Of(call.Args[1]), refresh: true);
-            return;
-        }
+        // (A refresh of ours on another player's stand-in: nothing sent - as with a new effect, it stays in this game.)
         if ((_ourActions == 0 && !IsOursDeep(call.Self)) || call.Args.Length < 3 || Ours(call.Args[1]) is not var (copy, hostId))
             return;
         string name = Gm.ObjectGetName(call.Args[0].AsInt);
@@ -1094,6 +1014,9 @@ public sealed class CombatSync
         Units.Move(unit, cell, grids, poly: false, snap: true);
         // (Moving off it cleared its cell in the collision grid - where the other one stands now.)
         Game.CallScript("scr_collision_add_enemy", grids.Controller, grids.Collisions, from.X, from.Y);
+        // (Its player's stand-in, told its old cell again - a stale state - would move back onto it, and MakeWay push it
+        // aside: not for a moment.)
+        _justSwapped[unit.Persist()] = Environment.TickCount64 + SwappedKeepMs;
         foreach (Instance moved in new[] { unit, other })
         {
             // (Our area's units: a player's stand-in has no AI to stop.)
@@ -1105,6 +1028,11 @@ public sealed class CombatSync
         }
         return true;
     }
+
+    // Owner: whether a unit was just put somewhere by a follower's swap (Planar Exchange) - PlayerManager's MakeWay
+    // leaves it, until the follower's fresh state has their stand-in where the swap put it.
+    public bool JustSwapped(Instance unit)
+        => _justSwapped.TryGetValue(unit.Persist(), out long until) && Environment.TickCount64 < until;
 
     // Owner: a follower's action put an effect on one of our units (in their game) - put on the real one as the game puts
     // one (with its immunities, the target's fortitude), from their stand-in: a new one, or a refresh.

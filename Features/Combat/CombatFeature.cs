@@ -34,4 +34,8 @@ public sealed class CombatFeature
 
     /// <summary>What's kept about fights under way, forgotten (a session's end).</summary>
     public void Clear() => _sync.Clear();
+
+    /// <summary>Whether a unit was just put where it stands by another player's swap (Planar Exchange) - PlayerManager's
+    /// MakeWay leaves it be until their fresh state has their stand-in there (PR #97's way).</summary>
+    public bool JustSwapped(Instance unit) => _sync.JustSwapped(unit);
 }

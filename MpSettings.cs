@@ -47,21 +47,21 @@ public sealed class MpSettings
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
-    // Teamkill: when on, an attack or a spell that reaches another player deals its damage and puts its status
-    // effects on them, as CombatSync sends it to their game. When off (the default) they can't be harmed - but
-    // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
-    // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
+    // Teamkill: when on, another player is a target like any enemy - what one of us does to them (a swing, a shot,
+    // a spell, a throw) is resolved against their stand-in here and sent to their game (CombatSync), and their doing
+    // to us is taken when it arrives. When off (the default) nobody's harmed - but the movement spells that trade
+    // places (Wormhole, Planar Exchange) still take them. Auto-targeting never locks onto players either way.
     public ToggleSetting AllowTeamkill { get; }
 
-    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor in the game's
-    // attack-select mode (PlayerManager draws it), and the attack cursor over them (PlayerCursor tints it).
-    // A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on a
-    // slider and previewed beside it (ColorSetting), the game's own attack red by default.
+    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor and the attack
+    // cursor over them, while "Allow teamkill" makes them attackable (PlayerManager draws it, PlayerCursor tints
+    // it). A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on
+    // a slider and previewed beside it (ColorSetting), the game's own attack red by default.
     public ColorSetting AttackPlayerColor { get; }
 
-    // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while the
-    // game is not in the attack-select mode - whoever the player is and whatever "Allow teamkill" says. A
-    // local, visual setting, as the attack colour above is: white by default.
+    // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while
+    // "Allow teamkill" keeps them unharmed - whoever the player is. A local, visual setting, as the attack
+    // colour above is: white by default.
     public ColorSetting HoverPlayerColor { get; }
 
     // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing

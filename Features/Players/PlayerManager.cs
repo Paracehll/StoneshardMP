@@ -74,16 +74,16 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
-    // Whether attacking another player is on offer: the host's "Allow teamkill" on, and the game's attack-select
-    // mode held (MayAttackPlayers below) - CombatSync gates the attack behind it, and Draw and PlayerCursor read
-    // the same to show a stand-in as attackable.
+    // Whether harming another player is on offer: the host's "Allow teamkill" on. A player's stand-in is a target
+    // like any enemy while it is - what one of us does to it is resolved here and sent to their game (CombatSync) -
+    // and merely hovered while it isn't (Draw, PlayerCursor read the same).
     private readonly Func<bool> _allowTeamkill;
     // The colour that offer wears - the stand-in's attack highlight (Draw) and the attack cursor over them
     // (PlayerCursor): the "attackPlayerColor" setting's (the wiring hands it over as the game's drawing reads
     // colours), the game's own attack red by default.
     private readonly Func<int> _attackPlayerColor;
-    // The colour a merely-hovered stand-in wears (Draw, out of the attack-select mode): the "hoverPlayerColor"
-    // setting's, white by default - who's who at a glance, whatever teamkill says.
+    // The colour a merely-hovered stand-in wears (Draw, while teamkill keeps them unharmed): the "hoverPlayerColor"
+    // setting's, white by default - who's who at a glance.
     private readonly Func<int> _hoverPlayerColor;
     private readonly Func<NameplateMode> _nameplateMode;
     private readonly Func<double> _nameplateSize;
@@ -157,16 +157,15 @@ public sealed class PlayerManager
     /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
     public string ObjectName => _object.ObjectName;
 
-    // Whether attacking another player is on offer right now: the "Allow teamkill" setting on, and the game's
-    // attack-select mode held - global.attack_mode_on, the ATTACK_MODE key (Ctrl by default) or the aggressive
-    // stance. CombatSync gates the attack behind this, Draw shows a stand-in as attackable by it, and PlayerCursor
-    // lets the game's attack cursor onto them by it.
-    internal bool MayAttackPlayers => _allowTeamkill() && Game.Global["attack_mode_on"].AsBool;
+    // Whether harming another player is on offer right now: the host's "Allow teamkill" on. The attack itself sits
+    // behind nothing else (CombatSync's to resolve and send); Draw and PlayerCursor read the same to show a stand-in
+    // as attackable while it's on, and merely hovered while it's off.
+    internal bool MayAttackPlayers => _allowTeamkill();
 
     // The colour that offer wears (the "attackPlayerColor" setting's).
     internal int AttackPlayerColor => _attackPlayerColor();
 
-    // The colour a hovered stand-in wears, out of the attack-select mode (the "hoverPlayerColor" setting's).
+    // The colour a merely-hovered stand-in wears, teamkill off (the "hoverPlayerColor" setting's).
     internal int HoverPlayerColor => _hoverPlayerColor();
 
     // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
@@ -180,6 +179,10 @@ public sealed class PlayerManager
     /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
     /// another player's on.</summary>
     public Func<bool> OwnsArea { get; set; } = () => false;
+
+    /// <summary>Whether a unit was just put where it stands by another player's swap (Planar Exchange): MakeWay leaves it
+    /// be until their fresh state has their stand-in there (CombatSync remembers it, PR #97's way).</summary>
+    public Func<Instance, bool> JustSwapped { get; set; } = _ => false;
 
     /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
     /// where everyone stands.</summary>
@@ -446,10 +449,6 @@ public sealed class PlayerManager
     // steady walk however the states come - and at once for jumps.
     internal void Step(Instance self)
     {
-        // CombatSync puts Unbreakable back for a stand-in's click events, so clicking it still does nothing; clear it
-        // again for the game's damage lookups, which skip Unbreakable enemies (scr_tile_get_instance).
-        if (self.Get("Unbreakable").AsBool)
-            self["Unbreakable"] = false;
         if (IsSummon(self))
         {
             SummonStep?.Invoke(self);
@@ -500,8 +499,13 @@ public sealed class PlayerManager
         self["name"] = view.Player.Name;
         self["type"] = "Player";
         self["desc"] = "Another player.";
-        self["ai_is_on"] = false;
+        // (Neutral, breakable, not Unbreakable: a swappable, hittable unit as a player is - friendly fire. It
+        // stays passive through ai_is_on and being out of the turns, and unkillable through its HP and
+        // is_full_destroy. Auto-targeting is kept off it by TargetingSync and AutoTargetGuard.)
         self["is_neutral"] = true;
+        self["is_player_enemy"] = true;
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
         // (Enemies go for it as for the player - CombatSync: what they do to it goes to its player's game.)
         self["is_ignored_by_enemies"] = false;
         self["roomEntityIsSavable"] = false;
@@ -576,21 +580,13 @@ public sealed class PlayerManager
         // The cursor on a stand-in - the hover the game's own test (scr_hl_check, as its highlights ask it):
         // the stand-in wears the game's own highlight, outline and all, as any enemy does under the cursor. The
         // game can't make one: its highlight copies the unit its compositor rendered, and a stand-in's look is
-        // drawn here, never by the compositor. Attacking on offer (the mode held, teamkill on) it wears the
-        // attack-player colour, not the game's red - that much is ours to choose; merely hovered, out of the
-        // mode, whatever teamkill says, the hover-player colour: who's who at a glance. In the mode with
-        // teamkill off it stays unadorned - no offer is made, so no hint of one.
+        // drawn here, never by the compositor. Attacking on offer (teamkill on) it wears the attack-player
+        // colour; merely hovered, teamkill off, the hover-player colour: who's who at a glance either way.
         if (_inSharedWorld() && Game.CallScript("scr_hl_check", self).AsBool)
         {
-            bool attackMode = Game.Global["attack_mode_on"].AsBool;
-            // (MayAttackPlayers is the mode held with teamkill on; out of the mode a player is hovered, never
-            // attacked - teamkill makes no difference to that.)
-            if (MayAttackPlayers || !attackMode)
-            {
-                int colour = attackMode ? AttackPlayerColor : HoverPlayerColor;
-                Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
-                    state.ScaleX, state.ScaleY, state.Angle, colour, state.Alpha, state.Alpha * 0.3);
-            }
+            int colour = MayAttackPlayers ? AttackPlayerColor : HoverPlayerColor;
+            Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
+                state.ScaleX, state.ScaleY, state.Angle, colour, state.Alpha, state.Alpha * 0.3);
         }
     }
 
@@ -704,7 +700,9 @@ public sealed class PlayerManager
         if (unit.IsNone || !unit.Exists || unit.Get("is_poly_cell").AsBool)
             return;
         int obj = unit.Get("object_index").AsInt;
-        if (obj == _object.Index || !Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_enemy))
+        // (A unit another player's swap just put somewhere is left: its player's stand-in will stand where the swap
+        // put it once their fresh state comes - pushing it aside now would shove the swap's work off its cell.)
+        if (obj == _object.Index || !Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_enemy) || JustSwapped(unit))
             return;
         foreach (Cell aside in cell.Neighbours)
         {

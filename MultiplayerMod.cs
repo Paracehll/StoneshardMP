@@ -133,8 +133,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
             () => _serverRules.AllowTeamkill,
-            // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
-            // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
             () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
             () => ColorSetting.GameColour(settings.HoverPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
@@ -172,6 +170,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
             () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
+        // (A unit another player's swap just moved is left on its cell: MakeWay doesn't push it aside for a moment,
+        // till their fresh state has their stand-in where the swap put it.)
+        _players.JustSwapped = unit => _combat.JustSwapped(unit);
         _crimes = new CrimeSync(context, _session, _areaUnits, _ownership, () => _join.InSharedWorld);
         _talk = new TalkSync(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
         // One completed action is one world turn for everyone: a client's moves turn the host's world, the host's own
@@ -183,8 +184,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             () => _serverRules.DotForcesTurns);
         // Looking at a unit or another player is not an action: Explore still opens while another player has the turn.
         new InspectInRound(context, _rounds, _players);
-        // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
-        // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
+        // The cursor over another player's stand-in: the game's attack cursor in the attack-player colour while the
+        // "Allow teamkill" setting has them attackable, the plain pointer while it doesn't (PlayerCursor).
         new PlayerCursor(context, _players);
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
@@ -199,6 +200,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
         // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
+        // PR #99's way of the same exclusion, beside the above: the game's own predicates answered so a teammate
+        // never qualifies as an auto-target at all (never "aggroed", an ally of the player, an NPC to Distracting
+        // Shot's pick) - where TargetingSync can only mend a pick already made. Comment the line out for an A/B
+        // against TargetingSync alone.
+        new AutoTargetGuard(context, _players, () => _join.InSharedWorld);
         // The psyche's enemy counts see only what fights us: a teammate's stand-in is out of them, so each player's
         // morale and sanity change on their own.
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);

@@ -1,13 +1,12 @@
 using StoneForge;
 
 // The mouse cursor over another player's stand-in, made to read as the game reads any unit under it. A stand-in is
-// an o_enemy child carrying is_player_enemy, so the game's enemy cursor callback hands back the attack cursor for it
-// whatever the mode - an attack it couldn't make (CombatSync's click gate decides that, not the cursor). In the
-// game's attack-select mode with the host's "Allow teamkill" on (PlayerManager.MayAttackPlayers), the attack cursor
-// is the truth and stays - but it takes the attack-player colour, not the sprite's own red, as the stand-in's
-// highlight does (PlayerManager.Draw). Out of the mode, or teamkill off, the attack cursor is a lie: the caller's
-// own cursor stands instead - the plain pointer, as over any unit nothing may be done to. The inspect magnifier the
-// same callback can choose (Shift-hover, KO) is never touched: it marked the unit for it.
+// an o_enemy child carrying is_player_enemy, so the game's enemy cursor callback hands back the attack cursor for it -
+// the truth while the host's "Allow teamkill" is on (an attack may land: it resolves in the attacker's game -
+// CombatSync), and it takes the attack-player colour, not the sprite's own, as the stand-in's highlight does
+// (PlayerManager.Draw). Teamkill off, the attack cursor is a lie: the caller's own cursor stands instead - the plain
+// pointer, as over any unit nothing may be done to. The inspect magnifier the same callback can choose (Shift-hover,
+// KO) is never touched: it marked the unit for it.
 //
 // The tint goes over both ways the game draws its cursor: drawn on the GUI (the video setting's native cursor off -
 // and StoneForge has the game draw it again over the mods' Draw GUI pass, which runs this hook once more, so the

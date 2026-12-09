@@ -224,5 +224,6 @@
   "sleep.onlyHost": "Only {0} can sleep - you'll sleep when they do.",
   "Server": "Server",
   "Debug": "Debug",
-  "menu.versionStamp": "{0} build {1}"
+  "menu.versionStamp": "{0} build {1}",
+  "cart.ride": "{0} is taking a carriage..."
 }

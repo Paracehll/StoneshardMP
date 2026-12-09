@@ -4,25 +4,6 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
-- **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
-  longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
-  rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word
-  as it stood at the mod's start (before the settings' own, or a client's host's, had come in) differed from the
-  word the first tick in a world read, and that tick - the tick a load lands on - rescaled every long status on,
-  ones the save carried whole, the rule's word already in their turns. 2x saved came back 4x, and the next save
-  made the 4x the word. Coming into a world is no change now: its statuses come from their save as they were
-  saved - the load pins the word without a rescale, and only a change of the rule while play goes on rescales the
-  ones already on (logged as it happens).
-  A second way of the same doubling, and the one that kept it alive once the first was stopped: the game's own
-  load of a character (its buffs made again as they were saved) says so by its is_load word at the making - and
-  that word comes as the game's true or false, a boolean, not a number. Read as a number only, it read as nothing,
-  and the making of every load's status was taken for a fresh one - a meal eaten anew - and stretched by the rule:
-  a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
-  The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
-  exactly as their save carries them.
-
-<<<<<<< HEAD
-=======
 
 - **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
   longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
@@ -40,7 +21,16 @@ releases them: the release workflow titles that section with the version, sets i
   a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
   The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
   exactly as their save carries them.
->>>>>>> d1a19709 (Prevent status duration scaling on reload)
+- **A coachman's paid ride takes the players around its rider along.** Whoever takes one tells the others it began
+  (`CartRidePacket`: from where they stand), and the players within eight tiles of them, in the same place, ride
+  along in the dark - the screen taken by the sleep's black ("<name> is taking a carriage...", `cart.ride`) - till
+  the ride arrives (`CartRideEndPacket`: the tile it made for, the hours its journey took) and they come out at the
+  same settlement: the hours on their clock, the room changed, the rest of the journey taken - the game's own
+  arrival, without a map or cutscene of their own, and the price stays the rider's (they never see the coachman's
+  confirm). The rider gone with their ride under way (a crash, a kick, the session) takes the dark with it: the
+  players left in it stay where they stand. (Verren's cart keeps its older word, `CartTravelPacket`; the caravan's
+  comings and goings keep CaravanSync's.)
+  A client's own world-map caravan button stays refused: the host moves the caravan.
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host
   had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's
@@ -89,8 +79,23 @@ releases them: the release workflow titles that section with the version, sets i
   into the tab at once - so the sorted order goes to everyone at once, and whoever has the tab open stands as it
   says, cell for cell. A host's own autosort is said the same way, its sorted window saved back into the tab the
   moment the sorting runs.
-
-
+- **Fixed: Melting Ray showed as a short stub on the caster's tile for every player but its caster.** The ray is drawn
+  by its own object, one sprite every 26 px from its caster to its target, so the single sprite the effects stream
+  carries could only ever be that stub. Its two ends and its three sprites go as a beam now (BeamPacket), and the
+  receiving game lays them along the line at the game's own spacing and angle - the end sprite over the ray - from the
+  spell's first frame to its burn. The charge a spell is held with (`o_startcast_loop`) and Melting Ray's cast and
+  blast go out the moment they're made, not on the next tick. Protocol 68, so every player needs this version.
+- **Fixed: effects made in the same frame could arrive as one.** The effects stream went over LiteNetLib's sequenced
+  delivery, which drops a packet a newer one overtakes: nine blast sprites made together reached the other games as
+  one. They go reliably now, as does the end-of-effect packet.
+- **Fixed: every streamed effect shared one echo.** Instance identity was read from the game's `id` variable, which
+  comes back 0 for every instance here, so effects made together overwrote each other's sprite, place and frame. Each
+  one carries a number of the mod's own now, kept as long as it lives.
+- **Fixed: what spells leave on the ground didn't show on the other games** - the burnt marks after a blast (a quarter
+  of a 2x2 sprite each, the quarter it was made with) and the craters Melting Ray, Flame Wave and the like leave. They
+  fade a step at a time with the world's turns, so their state goes out as it changes, and stays where it was left even
+  off screen. The fire flask's marks stay out of it: BombSync remakes those whole in the games it lands in, and
+  streaming them would double them there.
 - **A whitelist of conversations every player can have on their own** ("Npc->what for", in
   `Features/Talk/PerPlayerDialogue.cs`), starting with the Osbrook sergeant's starting gear. Everywhere else one
   player talks to an NPC at a time and the others listen in; on the whitelist each player gets the conversation

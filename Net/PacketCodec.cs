@@ -122,6 +122,8 @@ public static class PacketCodec
             SummonAttackedPacket.PacketId => SummonAttackedPacket.Read(ref reader),
             CaravanDataPacket.PacketId => CaravanDataPacket.Read(ref reader),
             CaravanMovedPacket.PacketId => CaravanMovedPacket.Read(ref reader),
+            CartRidePacket.PacketId => CartRidePacket.Read(ref reader),
+            CartRideEndPacket.PacketId => CartRideEndPacket.Read(ref reader),
             NoisePacket.PacketId => NoisePacket.Read(ref reader),
             TraderPacket.PacketId => TraderPacket.Read(ref reader),
             GatherPacket.PacketId => GatherPacket.Read(ref reader),

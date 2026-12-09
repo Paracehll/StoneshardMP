@@ -42,6 +42,13 @@ releases them: the release workflow titles that section with the version, sets i
   nearest-enemy pick (o_distracting_shot_Alarm_0, marked and unmarked - a standing flag would have the damage
   scripts read NPC fields a stand-in doesn't have). An aim at a teammate skips the target validate, so the
   emptied re-pick can't answer -4 "no target" where TargetingSync's repair looks only at a stand-in result.
+- **The coachman ride's range shows while someone is talking to the coachman.** A paid ride carries the players
+  within its reach of the rider, and till the ride began nothing said where that reach stood. Now, while a
+  player here talks with the coachman, the reach shows around them on the floating-name layer: a square of
+  tiles as far as the ride takes riders from their cell (the game's tile distance counts a diagonal as one
+  step, so a square, not a circle), for as long as the talk lasts. Whoever stands in it when the talk turns to
+  a paid ride rides along; drawn from the talk itself (TalkSync's word, already on the wire) - no packet of
+  its own.
 - **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
   longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
   rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word

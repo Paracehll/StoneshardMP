@@ -72,6 +72,7 @@ public sealed class TalkSync
         session.On<TalkPacket>(Receive);
         session.PlayerLeft += player => _remote.Remove(player.Slot);
         players.TalkingTo = TalkingTo;
+        players.TalkingDialogue = TalkingDialogue;
         Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self, call.Args));
         // (A listener's window: the game doesn't move it on - not an answer, not a key.)
         Scripts.scr_dialogue_advance.Before(context, call => _panel.Exists && Combat.Handles.Kept(call.Self).Equals(_panel));
@@ -141,6 +142,16 @@ public sealed class TalkSync
     private Instance? TalkingTo(int slot)
     {
         if (!Together || !_remote.TryGetValue(slot, out var remote) || remote.Talk.Kind == TalkKind.None
+            || remote.Talk.Place != OurPlayer.Place)
+            return null;
+        return NpcOf(remote.Talk.NpcId);
+    }
+
+    // For the coachman ride's range (PlayerManager): what a player here is in conversation with - a talk, not a
+    // trade (a trade with the coachman is no ride being arranged); null if they aren't.
+    private Instance? TalkingDialogue(int slot)
+    {
+        if (!Together || !_remote.TryGetValue(slot, out var remote) || remote.Talk.Kind != TalkKind.Dialogue
             || remote.Talk.Place != OurPlayer.Place)
             return null;
         return NpcOf(remote.Talk.NpcId);

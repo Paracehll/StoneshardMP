@@ -91,6 +91,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private WorldSlots _slots = null!;
     private SlotRoster _roster = null!;
     private MapMarkerSync _markers = null!;
+    private WorldMapPlayers _mapPlayers = null!;
     private Follow _follow = null!;
     private MultiplayerMenu _menu = null!;
     private WorldClock _clock = null!;
@@ -284,6 +285,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _stash = new PersonalStash(context, _session, () => _join.WorldSlot, _slots, () => _join.InSharedWorld);
         // One set of markers on the world map for everyone in the world.
         _markers = new MapMarkerSync(context, _session, () => _join.InSharedWorld);
+        // The other players on it too: the world cell in their ordinary state stream, a native mark and their name.
+        _mapPlayers = new WorldMapPlayers(context, _session, settings, context.Localization, () => _join.InSharedWorld);
         // One story: quest steps, reputation, dialogue and location flags, crime records; quest items held by anyone.
         _quests = new QuestSync(context, _session, _join);
         // One set of contracts: the host's, kept alike, with deadlines on the host's clock.
@@ -377,6 +380,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _slots.Clear();
         _roster.Clear();
         _markers.Clear();
+        _mapPlayers.Clear();
         _follow.Clear();
         _clock.Clear();
         _join.Clear();
@@ -435,6 +439,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "breakables", _breakables.Tick);
             Profiler.Measure(_context, "stash", _stash.Tick);
             Profiler.Measure(_context, "map markers", _markers.Tick);
+            Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);
             Profiler.Measure(_context, "quests", _quests.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);

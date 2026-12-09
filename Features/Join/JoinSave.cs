@@ -64,6 +64,37 @@ internal static class JoinSave
         return world.ToJsonString(GameJson);
     }
 
+    /// <summary>Host: a character put where we stand - its location keys ours, so its player joins beside us rather
+    /// than where its game made it (a new character starts at the game's new-character spot, Osbrook's tavern). The
+    /// room and the position in it are our player's own word, the world-map cell the game's live one, the rest of
+    /// where we are the live character data's. The character as it came if we've no player to say where we are, or
+    /// it can't be read.</summary>
+    public static string BesideHost(string character)
+    {
+        if (JsonNode.Parse(character) is not JsonObject json || json["characterDataMap"] is not JsonObject map
+            || Instances.All(GameObjectId.o_player).FirstOrDefault() is not { IsNone: false } player)
+            return character;
+        // (Our character data's word of where we are first - a save's is as its last save left it - then the keys
+        // that move as we do over it: the room and where in it, and the world-map cell.)
+        if (Game.Global["characterDataMap"].AsDsMap is { Exists: true } live)
+            foreach (string key in Checkpoints.LocationKeys)
+            {
+                GmValue value = live[key];
+                if (value.Kind == GmKind.String)
+                    map[key] = value.AsString;
+                else if (value.Kind == GmKind.Real)
+                    map[key] = value.AsReal;
+            }
+        map["checkpointLocation"] = Rooms.CurrentName;
+        map["localX"] = player.Get("x").AsReal;
+        map["localY"] = player.Get("y").AsReal;
+        if (Game.Global["playerGridX"] is { Kind: GmKind.Real } gridX)
+            map["playerGridX"] = gridX.AsReal;
+        if (Game.Global["playerGridY"] is { Kind: GmKind.Real } gridY)
+            map["playerGridY"] = gridY.AsReal;
+        return json.ToJsonString(GameJson);
+    }
+
     // JSON as the game's json_decode reads it: text as it is. System.Text.Json's default escapes characters that matter
     // in HTML (', <, >, &, +) as \uXXXX, and the game's decoder fails on some of them - a dungeon named
     // "Bernarhof's Cenotaph" made the whole world unreadable on the client.

@@ -5,6 +5,36 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a ranged attack on a chosen player was swung onto the nearest enemy.** The ranged attack is a skill of its
+  own in the game's eyes (o_skill_attack_mode_shot), and its pre-shot event runs the aim through the target validate -
+  where TargetingSync's repair read the answer "one of ours" as the game's own pick and, the shot skill being a skill,
+  took the nearest real enemy within range instead. The repair now tells a deliberate aim from a swung one: what was
+  aimed at one of ours stands whatever the cast (a shot at a chosen teammate is friendly fire, CombatSync resolves it),
+  and only an aim elsewhere the game swung onto one of ours is re-picked - which AutoTargetGuard's isMobAgred has
+  emptied of stand-ins besides, leaving the re-pick a net under it.
+- **Movement spells that trade places take PR #99's way.** A move another player's spell (Planar Exchange, a Wormhole's
+  teleport) makes of their stand-in is caught at the game's own move (`scr_change_coordinat`) while the spell's alarms
+  run, and sent as `PlayerMovedPacket` - just the cell - to that player; their game puts their real character there
+  with the game's own teleport (`scr_invisible_teleport`): no place check, no standing-still check, no free-cell check
+  - the spell itself yanks whom it moves. The stand-in's record is a human NPC's now ("Alda"): the spells' target
+  checks refuse a training dummy ("不行"), a person trades. And with PR #97, a unit their swap just put somewhere is
+  left on its cell for a moment: MakeWay doesn't push it aside till their fresh state has their stand-in there.
+- **Friendly fire takes PR #99's way, whole.** A player's stand-in wears their real defensive stats (the profile
+  between games now carries dodge, protection, block power and crit avoidance, and whether they can block, beside the
+  resistances), so an attack on it resolved here rolls against the player as they are; the damage it did goes to their
+  game as a hit from "-1" (a player, no roster id to name), and a blocked attack spends their Block_Power too
+  (`PlayerBlockPacket`). Status effects a player's spell puts on a stand-in stay in the caster's game, as the PR has
+  them. The attack-select-mode gate is gone: with the host's "Allow teamkill" on, a player is a target like any enemy
+  - cursor and highlight in the attack-player colour while it's on; off, they hover in the hover-player colour and
+  the cursor stays plain. Protocol 71: mixed versions refuse each other.
+- **PR #99's way of keeping auto-targeting off teammates, beside TargetingSync.** Where TargetingSync mends the
+  game's picks once made - and only when a real enemy stands within the skill's range; none, and a picked
+  teammate stood - the game's own predicates are answered instead: a stand-in is never "aggroed"
+  (scr_isMobAgred, so the target validate's nearest-enemy re-pick never sees one), an ally of the player
+  (scr_unit_target_is_ally - an enemy's view of them untouched), and an NPC just around Distracting Shot's own
+  nearest-enemy pick (o_distracting_shot_Alarm_0, marked and unmarked - a standing flag would have the damage
+  scripts read NPC fields a stand-in doesn't have). An aim at a teammate skips the target validate, so the
+  emptied re-pick can't answer -4 "no target" where TargetingSync's repair looks only at a stand-in result.
 - **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
   longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
   rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word

@@ -59,6 +59,11 @@ public sealed class MpSettings
     // slider and previewed beside it (ColorSetting), the game's own attack red by default.
     public ColorSetting AttackPlayerColor { get; }
 
+    // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while the
+    // game is not in the attack-select mode - whoever the player is and whatever "Allow teamkill" says. A
+    // local, visual setting, as the attack colour above is: white by default.
+    public ColorSetting HoverPlayerColor { get; }
+
     // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
     // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
     // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
@@ -86,6 +91,11 @@ public sealed class MpSettings
     // language change gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial.)
     public ChoiceSetting SharedIntel { get; }
 
+    // Whether a bed only takes the host's sleep - the mod's older way (SleepSync): a client's is refused with a
+    // word, and they sleep when the host does, the sleep's vigor only for whoever stood beside its bed. Off (the
+    // default), anyone may sleep, and everyone sleeps with the sleeper. The host's word (ServerSettings).
+    public ToggleSetting HostOnlySleep { get; }
+
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
     // sets for everyone at the same move.
@@ -95,6 +105,15 @@ public sealed class MpSettings
     // drugs, medicines, trainings, the sleep's vigor and their kin where they're made): so a meal outlasts a
     // longer day by the same share as it always did. The host's word.
     public SliderSetting StatusLength { get; }
+
+    // How the two lengths are set (ServerSettings): automatic - each of them is the count of players in the
+    // world now, so a bigger party gets a longer day and its meals keep pace - or manual, the sliders above as
+    // the host set them. The host's word. (ChoiceSetting saves by the option's text, so a language change gives
+    // way to the default again.)
+    public ChoiceSetting TurnMultiplier { get; }
+
+    /// <summary>Whether the two lengths are automatic's to write (their sliders stand down on the page meanwhile).</summary>
+    public bool AutomaticLengths => TurnMultiplier.Value == 0;
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -123,11 +142,11 @@ public sealed class MpSettings
         PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
         PartyScale.Format = value => $"{value:0.0}x";
-        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
-        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetX = settings.Slider("turnUiOffsetX", texts.Get("turnUiOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnUiOffsetY", texts.Get("turnUiOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetY.tooltip"));
         TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
+        TurnScale = settings.Slider("turnUiScale", texts.Get("turnUiScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnUiScale.tooltip"));
         TurnScale.Format = value => $"{value:0.0}x";
         // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
         TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
@@ -152,24 +171,26 @@ public sealed class MpSettings
         NameplateAlpha.Format = value => $"{value:0%}";
 
         // Logging settings
-        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), false, texts.Get("showOtherPlayersLogs.tooltip"));
         AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
-        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
-        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
+        HoverPlayerColor = new ColorSetting(settings.Number("hoverPlayerColor", texts.Get("hoverPlayerColor"), 0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("hoverPlayerColor.tooltip")));
+        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), false, texts.Get("playerInterceptProjectiles.tooltip")));
+        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
-        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("dayLength.tooltip")));
-        DayLength.Format = value => $"{value:0.0}x";
-        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("statusLength.tooltip")));
-        StatusLength.Format = value => $"{value:0.0}x";
-        // (The options' order is the rule's meaning: 0 automatic, 1 manual - ServerSettings reads the index.)
+        // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
-            defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
+            defaultIndex: 0, texts.Get("turnMultiplier.tooltip")));
+        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("dayLength.tooltip")));
+        DayLength.Format = value => $"{value:0.0}x";
+        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("statusLength.tooltip")));
+        StatusLength.Format = value => $"{value:0.0}x";
         SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
             new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
+        HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -182,9 +203,9 @@ public sealed class MpSettings
         _byKey["partyOffsetX"] = PartyOffsetX;
         _byKey["partyOffsetY"] = PartyOffsetY;
         _byKey["partyScale"] = PartyScale;
-        _byKey["turnOffsetX"] = TurnOffsetX;
-        _byKey["turnOffsetY"] = TurnOffsetY;
-        _byKey["turnScale"] = TurnScale;
+        _byKey["turnUiOffsetX"] = TurnOffsetX;
+        _byKey["turnUiOffsetY"] = TurnOffsetY;
+        _byKey["turnUiScale"] = TurnScale;
         _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
@@ -196,14 +217,16 @@ public sealed class MpSettings
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["allowTeamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;
+        _byKey["hoverPlayerColor"] = HoverPlayerColor;
         _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
         _byKey["dayLength"] = DayLength;
-        _byKey["turnMultiplier"] = TurnMultiplier;
         _byKey["statusLength"] = StatusLength;
+        _byKey["turnMultiplier"] = TurnMultiplier;
         _byKey["sharedIntel"] = SharedIntel;
+        _byKey["hostOnlySleep"] = HostOnlySleep;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>
@@ -225,3 +248,4 @@ public sealed class MpSettings
 
     /// <summary>Whether a setting is the server's (the host's) to set: its tooltip carries the server mark.</summary>
     public bool IsServer(ModSetting setting) => _server.Contains(setting);
+}

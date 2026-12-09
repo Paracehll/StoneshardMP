@@ -126,9 +126,6 @@ public sealed class SettingsMenuIntegration
                     || Game.CallBuiltin("object_is_ancestor", tabs, kind).AsBool)
                     count++;
             }
-
-            // (Diagnostic while the placement settles: one line a menu open, gone once it's confirmed.)
-            _context.Log($"MP settings tab: {count} of {total} gui children are tabs, placing ours at slot {count}.");
         }
         int depth = menu.Get("depth").AsInt - 11;
         double x = menu.Get("adaptiveOffsetX").AsReal + 50;

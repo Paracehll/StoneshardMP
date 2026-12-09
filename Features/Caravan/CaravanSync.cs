@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.World;
@@ -151,7 +152,6 @@ public sealed class CaravanSync
             state[key] = part?.DeepClone();
         return state.ToJsonString();
     }
-    }
 
     private void ReceiveData(RemotePlayer from, CaravanDataPacket packet)
     {
@@ -159,7 +159,12 @@ public sealed class CaravanSync
         // (The host takes a client's; a client takes only the host's.)
         if (!Ready || (!host && from.Slot != 0))
             return;
-        if (Caravan() is not { } caravan || DsMap.FromJson(JoinCompression.Decompress(packet.Data)) is not { } given)
+        string json = JoinCompression.Decompress(packet.Data);
+        if (!host)
+            KeepHostCamp(json);
+        // (The camp's containers' items made ours - another game's numbers for them are nothing here, or another list:
+        // a campfire's pot read one and the game crashed entering the camp, #82 - and what's null left out.)
+        if (Caravan() is not { } caravan || DsMap.FromJson(ItemLists.LocalAgainst(json, caravan.ToJson())) is not { } given)
             return;
         try { Merge(caravan, given, "caravanDataMap"); }
         finally { given.Destroy(); }

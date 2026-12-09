@@ -23,12 +23,20 @@ public sealed class MpTab : UIScrollArea
     {
         ("menu.tip.reset"),
 
-        ("World", new[] {
+        ("Server", new[] {
+            // permission
             "containerMutex",
+            "hostOnlySleep",
+            // combat
+            "allowTeamkill",
+            "playerInterceptProjectiles",
+            "dotForcesTurns",
+            "sharedIntel",
+            // turn
             "itemRetention",
             "turnMultiplier",
             "dayLength",
-            "statusLength"
+            "statusLength",
         }), (""),
 
         ("TurnOrder", new[] {
@@ -36,7 +44,6 @@ public sealed class MpTab : UIScrollArea
             "turnUiOffsetY",
             "turnUiScale",
             "turnDirection",
-            "dotForcesTurns"
         }), (""),
 
         ("Party", new[] {
@@ -46,59 +53,37 @@ public sealed class MpTab : UIScrollArea
             "partyOffsetX",
             "partyOffsetY",
             "partyScale",
+        }), (""),
+
+        ("Nameplates", new[] {
             "name",
             "nameplateEnabled",
             "nameplateSize",
             "nameplateOffsetX",
             "nameplateOffsetY",
             "nameplateColor",
-            "nameplateAlpha"
+            "nameplateAlpha",
         }), (""),
 
-        ("TurnOrder", new[] {
-            "turnOffsetX",
-            "turnOffsetY",
-            "turnScale",
-            "turnDirection",
-            "dotForcesTurns"
-        }),
-
-        // ("Nameplates"),
-        
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
         // player at a time has a container open: the host's to set, as their tooltips say. The colour an
         // attack on a player wears is each screen's own.)
         ("Player", new[] {
+            "hoverPlayerColor",
             "attackPlayerColor",
-            "sharedIntel",
-            "allowTeamkill",
-            "playerInterceptProjectiles",
-        }), ("")
-
-        ("World", new[] {
-            "containerMutex",
-            "itemRetention",
-            "dayLength",
-            "statusLength"
-        }),
-
-        ("Nameplates", new[] {
-            "nameplateEnabled",
-            "nameplateSize",
-            "nameplateOffsetX",
-            "nameplateOffsetY",
-            "nameplateColor",
-            "nameplateAlpha"
-        }),
-
-        ("Logs", new[] {
-            "showOtherPlayersLogs"
-        }),
+            "showOtherPlayersLogs",
+        }), (""),
+        
+        // ("Logs", new[] { 
+        // }), (""),
 
         ("Hosting", new[] {
             "port",
-            "maxPlayers"
+            "maxPlayers",
         }), (""),
+
+        // ("Debug", new[] {
+        // }), (""),
     };
 
     // One entry of Sections: a header over the rows of its keys. The conversions let the array be written in
@@ -124,13 +109,18 @@ public sealed class MpTab : UIScrollArea
     {
         _settings = settings;
         _texts = texts;
-        Spacing = 8;
+        Spacing = 4;
     }
 
     // Rebuilt each time the tab opens, so the controls show the settings as they are now, in the language the
     // game is on (labels and tooltips by the setting's key, straight from the Localization folder).
-    public void Rebuild()
+    public void Rebuild() => Rebuild(keepScroll: false);
+
+    private void Rebuild(bool keepScroll)
     {
+        // (The area's Clear puts it back at its top - kept here when a one-setting reset rebuilds the page:
+        // the whole page jumping up under the row just clicked is no way to show what changed.)
+        double scroll = ScrollOffset;
         Clear();
         _rows.Clear();
         foreach (var (title, keys) in Sections)
@@ -143,6 +133,8 @@ public sealed class MpTab : UIScrollArea
                 if (_settings.Get<object>(key) is { } setting && Shown(setting))
                     AddSetting(setting);
         }
+        if (keepScroll)
+            ScrollTo(scroll);
     }
 
     // A blank line between sections: a group draws nothing, so this is just a stretch of air, one spacing tall
@@ -175,7 +167,7 @@ public sealed class MpTab : UIScrollArea
             if (mx < row.ScreenX || mx >= row.ScreenX + row.Width || my < row.ScreenY || my >= row.ScreenY + row.Height)
                 continue;
             setting.Reset();
-            Rebuild();
+            Rebuild(keepScroll: true);
             break;
         }
     }
@@ -243,9 +235,10 @@ public sealed class MpTab : UIScrollArea
             }
             case ToggleSetting toggle:
             {
-                var box = AddCheckbox(label, toggle.Value, tooltip);
+                var group = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip, HitTest = true });
+                var box = group.Add(new UICheckbox(label, 5, 0, toggle.Value));
                 box.Changed += value => toggle.Value = value;
-                row = box;
+                row = group;
                 break;
             }
             case SliderSetting slider:
@@ -259,6 +252,7 @@ public sealed class MpTab : UIScrollArea
                 // length the rule never writes: its slider stays live.)
                 if (_settings.AutomaticLengths && key == "dayLength")
                     control.Enabled = false;
+                row = control.Parent;
                 break;
             }
             case TextSetting text:
@@ -290,7 +284,15 @@ public sealed class MpTab : UIScrollArea
             {
                 var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
-                control.Changed += index => choice.Value = index;
+                control.Changed += index =>
+                {
+                    choice.Value = index;
+                    // (The multiplier's choice re-lays the page as it's picked - the two lengths' sliders stand
+                    // up or down with it, not at the next time the tab is opened. Only here: in the case body
+                    // it would rebuild the page from its own rebuilding, and the stack would give out.)
+                    if (key == "turnMultiplier")
+                        Rebuild(keepScroll: true);
+                };
                 row = control.Parent;
                 break;
             }
@@ -313,10 +315,12 @@ public sealed class MpTab : UIScrollArea
         return TextWrap.Wrap(tooltip, TextWrap.TooltipWidth);
     }
 
-    // A row holds a label and one control, at the game's label / control split.
+    // A row holds a label and one control, at the game's label / control split. The row takes the mouse (a
+    // group doesn't by default, a label never): its tooltip lives on it, so hovering the title - or the air
+    // either side of the control - says what the setting is, as hovering the control does.
     private UIGroup Row(string label, string? tooltip)
     {
-        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
+        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip, HitTest = true });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
     }

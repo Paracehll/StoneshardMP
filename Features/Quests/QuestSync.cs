@@ -4,6 +4,7 @@ using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.World;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Talk;
 using StoneshardMP.Net;
 
 // The game scripts quests and the rest of the shared story go through (the patcher makes them hookable).
@@ -55,7 +56,8 @@ namespace StoneshardMP.Features.Quests;
 //   dialogue flag (what's been said), a location's flags, a faction's crime record - goes to the others, who make the
 //   same call (SharedCallPacket). The real script runs there, so their quest book, journal and reputation log update
 //   the game's own way. Not sent back (calls made while applying one aren't sent), and a nested call sent twice is
-//   harmless: the scripts skip what's done already.
+//   harmless: the scripts skip what's done already. A whitelisted conversation's dialogue flags are left out
+//   (PerPlayerDialogue): they stay each player's own.
 // - Shared quest items: both games run the quest triggers (every turn, every hour), which move a quest on or back by
 //   whether *our* character has an item (the lost plane, the black tablet's key and relic), 1000 gold (the abbey
 //   contract) or the thief's wine. The player without it wound the quest back, which synced, and the holder's game
@@ -94,7 +96,6 @@ public sealed class QuestSync
     private readonly Dictionary<string, Func<RemotePlayer, bool>> _madeHereIf = new();
     // ...and for some, how a call's arguments come in (a map sent as its JSON made a map again; null: not made).
     private readonly Dictionary<string, Func<GmValue[], GmValue[]?>> _incoming = new();
-    private bool _applying;
     // Quest triggers running (and the item check inside one, asking the game itself).
     private bool _triggers, _askingGame;
     // Which checks we pass, and each player's.
@@ -197,7 +198,7 @@ public sealed class QuestSync
             ? new[] { args[0], args[1] } : null);
         Scripts.scr_glmap_openLocation.Before(context, call =>
         {
-            if (_applying)
+            if (SharedWorld.ApplyingNews)
                 return false;
             GmValue x = call.Args.Length > 0 && !call.Args[0].IsUndefined ? call.Args[0] : Game.Global["playerGridX"];
             GmValue y = call.Args.Length > 1 && !call.Args[1].IsUndefined ? call.Args[1] : Game.Global["playerGridY"];
@@ -213,7 +214,7 @@ public sealed class QuestSync
         // characters' too). The pick itself isn't made again there.
         Scripts.scr_npc_lines_verren_caravan_hiring_choose_darrel_location.After(context, _ =>
         {
-            if (!_applying && Sharing && Game.Global["characterDataMap"].AsDsMap is { } character
+            if (!SharedWorld.ApplyingNews && Sharing && Game.Global["characterDataMap"].AsDsMap is { } character
                 && character[DarrelLocationKey] is { Kind: GmKind.String } location)
                 _session.Send(new SharedCallPacket(SharedWorld.WorldSeed(), "scr_atr_set_simple",
                     new GmValue[] { DarrelLocationKey, location }));
@@ -221,8 +222,12 @@ public sealed class QuestSync
         _shared["scr_atr_set_simple"] = _ => null;
         _incoming["scr_atr_set_simple"] = args => args.Length == 2 && args[0].Kind == GmKind.String
             && args[0].AsString == DarrelLocationKey && args[1].Kind == GmKind.String ? args : null;
-        // Dialogue flags (said, offered, settled): with one argument it only reads.
-        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined ? args : null);
+        // Dialogue flags (said, offered, settled): with one argument it only reads. A whitelisted conversation's
+        // (PerPlayerDialogue) stay each player's own: nothing of what the game marks while one of ours is up goes out,
+        // and nor do the flags that are one of theirs by name.
+        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined
+            && !(args[0].Kind == GmKind.String && PerPlayerDialogue.Claims(args[0].AsString))
+            && !PerPlayerDialogue.MarkingOurs ? args : null);
         // A faction's crime record - set by the town alarm and the game's crime code: these fields, and only sets (with
         // two arguments it reads); absolute values, so a nested repeat is harmless.
         Share(Scripts.scr_globalFraction, args =>
@@ -285,7 +290,7 @@ public sealed class QuestSync
     {
         _have.Clear();
         _theirs.Clear();
-        _applying = _triggers = _askingGame = false;
+        _triggers = _askingGame = false;
     }
 
     // Whether we share our story: the host in a world with players, a client in the host's.
@@ -326,7 +331,10 @@ public sealed class QuestSync
             _incoming[script.Name] = incoming;
         script.Before(_context, call =>
         {
-            if (!_applying && Sharing && outgoing(call.Args) is { } args)
+            // (Applying another's shared news - a tile, one of these calls themselves - the same writes are being
+            // made there by their own copies of it: sent again from here, they'd circle forever. QuestSync's own
+            // flag is gone: the gate is the shared one (SharedWorld), which a tile's apply raises too.)
+            if (!SharedWorld.ApplyingNews && Sharing && outgoing(call.Args) is { } args)
             {
                 _session.Send(new SharedCallPacket(SharedWorld.WorldSeed(), script.Name, args));
                 if (script.Name.StartsWith("scr_quest_", StringComparison.Ordinal))
@@ -364,12 +372,13 @@ public sealed class QuestSync
                 return;
             args = made;
         }
-        // (As our player, as the game's own calls are made.)
+        // (As our player, as the game's own calls are made - and while it's in, nothing written is shared news:
+        // every game in the world is making this same call off its own copy of the packet.)
         Instance player = StoneForge.Player.Instance;
-        _applying = true;
+        SharedWorld.BeginApplying();
         try { Game.CallScript(packet.Script, player, args); }
         catch (Exception e) { _context.Log($"{packet.Script} from {sender.Name} failed: {e.Message}"); }
-        finally { _applying = false; }
+        finally { SharedWorld.EndApplying(); }
         if (packet.Script == Scripts.scr_quest_set_complete.Name)
             _context.Log($"{sender.Name} completed a quest ({packet.Args.FirstOrDefault().AsString})");
         else if (quest)

@@ -105,8 +105,8 @@ public sealed class WorldSync
         {
             if (!SharedWorld.ApplyingNews)
             {
-                if (Arg(call, 0).AsString is { } key && key.StartsWith("rent"))
-                    _context.Log($"The room's rent: {key} = {Arg(call, 1).AsReal:0} at the tile we're on");
+                //if (Arg(call, 0).AsString is { } key && key.StartsWith("rent"))
+                //    _context.Log($"The room's rent: {key} = {Arg(call, 1).AsReal:0} at the tile we're on");
                 QueueTile(Arg(call, 2), Arg(call, 3));
             }
             return false;

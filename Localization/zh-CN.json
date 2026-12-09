@@ -223,6 +223,9 @@
   "party.frame.noWord": "無訊號",
   "party.frame.notInWorld": "尚未進入世界",
 
+  "map.you": "你",
+  "map.youPlus": "你 + {0}",
+
   "turns.yourTurn": "你的回合",
   "turns.enemiesTurn": "敵人的回合",
   "turns.playerTurn": "{0}的回合",

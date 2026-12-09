@@ -68,6 +68,15 @@ releases them: the release workflow titles that section with the version, sets i
   players left in it stay where they stand. (Verren's cart keeps its older word, `CartTravelPacket`; the caravan's
   comings and goings keep CaravanSync's.)
   A client's own world-map caravan button stays refused: the host moves the caravan.
+- **The players are on the world map now.** Each other player has the game's own player marker at the world cell their
+  state stream already reports, so no new position packet is needed: the markers pan and zoom with the map, and a player
+  who leaves (or is no longer heard from) takes theirs off. Your own marker is the game's, kept where you stand, wearing
+  the nameplate "You" - "You + 2" with two players beside you - and drawn in front of the task markers the game puts
+  over the same cell. A cell several players share keeps the one marker - the
+  nameplate counts them ("x3"; a lone other player keeps their name), and the map's own hover window lists the cell's
+  players by name, one to a line, yours first. Names draw under the same nameplate settings the world's nameplates use
+  (size, colour, opacity, offsets). (A new game object is
+  added at the game's next start, as with any new object the mod brings.)
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host
   had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's

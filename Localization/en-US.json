@@ -224,6 +224,9 @@
   "party.frame.noWord": "no word",
   "party.frame.notInWorld": "not in the world yet",
 
+  "map.you": "You",
+  "map.youPlus": "You + {0}",
+
   "turns.yourTurn": "YOUR TURN",
   "turns.enemiesTurn": "ENEMIES' TURN",
   "turns.playerTurn": "{0}'S TURN",

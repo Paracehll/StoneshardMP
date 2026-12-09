@@ -44,6 +44,10 @@ public sealed class MpSettings
     public ColorSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
 
+    // The colour the world map's player markers wear (the mod's own marks and the game's own player mark alike,
+    // tinted over their vanilla draw): white by default - the game's own look.
+    public ColorSetting MapPlayerMarkerColor { get; }
+
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
@@ -170,6 +174,8 @@ public sealed class MpSettings
         NameplateColor = new ColorSetting(settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip")));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
+        MapPlayerMarkerColor = new ColorSetting(settings.Number("mapPlayerMarkerColor", texts.Get("mapPlayerMarkerColor"),
+            0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("mapPlayerMarkerColor.tooltip")));
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), false, texts.Get("showOtherPlayersLogs.tooltip"));
@@ -218,6 +224,7 @@ public sealed class MpSettings
         _byKey["nameplateOffsetY"] = NameplateOffsetY;
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
+        _byKey["mapPlayerMarkerColor"] = MapPlayerMarkerColor;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
         _byKey["teamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;

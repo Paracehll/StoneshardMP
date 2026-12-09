@@ -226,6 +226,8 @@
 
   "map.you": "You",
   "map.youPlus": "You + {0}",
+  "mapPlayerMarkerColor": "Player map marker color",
+  "mapPlayerMarkerColor.tooltip": "The color of the player markers on the world map - yours and the others'. Yellow keeps the game's own look.",
 
   "turns.yourTurn": "YOUR TURN",
   "turns.enemiesTurn": "ENEMIES' TURN",

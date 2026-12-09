@@ -63,6 +63,7 @@ public sealed class MpTab : UIScrollArea
             "nameplateOffsetY",
             "nameplateColor",
             "nameplateAlpha",
+            "mapPlayerMarkerColor",
         }), (""),
 
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one

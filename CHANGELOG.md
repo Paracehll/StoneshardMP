@@ -75,7 +75,8 @@ releases them: the release workflow titles that section with the version, sets i
   over the same cell. A cell several players share keeps the one marker - the
   nameplate counts them ("x3"; a lone other player keeps their name), and the map's own hover window lists the cell's
   players by name, one to a line, yours first. Names draw under the same nameplate settings the world's nameplates use
-  (size, colour, opacity, offsets). (A new game object is
+  (size, colour, opacity, offsets). The markers' colour is a setting of its own ("Player marker colour" - white by
+  default, the game's own look). (A new game object is
   added at the game's next start, as with any new object the mod brings.)
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host

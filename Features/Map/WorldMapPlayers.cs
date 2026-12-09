@@ -30,6 +30,7 @@ public sealed class WorldMapPlayers
     // One mark to a world cell: the key is the cell, not the player, so players sharing a cell share one icon.
     private readonly Dictionary<(int X, int Y), Instance> _marks = new();
     private readonly List<Instance> _playerMarks = new();
+    private readonly int _playerSprite;
     private double _scale = -1;
     private int _frame;
 
@@ -40,6 +41,7 @@ public sealed class WorldMapPlayers
         _settings = settings;
         _texts = texts;
         _inSharedWorld = inSharedWorld;
+        _playerSprite = Gm.AssetGetIndex("s_glmap_mark_Player");
         _object = new WorldMapPlayerMark(this);
         context.Objects.Add(_object);
         // Our own mark's nameplate draws with the mark's own Draw - the game's one (gml_Object_o_globalmapMark_Draw_0,
@@ -48,6 +50,9 @@ public sealed class WorldMapPlayers
         // of that object, and draw their plates in WorldMapPlayerMark.OnDraw).
         context.OnCode("gml_Object_o_globalmapMark_Draw_0", after: (self, _) =>
         {
+            if (self.Get("object_index").AsInt == (int)GameObjectId.o_globalmapMarkHover
+                && self.Get("sprite_index").AsInt == _playerSprite)
+                DrawTint(self);
             if (!self["mp_name"].IsUndefined)
             {
                 if (self.Get("object_index").AsInt == (int)GameObjectId.o_globalmapMarkHover)
@@ -277,6 +282,21 @@ public sealed class WorldMapPlayers
             return;
         if (!mark.IsNone && mark.Exists)
             mark.Destroy();
+    }
+
+    // The player marker tinted, drawn over its vanilla pass: the mark's inherited Draw gives the sprite the game's
+    // own white (scr_drawSpriteClipped's colour argument, which it never passes), so the chosen colour goes over it -
+    // the same clipped draw again, in the mark's colour. White (the default) skips the second pass entirely.
+    internal void DrawTint(Instance mark)
+    {
+        int color = _settings.MapPlayerMarkerColor.Value;
+        if (color == 0xFFFFFF)
+            return;
+        Scripts.scr_drawSpriteClipped.Call(null, mark.Get("sprite_index").AsInt, mark.Get("image_index").AsInt,
+            mark.Get("x").AsReal, mark.Get("y").AsReal, mark.Get("guiVisibleAreaBorderLeft").AsReal,
+            mark.Get("guiVisibleAreaBorderTop").AsReal, mark.Get("guiVisibleAreaBorderRight").AsReal,
+            mark.Get("guiVisibleAreaBorderBottom").AsReal, mark.Get("image_xscale").AsReal,
+            mark.Get("image_yscale").AsReal, ColorSetting.GameColour(color), 1);
     }
 
     // WorldMapPlayerMark's Draw, after the inherited clipped sprite. These are the map GUI's world-pass coordinates,

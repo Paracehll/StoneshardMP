@@ -58,6 +58,10 @@ public sealed class JoinManager
     // in a world to keep them in (by world slot: who sent it, and it).
     private readonly Dictionary<int, (string Name, bool Told)> _requests = new();
     private readonly Dictionary<int, (string Name, string Character)> _pendingCharacters = new();
+    // Host: the world slots we've told to make a new character (their slot has none). The character their game makes
+    // starts at the game's new-character spot - Osbrook's tavern - so when it comes, it's kept placed beside us
+    // (JoinSave.BesideHost) and the world they're let in with has them joining where we are. Until they're sent it.
+    private readonly HashSet<int> _newCharacters = new();
     // Client: the world slot we play (the host's reply says).
     private int _worldSlot;
     private ClientState _state;
@@ -124,6 +128,7 @@ public sealed class JoinManager
         {
             _requests.Remove(player.Slot);
             _exitWaiting.Remove(player.Slot);
+            _newCharacters.Remove(_slots.Of(player.Slot));
         };
         // The host's Save & Exit: everyone in our world saves first.
         Scripts.scr_smoothSaveExit.Before(context, call => HoldExit());
@@ -192,6 +197,7 @@ public sealed class JoinManager
         FollowEscMenu(EscRole.Game);
         _requests.Clear();
         _pendingCharacters.Clear();
+        _newCharacters.Clear();
         _state = ClientState.Idle;
         _hostSeed = -1;
         _calm = 0;
@@ -358,6 +364,7 @@ public sealed class JoinManager
                 if (_hostNewWorld && !_pendingCharacters.ContainsKey(_slots.Of(slot)))
                 {
                     _requests.Remove(slot);
+                    _newCharacters.Add(_slots.Of(slot));
                     _session.Send(new JoinReplyPacket(JoinReply.MakeCharacter, SharedWorld.WorldSeed(), (byte)_slots.Of(slot)), to: slot);
                     _context.Log($"{request.Name} is making a new character alongside ours");
                 }
@@ -387,9 +394,23 @@ public sealed class JoinManager
         {
             _requests.Remove(slot);
             int worldSlot = _slots.Of(slot);
+            // (Their new character - we told them to make one - is kept where its game made it: the game's
+            // new-character spot, Osbrook's tavern. Beside us instead, so they join where we are - kept as placed,
+            // for the checkpoint made from it below too.)
+            if (_newCharacters.Contains(worldSlot) && JoinSave.StoredCharacterOf(worldSlot) is { } made)
+            {
+                string placed = JoinSave.BesideHost(made);
+                if (placed != made)
+                {
+                    JoinSave.ReplaceStored(worldSlot, placed);
+                    _context.Log($"{request.Name}'s new character placed beside us: {JoinSave.Where(placed)}");
+                }
+                _newCharacters.Remove(worldSlot);
+            }
             string save = JoinSave.BuildSave(worldSlot, request.Name);
             if (save.Length == 0)
             {
+                _newCharacters.Add(worldSlot);
                 _session.Send(new JoinReplyPacket(JoinReply.MakeCharacter, SharedWorld.WorldSeed(), (byte)worldSlot), to: slot);
                 _context.Log($"{request.Name} is making a new character for this world, in slot {worldSlot}");
                 continue;

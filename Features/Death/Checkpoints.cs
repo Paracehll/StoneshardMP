@@ -14,8 +14,8 @@ internal static class Checkpoints
 {
     private const string Key = "mpCheckpoints";
     // (Where a character is: the room, its position in it and the world-map cell, how the place is named, which way it
-    // faces.)
-    private static readonly string[] LocationKeys =
+    // faces. The keys a character put where another is takes from it - JoinSave.BesideHost too.)
+    public static readonly string[] LocationKeys =
     {
         "checkpointLocation", "localX", "localY", "playerGridX", "playerGridY", "locationTitleKey", "isDuplicatedtLocation",
         "image_xscale",

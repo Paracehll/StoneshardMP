@@ -23,26 +23,20 @@ public sealed class MpTab : UIScrollArea
     {
         ("menu.tip.reset"),
 
-        ("Multiplayer", new[] {
-            "name",
-            "showNames",
-            "partyFrames"
-        }), (""),
-
-        ("Party", new[] {
-            "showClock",
-            "partyOffsetX",
-            "partyOffsetY",
-            "partyScale"
-        }), (""),
-
-        ("World", new[] {
+        ("Server", new[] {
+            // permission
             "containerMutex",
             "hostOnlySleep",
+            // combat
+            "allowTeamkill",
+            "playerInterceptProjectiles",
+            "dotForcesTurns",
+            "sharedIntel",
+            // turn
             "itemRetention",
             "turnMultiplier",
             "dayLength",
-            "statusLength"
+            "statusLength",
         }), (""),
 
         ("TurnOrder", new[] {
@@ -50,7 +44,25 @@ public sealed class MpTab : UIScrollArea
             "turnUiOffsetY",
             "turnUiScale",
             "turnDirection",
-            "dotForcesTurns"
+        }), (""),
+
+        ("Party", new[] {
+            // "showNames",
+            "partyFrames",
+            "showClock",
+            "partyOffsetX",
+            "partyOffsetY",
+            "partyScale",
+        }), (""),
+
+        ("Nameplates", new[] {
+            "name",
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha",
         }), (""),
 
         // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
@@ -59,28 +71,19 @@ public sealed class MpTab : UIScrollArea
         ("Player", new[] {
             "hoverPlayerColor",
             "attackPlayerColor",
-            "sharedIntel",
-            "allowTeamkill",
-            "playerInterceptProjectiles"
+            "showOtherPlayersLogs",
         }), (""),
-
-        ("Nameplates", new[] {
-            "nameplateEnabled",
-            "nameplateSize",
-            "nameplateOffsetX",
-            "nameplateOffsetY",
-            "nameplateColor",
-            "nameplateAlpha"
-        }), (""),
-
-        ("Logs", new[] {
-            "showOtherPlayersLogs"
-        }), (""),
+        
+        // ("Logs", new[] { 
+        // }), (""),
 
         ("Hosting", new[] {
             "port",
             "maxPlayers",
         }), (""),
+
+        // ("Debug", new[] {
+        // }), (""),
     };
 
     // One entry of Sections: a header over the rows of its keys. The conversions let the array be written in

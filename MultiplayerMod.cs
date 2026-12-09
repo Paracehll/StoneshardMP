@@ -68,6 +68,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
+    private CartRide _cartRide = null!;
     private LuteSync _lute = null!;
     private SoundSync _sounds = null!;
     private BattleMusic _battleMusic = null!;
@@ -203,8 +204,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // Verren's cart: the players where it leaves ride along.
+        // Verren's cart: the players where it leaves ride along. A coachman's paid ride: the players around its
+        // rider ride along in the dark, and come out where it arrives.
         new CartTravel(context, _session, () => _join.InSharedWorld);
+        _cartRide = new CartRide(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
@@ -362,6 +365,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _summons.Clear();
         _sounds.Clear();
         _caravan.Clear();
+        _cartRide.Clear();
         _merchants.Clear();
         _npcData.Clear();
         _chests.Clear();
@@ -419,6 +423,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "recipes", _recipes.Tick);
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
+            Profiler.Measure(_context, "cart ride", _cartRide.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
             Profiler.Measure(_context, "sounds", _sounds.Tick);
             Profiler.Measure(_context, "battle music", _battleMusic.Tick);

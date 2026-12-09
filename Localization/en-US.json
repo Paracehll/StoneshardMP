@@ -235,6 +235,7 @@
   "turns.dots": "{0}'s turns are burned by a status effect",
 
   "sleep.other": "{0} is sleeping...",
+  "cart.ride": "{0} is taking a carriage...",
 
   "sleep.onlyHost": "Only {0} can sleep - you'll sleep when they do."
 }

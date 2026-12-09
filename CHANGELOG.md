@@ -21,6 +21,16 @@ releases them: the release workflow titles that section with the version, sets i
   a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
   The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
   exactly as their save carries them.
+- **A coachman's paid ride takes the players around its rider along.** Whoever takes one tells the others it began
+  (`CartRidePacket`: from where they stand), and the players within eight tiles of them, in the same place, ride
+  along in the dark - the screen taken by the sleep's black ("<name> is taking a carriage...", `cart.ride`) - till
+  the ride arrives (`CartRideEndPacket`: the tile it made for, the hours its journey took) and they come out at the
+  same settlement: the hours on their clock, the room changed, the rest of the journey taken - the game's own
+  arrival, without a map or cutscene of their own, and the price stays the rider's (they never see the coachman's
+  confirm). The rider gone with their ride under way (a crash, a kick, the session) takes the dark with it: the
+  players left in it stay where they stand. (Verren's cart keeps its older word, `CartTravelPacket`; the caravan's
+  comings and goings keep CaravanSync's.)
+  A client's own world-map caravan button stays refused: the host moves the caravan.
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host
   had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's

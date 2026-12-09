@@ -241,8 +241,8 @@ internal static class SharedWorld
                 tile[keys[i]!.GetValue<string>()] = seed;
         if (s["data"] is JsonObject data)
         {
-            if (data.Any(k => k.Key.StartsWith("rent")))
-                Logger?.Log($"Tile {tile.Tag}: the room's rent came from the writer - {string.Join(", ", data.Where(k => k.Key.StartsWith("rent")).Select(k => $"{k.Key}={k.Value?.ToJsonString()}"))}");
+            // if (data.Any(k => k.Key.StartsWith("rent")))
+            //     Logger?.Log($"Tile {tile.Tag}: the room's rent came from the writer - {string.Join(", ", data.Where(k => k.Key.StartsWith("rent")).Select(k => $"{k.Key}={k.Value?.ToJsonString()}"))}");
             foreach (var (key, value) in data.ToList())
             {
                 // (A structure travels as its contents and is remade here - the game's own setters store it (a

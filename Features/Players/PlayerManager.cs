@@ -4,6 +4,7 @@ using System.Linq;
 using LiteNetLib;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Caravan;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
@@ -69,6 +70,8 @@ public sealed class PlayerManager
     // its UI stack - the HUD's -12150, a menu's -12500, the black screen's -14000.
     internal const int NameplateDepth = -11025;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
+    // The coachman ride's range (DrawRange): a warm gold, by the game's own highlights.
+    private static readonly int RideRangeColour = StoneForge.Draw.Rgb(244, 208, 108);
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -175,6 +178,10 @@ public sealed class PlayerManager
     /// <summary>What a player (by slot) is talking or trading with here - none if it's not one we know - or null if they
     /// aren't (TalkSync): a speech cloud over them, and over it.</summary>
     public Func<int, Instance?>? TalkingTo { get; set; }
+
+    /// <summary>What a player (by slot) is in conversation with here - a talk, not a trade - or null if they aren't
+    /// (TalkSync): the coachman ride's range draws around whoever's talking to the coachman.</summary>
+    public Func<int, Instance?>? TalkingDialogue { get; set; }
 
     /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
     /// another player's on.</summary>
@@ -590,10 +597,10 @@ public sealed class PlayerManager
         }
     }
 
-    // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - and
-    // their speech cloud. On the game's own floating-name depth (o_nameplate's -11025): over the world's
-    // buildings, which share a stand-in's depth, and under the game's UI stack, whose menus and black screen
-    // would sit under a Draw End's.
+    // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - their
+    // speech cloud, and the coachman ride's range around whoever is talking to the coachman. On the game's own
+    // floating-name depth (o_nameplate's -11025): over the world's buildings, which share a stand-in's depth,
+    // and under the game's UI stack, whose menus and black screen would sit under a Draw End's.
     internal void DrawOverlays()
     {
         // (A draw that throws must never let the throw out: the hook's boundary would let the game's own Draw run
@@ -618,6 +625,7 @@ public sealed class PlayerManager
                             || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
                         DrawName(view);
                     DrawCloud(view);
+                    DrawRange(view);
                 }
                 catch (Exception e) { _logOnce("nameplates", e); }
             }
@@ -677,6 +685,28 @@ public sealed class PlayerManager
         StoneForge.Draw.SpriteExt(_cloud, frame, view.VisX - 7, view.VisY - 50 + bob);
         if (npc.Exists)
             StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
+    }
+
+    // The coachman ride's range (CartRide): a paid ride carries the players within CartRide.Reach cells of the
+    // rider's cell, and while someone here is talking to the coachman, that reach shows around them - whoever
+    // stands in the square when the talk turns to a paid ride rides along in the dark. The game's tile distance
+    // (Cell.DistanceTo) counts a diagonal as one step, so the reach is a square, not a circle. From the talk
+    // they're in (TalkSync): no word of its own on the wire.
+    private void DrawRange(View view)
+    {
+        if (TalkingDialogue?.Invoke(view.Player.Slot) is not { } npc || !CartRide.IsCoachman(npc)
+            || view.Player.State is not { } state)
+            return;
+        double x1 = (state.CellX - CartRide.Reach) * Cell.Size, y1 = (state.CellY - CartRide.Reach) * Cell.Size;
+        double x2 = (state.CellX + CartRide.Reach + 1) * Cell.Size, y2 = (state.CellY + CartRide.Reach + 1) * Cell.Size;
+        // (The draw state is the game's while this layer draws: the rectangles set it - put it back.)
+        double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
+        int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;
+        StoneForge.Draw.Rectangle(x1, y1, x2, y2, RideRangeColour, 0.1, outline: false);
+        StoneForge.Draw.Rectangle(x1, y1, x2, y2, RideRangeColour,
+            0.45 + 0.15 * Math.Sin(Environment.TickCount64 / 400.0), outline: true);
+        Game.CallBuiltin("draw_set_alpha", oldAlpha);
+        Game.CallBuiltin("draw_set_colour", oldColour);
     }
 
     // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding

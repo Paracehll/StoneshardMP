@@ -18,10 +18,18 @@ namespace StoneshardMP.Features.Caravan;
 // carriage..."), till the ride arrives and they come out at the same settlement, its hours on their clock, the
 // game's own arrival - no map, no cutscene of their own, and the price stays the rider's. (Verren's cart keeps
 // CartTravel's older word; the caravan's comings and goings keep CaravanSync's.)
+// While someone is talking to the coachman, the reach shows around them - PlayerManager's floating layer draws
+// it from the talk they're in (IsCoachman, Reach here): who else is in the dark once the ride is paid.
 public sealed class CartRide
 {
-    // (How near to the rider a player stands to ride along: their cells, a move or a diagonal apiece.)
-    private const int Reach = 4;
+    // (How near to the rider a player stands to ride along: their cells, a move or a diagonal apiece. The reach
+    // shows around whoever's talking to the coachman - PlayerManager's floating layer draws it from the talk.)
+    internal const int Reach = 2;
+
+    // The coachman the rides go by: the one a ride's rider is talking to (o_npc_tott's id_name - every game's own
+    // copy of him makes the same word of it, however the area's syncing has him made here).
+    internal static bool IsCoachman(Instance npc)
+        => !npc.IsNone && npc.Exists && !npc.Get("id_name").IsUndefined && npc.Get("id_name").AsString == "coachman";
 
     private readonly ModContext _context;
     private readonly Session _session;

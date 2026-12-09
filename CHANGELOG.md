@@ -4,6 +4,43 @@ Changes go under **## Unreleased** as they're made. Pushing a version tag (`git 
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
 ## Unreleased
+- **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
+  longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
+  rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word
+  as it stood at the mod's start (before the settings' own, or a client's host's, had come in) differed from the
+  word the first tick in a world read, and that tick - the tick a load lands on - rescaled every long status on,
+  ones the save carried whole, the rule's word already in their turns. 2x saved came back 4x, and the next save
+  made the 4x the word. Coming into a world is no change now: its statuses come from their save as they were
+  saved - the load pins the word without a rescale, and only a change of the rule while play goes on rescales the
+  ones already on (logged as it happens).
+  A second way of the same doubling, and the one that kept it alive once the first was stopped: the game's own
+  load of a character (its buffs made again as they were saved) says so by its is_load word at the making - and
+  that word comes as the game's true or false, a boolean, not a number. Read as a number only, it read as nothing,
+  and the making of every load's status was taken for a fresh one - a meal eaten anew - and stretched by the rule:
+  a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
+  The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
+  exactly as their save carries them.
+
+<<<<<<< HEAD
+=======
+
+- **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
+  longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
+  rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word
+  as it stood at the mod's start (before the settings' own, or a client's host's, had come in) differed from the
+  word the first tick in a world read, and that tick - the tick a load lands on - rescaled every long status on,
+  ones the save carried whole, the rule's word already in their turns. 2x saved came back 4x, and the next save
+  made the 4x the word. Coming into a world is no change now: its statuses come from their save as they were
+  saved - the load pins the word without a rescale, and only a change of the rule while play goes on rescales the
+  ones already on (logged as it happens).
+  A second way of the same doubling, and the one that kept it alive once the first was stopped: the game's own
+  load of a character (its buffs made again as they were saved) says so by its is_load word at the making - and
+  that word comes as the game's true or false, a boolean, not a number. Read as a number only, it read as nothing,
+  and the making of every load's status was taken for a fresh one - a meal eaten anew - and stretched by the rule:
+  a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
+  The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
+  exactly as their save carries them.
+>>>>>>> d1a19709 (Prevent status duration scaling on reload)
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host
   had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's

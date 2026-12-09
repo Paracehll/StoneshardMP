@@ -19,7 +19,8 @@ namespace StoneshardMP.Features.Clock;
 // left of every one of them), so a status made under the old rule comes out as if it had been made under the new.
 // Only the long ones: a status of under 60 turns - the fight's stances, stuns, bleeds and poisons - is as the game
 // has it, and anything that damages by the turn is too (its ticks aren't for stretching), whatever its length.
-// A save's effects come back with the turns they were saved with - the rule's word already in them (is_load).
+// A save's effects come back with the turns they were saved with - the rule's word already in them (is_load at their
+// making, and no rescale at the load: only a change of the rule while play goes on touches the ones already on).
 public sealed class StatusLength
 {
     // From here up, a status counts as long-lasting: the sleep's vigor at its shortest (80) is the least of the
@@ -29,6 +30,9 @@ public sealed class StatusLength
     private readonly Func<double> _statusLength;
     // The rule as it was last applied: a change rescales by the share between the two.
     private double _applied;
+    // Whether a world was up the frame before: the edge into one is a save's (or a new game's) load.
+    private bool _wasInGame;
+    private readonly ModContext _context;
     // The game's one object every effect descends from (c_buff), for sweeping them all on a change.
     private int _buffs = -2;
     // The effects that damage by the turn, by their object (a bleed of any limb, a burn, a poison, acid).
@@ -39,6 +43,7 @@ public sealed class StatusLength
 
     public StatusLength(ModContext context, Func<double> statusLength)
     {
+        _context = context;
         _statusLength = statusLength;
         _applied = Current();
         Scripts.scr_effect_create.Before(context, Stretch);
@@ -60,13 +65,17 @@ public sealed class StatusLength
             return false;
         double duration = call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : -1;
         // (A load's effects carry the turns they were saved with - the rule's word already in them.)
-        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt)
-            || (call.Args.Length > 7 && call.Args[7].Kind == GmKind.Real && call.Args[7].AsReal != 0))
+        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
             return false;
+        // (The load's word is the game's is_load, at its eighth argument - and it comes as the game's true or false,
+        // a boolean, not a number: read as a real only, it read as nothing, and every load's word was taken for a
+        // fresh making and stretched - which was the statuses doubling again on every reload into the world.)
+        bool isLoad = call.Args.Length > 7 && call.Args[7].Kind is GmKind.Real or GmKind.Bool && call.Args[7].AsBool;
         // (A remake of what's on - the game's buff trigger and buff change remake an effect with its own current
         // duration as a room or a location loads - isn't a fresh application either: stretching it again was the
         // doubling every enter and exit of a map gave a client's statuses.)
-        if (RemakeOfWhatIsOn(call, 2, 0, duration))
+        bool remake = RemakeOfWhatIsOn(call, 2, 0, duration);
+        if (isLoad || remake)
             return false;
         call.Args[1] = duration * Current();
         return false;
@@ -116,23 +125,33 @@ public sealed class StatusLength
     }
 
     // A change of the rule in play: the long, turn-less statuses on stretch or shrink by the share between the two
-    // (they're swept off every unit there is - culled ones too, off screen as they are). Out of the game, there's
-    // nothing on: the next ones made carry the new rule at their making.
+    // (they're swept off every unit there is - culled ones too, off screen as they are). Out of the game there's
+    // nothing on, so no rescale there - the coming of a world pins the rule instead.
+    // Coming into a world is never a change: what's on came whole from its save - the rule's word as it stood when
+    // it was saved (and what a new game makes is made under the rule as it stands now) - so the load pins the word
+    // without a rescale. Rescaling a load was the food's and the prayers' saved turns growing again by the load:
+    // 2x saved came back 4x, and the next save made the 4x the word - every load doubling what the last had left.
     public void Tick()
     {
         double now = Current();
-        if (now == _applied || _held > 0)
-            return;
-        if (!Gm.InGame)
+        bool inGame = Gm.InGame;
+        bool wasInGame = _wasInGame;
+        _wasInGame = inGame;
+        // The load edge first, a hold across it or not: the world's coming pins the rule without a rescale, and a
+        // hold must not leave the edge unpinned - the next tick would rescale what the world came with.
+        if (inGame && !wasInGame)
         {
             _applied = now;
             return;
         }
+        if (now == _applied || _held > 0 || !inGame)
+            return;
         if (_buffs < 0)
             _buffs = Gm.AssetGetIndex("c_buff");
         if (_buffs < 0)
             return;
         double ratio = now / _applied;
+        int stretched = 0;
         foreach (Instance effect in Instances.All(_buffs, true))
         {
             if (!effect.Exists)
@@ -142,7 +161,9 @@ public sealed class StatusLength
                 || DamagesByTurns(effect.Get("object_index").AsInt))
                 continue;
             effect["duration"] = Math.Round(duration.AsReal * ratio);
+            stretched++;
         }
+        // _context.Log($"Status length now {now:0.0#}x over {_applied:0.0#}x: {stretched} status effect(s) rescaled by {ratio:0.0#}.");
         _applied = now;
     }
 

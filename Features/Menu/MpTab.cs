@@ -24,13 +24,20 @@ public sealed class MpTab : UIScrollArea
     {
         ("menu.tip.reset"),
 
-        ("World", new[] {
+        ("Server", new[] {
+            // permission
             "containerMutex",
             "hostOnlySleep",
+            // combat
+            "allowTeamkill",
+            "playerInterceptProjectiles",
+            "dotForcesTurns",
+            "sharedIntel",
+            // turn
             "itemRetention",
             "turnMultiplier",
             "dayLength",
-            "statusLength"
+            "statusLength",
         }), (""),
 
         ("TurnOrder", new[] {
@@ -38,7 +45,6 @@ public sealed class MpTab : UIScrollArea
             "turnUiOffsetY",
             "turnUiScale",
             "turnDirection",
-            "dotForcesTurns"
         }), (""),
 
         ("Party", new[] {
@@ -48,7 +54,9 @@ public sealed class MpTab : UIScrollArea
             "partyOffsetX",
             "partyOffsetY",
             "partyScale",
-            // ("Nameplates"),
+        }), (""),
+
+        ("Nameplates", new[] {
             "name",
             "nameplateEnabled",
             "nameplateSize",
@@ -64,20 +72,19 @@ public sealed class MpTab : UIScrollArea
         ("Player", new[] {
             "hoverPlayerColor",
             "attackPlayerColor",
-            "sharedIntel",
-            "allowTeamkill",
-            "playerInterceptProjectiles",
             "showOtherPlayersLogs",
         }), (""),
         
         // ("Logs", new[] { 
-            // "showOtherPlayersLogs" 
         // }), (""),
 
         ("Hosting", new[] {
             "port",
             "maxPlayers",
         }), (""),
+
+        // ("Debug", new[] {
+        // }), (""),
     };
 
     // One entry of Sections: a header over the rows of its keys. The conversions let the array be written in

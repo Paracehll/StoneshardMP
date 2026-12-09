@@ -285,6 +285,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // One set of settlement situations - a fair, a pilgrimage, the economy: the host's.
         _situations = new SituationSync(context, _session, _join);
         _menu = new MultiplayerMenu(context, _session, settings, PlayerName, join, () => _join.Status, _slots, _roster, lobby);
+        // Our version line on the main menu's bottom-right, mirroring the one StoneForge injects at the
+        // bottom-left (VersionStamp).
+        new VersionStamp(context, context.Localization);
         // Dev tools for the mod's contributors (mod.json): Ctrl+Shift+M.
         _dev = new DevTools(context, new DevHooks
         {

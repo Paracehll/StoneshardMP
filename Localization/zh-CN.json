@@ -228,5 +228,7 @@
   "menu.versionStamp": "{0} 組建 {1}",
   "cart.ride": "{0} 正在搭馬車...",
   "map.you": "你",
-  "map.youPlus": "你 + {0}"
+  "map.youPlus": "你 + {0}",
+  "mapPlayerMarkerColor": "玩家地圖標示顏色",
+  "mapPlayerMarkerColor.tooltip": "世界地圖上玩家圖示的顏色。遊戲原色為黃色。"
 }

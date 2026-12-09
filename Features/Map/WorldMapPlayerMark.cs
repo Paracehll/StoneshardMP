@@ -14,6 +14,11 @@ public sealed class WorldMapPlayerMark : GameObject
         Sprite = "s_glmap_mark_Player";
     }
 
-    // The inherited Draw draws and clips the marker first; the name goes over it (not in place of it).
-    protected override void OnDraw(Instance self) => _players.DrawName(self);
+    // The inherited Draw draws and clips the marker first; the tint goes over it, the name over both (not in place
+    // of either).
+    protected override void OnDraw(Instance self)
+    {
+        _players.DrawTint(self);
+        _players.DrawName(self);
+    }
 }

@@ -210,6 +210,7 @@ public sealed class CombatSync
             EffectRefreshed(call);
         });
         session.On<UnitMovedPacket>(ReceiveMove);
+        session.On<PlayerMovedPacket>(ReceivePlayerMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
@@ -369,6 +370,10 @@ public sealed class CombatSync
     {
         if (!Owning || call.Args.Length < 1)
             return false;
+        // (Our own player's - or our summon's - attack on a stand-in isn't an enemy's to send to their game: it resolves
+        // here, as friendly fire - FriendlyFire's Combat.OnAttack sends its damage to the stand-in's player.)
+        if (IsOursDeep(call.Self))
+            return false;
         Instance target = Instance.Of(call.Args[0]);
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return false;
@@ -464,6 +469,19 @@ public sealed class CombatSync
     private void CoordinatesChanged(ScriptCall call)
     {
         Instance unit = call.Args.Length > 2 && !call.Args[2].IsUndefined ? Instance.Of(call.Args[2]) : call.Self;
+        // A movement spell (Planar Exchange, a Wormhole's teleport) moved a player's stand-in: tell that player to move
+        // their real character - wherever the spell ran (the owner's mark ticks on their machine, not the follower's).
+        if (_tracing > 0)
+        {
+            GmValue slot = unit.Get("mp_slot");
+            if (!slot.IsUndefined && unit.Get("mp_summon").IsUndefined)
+            {
+                Cell moved = Units.CellOf(unit);
+                _session.Send(new PlayerMovedPacket((short)moved.X, (short)moved.Y), slot.AsInt);
+                _context.Log($"Told player {slot.AsInt} their character was moved to {moved}");
+                return;
+            }
+        }
         if (_ourActions == 0)
         {
             if (_tracing > 0 && !OurPlayer.Instance.Equals(Handles.Kept(unit).Persist()))
@@ -546,6 +564,20 @@ public sealed class CombatSync
         unit["is_moving"] = true;
         Game.CallScript("scr_enemy_stop_animation", unit);
         _context.Log($"{from.Name} moved unit {move.UnitId} to {move.Cell}");
+    }
+
+    // Player: a movement spell swapped our stand-in in another player's game - our real character is moved to the cell our
+    // stand-in went to (a teleport, as the swap is).
+    private void ReceivePlayerMove(RemotePlayer from, PlayerMovedPacket move)
+    {
+        if (!_inSharedWorld() || !Gm.InGame)
+            return;
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
+            return;
+        Cell cell = move.Cell;
+        Game.CallScript("scr_invisible_teleport", player, cell.Center.X, cell.Center.Y);
+        _context.Log($"{from.Name} swapped us to {cell}");
     }
 
     // Owner: a follower's swap (Planar Exchange) put one of our units on a cell someone's on here - the other one it traded

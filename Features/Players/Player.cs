@@ -20,27 +20,32 @@ public sealed class Player : GameObject
 
     protected override void OnCreate(Instance self)
     {
-        // A direct o_enemy child has the unit machinery but no mob parameter record. Give it the game's harmless
-        // Caravan Dummy record first: that supplies every field the normal inspection UI expects (type, stats,
-        // resistances, icons, mobIndex, etc.) without inheriting the dummy object's context actions.
-        Units.SetRecord(self, "Caravan Dummy");
+        // A direct o_enemy child has the unit machinery but no mob parameter record. Give it a human NPC's record so it
+        // reads as a person with human bodyparts and is swappable - not the training dummy, which is itself un-swappable
+        // (Planar Exchange and Wormhole refuse it, "不行").
+        Units.SetRecord(self, "Alda");
         // o_enemy supplies the normal unit fields, collision and target shape. Keep this proxy passive - no AI, no
         // saves, no dialogue - and with enough local HP that nothing here can destroy it: its player's own game resolves
-        // what's done to them (CombatSync).
+        // what's done to them (CombatSync). It must still read as breakable (game's words: scr_can_be_broken) and be a
+        // normal enemy on its cell, or an arrow, a thrown item or an area spell skips it before damage is even worked
+        // out (scr_tile_get_instance passes Unbreakable enemies by). Auto-targeting is kept off it by TargetingSync, not
+        // by an is_player_enemy or NPC flag.
         self["ai_is_on"] = false;
         self["is_neutral"] = true;
+        self["is_player_enemy"] = false;
         // Enemies hostile to the player go for it as they would the player: it's in the game's "Player" faction list
-        // (the AI table's Player column), out of the dummy record's. An attack on it goes to its player's game.
+        // (the AI table's Player column), out of the record's. An attack on it goes to its player's game.
         Factions.Leave(self);
         self["subfaction_key"] = "Player";
+        self["faction_key"] = "Player";
         Factions.Join(self);
         self["is_ignored_by_enemies"] = false;
         self["can_speak"] = false;
         self["roomEntityIsSavable"] = false;
         self["name"] = "Player";
         self["desc"] = "Another player.";
-        self["Unbreakable"] = true;
-        self["can_broke"] = false;
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
         self["corpse_type"] = -4;

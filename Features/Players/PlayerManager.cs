@@ -288,7 +288,13 @@ public sealed class PlayerManager
         self["type"] = "Player";
         self["desc"] = "Another player.";
         self["ai_is_on"] = false;
+        // (Neutral, breakable, not Unbreakable: a swappable, hittable unit as a player is - friendly fire (#79). It
+        // stays passive through ai_is_on and being out of the turns, and unkillable through its HP and is_full_destroy.
+        // Auto-targeting is kept off it by TargetingSync.)
         self["is_neutral"] = true;
+        self["is_player_enemy"] = false;
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
         // (Enemies go for it as for the player - CombatSync: what they do to it goes to its player's game.)
         self["is_ignored_by_enemies"] = false;
         self["roomEntityIsSavable"] = false;
@@ -458,7 +464,7 @@ public sealed class PlayerManager
 
     private static void ApplyProfile(Instance unit, PlayerProfile? profile)
     {
-        for (int i = 0; i < PlayerProfile.ResistanceNames.Length; i++)
-            unit[PlayerProfile.ResistanceNames[i]] = profile?.Values[i] ?? 0;
+        for (int i = 0; i < PlayerProfile.AllNames.Length; i++)
+            unit[PlayerProfile.AllNames[i]] = profile?.Values[i] ?? 0;
     }
 }

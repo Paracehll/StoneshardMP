@@ -3,7 +3,7 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
-## Unreleased
+## 0.7.0
 
 - **Fixed: a crash when a second player entered Mannshire** ("Unable to find any instance for object index '-4'", in
   `o_village_standing`, #86). The smith works at a spot his room's setup gives him, and the copy of him in the second

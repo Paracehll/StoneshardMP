@@ -7,6 +7,8 @@ using StoneshardMP.Net;
 // The game's crime for hitting a town NPC - an attack, an arrow, a thrown item, damage the player dealt: every way in runs
 // it as the NPC.
 [assembly: HookScript(nameof(Scripts.scr_npc_attack_crime))]
+// The game's reading of an item put in the pockets, as a taking (its own may run beside ours - ChestSync's insertions).
+[assembly: HookScript(nameof(Scripts.scr_steal))]
 
 namespace StoneshardMP.Features.Crimes;
 
@@ -45,8 +47,38 @@ public sealed class CrimeSync
             Assaulted(call.Self);
             return false;
         });
+        Scripts.scr_steal.Before(context, call =>
+        {
+            SettledContainerMark(call.Self);
+            return false;
+        });
         session.On<AssaultPacket>(ReceiveAssault);
         session.On<AssaultWarningPacket>(ReceiveWarning);
+    }
+
+    // An item put in the pockets that the game marks as an owned container's ("HasOwner" 1: the game marks a loot
+    // window's items so as an owned container opens) is read as stolen the breath it lands there - rightly, where
+    // the mark came of a taking from that container, which runs while its window stands and either clears the mark
+    // (a container of the player's own) or makes the theft of it. Where no container window stands, no taking can
+    // have left the mark just now: one in the pockets then is ours - the words of a shared container bouncing an
+    // item of the player's back to them (ChestSync's) - and left as it is, the game reads the item's every later
+    // move as a theft from nothing: the town's crime, for moving what one owns. So where the item is the player's
+    // and no window stands, the mark is taken off, as the game's own reading of a taking from one's own clears it.
+    // (A mark on an item still in a window, or with a window up, is the game's own to read.)
+    private void SettledContainerMark(Instance slot)
+    {
+        if (!slot.Exists || !Instance.Of(slot.Get("owner")).Equals(Inventory.Owner))
+            return;
+        GmValue data = slot.Get("data");
+        if (data.IsUndefined || !Game.CallBuiltin("ds_exists", data, 1).AsBool)
+            return;
+        GmValue mark = Game.CallBuiltin("ds_map_find_value", data, "HasOwner");
+        if (mark.Kind != GmKind.Real || mark.AsInt != 1)
+            return;
+        if (Game.CallBuiltin("instance_exists", (int)GameObjectId.o_container).AsBool)
+            return;                             // (a loot window stands: the game's own reading runs - its rescue or its theft)
+        Game.CallBuiltin("ds_map_replace", data, "HasOwner", 0);
+        _context.Log($"Container {new InventoryItem(slot).Name}: an owned-container mark nothing stole was taken off (in the pockets, no window up)");
     }
 
     private bool Together => _session.Connected && _inSharedWorld() && Gm.InGame && _ownership.Role != AreaRole.Alone;

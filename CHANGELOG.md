@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a crash when a second player entered Mannshire** ("Unable to find any instance for object index '-4'", in
+  `o_village_standing`, #86). The smith works at a spot his room's setup gives him, and the copy of him in the second
+  player's game had none. A town NPC with no spot to work at now stands where it is instead.
+
 - **Fixed: Wormhole's runes and Seal of Insight's "Places of Power" tiles were neither visible nor usable to the other
   players** (#80). Both are the game's tile marks, which the ground-effects sync only knew the hazard kinds of (fire,
   acid, smoke, poison, blood, lava), so a follower never made them. They're now sent with the ground effects: a follower

@@ -722,6 +722,9 @@ public sealed class PlayerManager
             return;
         if (unit.IsCulled)
             CullingList.Release(unit);
+        // Its effects go before its passive skills (AreaUnits' Tidy - the game's own order for a death: an effect's
+        // Destroy may reach the skills, the torch's putting away does).
+        UnitEffects.RemoveAll(unit);
         KillPassiveSkills(unit);
         Units.Remove(unit);
     }

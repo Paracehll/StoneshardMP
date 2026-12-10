@@ -41,8 +41,10 @@ releases them: the release workflow titles that section with the version, sets i
   the player's real defensive stats (their dodge, protection, block, crit avoidance, added to the profile sent between
   games), so an attack on it resolves in the attacker's game with the target's real armour, dodge and block counted; the
   damage it did - already after all of that - goes to the target's game (a new packet), which takes it off their real
-  character. Left with none, the game's death runs for them as any death does. Protocol 49, so every player needs this
-  version.
+  character. Left with none, the game's death runs for them as any death does. A movement spell that moves another player's
+  stand-in (Planar Exchange, Wormhole) moves that player too.
+
+- **Protocol 53**: new effect, beam, decal and friendly-fire messages, so every player needs this version.
 
 - **Added: the multiplayer settings have a tab of their own in the game's Settings menu** (Esc -> Settings), next to
   the game's own tabs, as UI+ adds its "UI+": your name and name tags, party frames, and the host's port and player

@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the coachman ride's reach showed around everyone but the one talking to the coachman.** The reach drew
+  from the talk each other player was in, so the talker's own game - the one where the ride gets paid - never saw
+  it. It draws around us too now, from our own conversation (a trade with him or a listener's window draws none:
+  no ride being arranged by those).
 - **Fixed: a trade window whose trader was gone stopped the game** ("Unable to find instance for object index
   123807", in scr_is_buying). The window's refresh takes its trader's buy rules with no instance_exists to ask
   first, and the roster's word, a death or the floor's end can take the trader while the window stands - the

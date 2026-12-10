@@ -185,6 +185,10 @@ public sealed class PlayerManager
     /// (TalkSync): the coachman ride's range draws around whoever's talking to the coachman.</summary>
     public Func<int, Instance?>? TalkingDialogue { get; set; }
 
+    /// <summary>What our own conversation is with - a talk, not a trade, and not a listener's window - or null if we
+    /// aren't in one (TalkSync): the coachman ride's range draws around us too, while we're the one talking.</summary>
+    public Func<Instance?>? OurDialogue { get; set; }
+
     /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
     /// another player's on.</summary>
     public Func<bool> OwnsArea { get; set; } = () => false;
@@ -644,6 +648,11 @@ public sealed class PlayerManager
                 }
                 catch (Exception e) { _logOnce("nameplates", e); }
             }
+            // Ours: the other games see the reach around the talker (above); our own talk draws it here too -
+            // around us, as OurDialogue has it (a listener's window is no talk of ours: no range then).
+            if (OurDialogue?.Invoke() is { } ours && CartRide.IsCoachman(ours)
+                && OurPlayer.State() is { Visible: true } mine)
+                DrawReach(mine.CellX, mine.CellY);
         }
         catch (Exception e) { _logOnce("nameplates", e); }
     }
@@ -712,8 +721,13 @@ public sealed class PlayerManager
         if (TalkingDialogue?.Invoke(view.Player.Slot) is not { } npc || !CartRide.IsCoachman(npc)
             || view.Player.State is not { } state)
             return;
-        double x1 = (state.CellX - CartRide.Reach) * Cell.Size, y1 = (state.CellY - CartRide.Reach) * Cell.Size;
-        double x2 = (state.CellX + CartRide.Reach + 1) * Cell.Size, y2 = (state.CellY + CartRide.Reach + 1) * Cell.Size;
+        DrawReach(state.CellX, state.CellY);
+    }
+
+    private void DrawReach(int cellX, int cellY)
+    {
+        double x1 = (cellX - CartRide.Reach) * Cell.Size, y1 = (cellY - CartRide.Reach) * Cell.Size;
+        double x2 = (cellX + CartRide.Reach + 1) * Cell.Size, y2 = (cellY + CartRide.Reach + 1) * Cell.Size;
         // (The draw state is the game's while this layer draws: the rectangles set it - put it back.)
         double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
         int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;

@@ -225,7 +225,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
             () => _serverRules.DayLength, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
-        // over their own as the host's "Status length" says, stretched or shrunk again when it changes in play.
+        // over their own as the host's "Status length" says - the players now, when the multiplier is automatic -
+        // stretched or shrunk again when it changes in play.
         _statusLength = new StatusLength(context, () => _serverRules.StatusLength);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;

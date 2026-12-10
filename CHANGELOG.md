@@ -17,6 +17,17 @@ releases them: the release workflow titles that section with the version, sets i
   is the game's own -4 "none", and reading a place off that stopped the turn. The smith and his son now work
   where they stand: their work, their second spot and - when no door of theirs is here to be sent to - their
   turning target are themselves.
+- **The statuses' length follows the party again, the day's length's way** - "Turn multiplier" automatic, both
+  lengths are the count of players in the world now (with three, x3: a 1440-turn blessing lasts 4320 turns), the
+  players written into the "Status length" setting itself as the session's size moves, what the slider held kept
+  for Manual and given back when the multiplier is turned off or the session is over - and out to every screen
+  with the host's word, as the day's length travels. Where the party's coming and going once made every status on
+  every screen double, the word the rule stretches with is read at the tick alone now, and the tick that rescales
+  what's on is the one that moves it - one atomic step, so a status made the frame a player joins is stretched by
+  the old word and rescaled by the share to the new, once, never both (the whole rule again over what it had
+  already stretched was the doubling in flight). And a refresh that remakes what's on with the turns it already
+  has (scr_effect_update passing its own current duration) is told from a fresh application now, as the making and
+  the extending already were - the last path a remaining turn count could take the whole rule again.
 - **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
   "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
   transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell

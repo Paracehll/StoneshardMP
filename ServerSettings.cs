@@ -89,21 +89,23 @@ public sealed class ServerSettings
         _statusLength.Changed += _ => RuleChanged();
         _turnMultiplier.Changed += _ =>
         {
-            // (Into automatic, what the day's slider holds is kept for Manual to find again; out of it, back it
-            // goes - before the change is put out, so the one packet carries the restored value with the mode.)
+            // (Into automatic, what the two sliders hold is kept for Manual to find again; out of it, back it
+            // goes - before the change is put out, so the one packet carries the restored values with the mode.)
             if (AutomaticLengths)
             {
                 if (!_keeping)
                 {
                     _keptDayLength = _dayLength.Value;
+                    _keptStatusLength = _statusLength.Value;
                     _keeping = true;
                 }
             }
             else if (_keeping)
             {
                 _dayLength.Value = _keptDayLength;
+                _statusLength.Value = _keptStatusLength;
                 _keeping = false;
-                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}.");
+                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
             }
             RuleChanged();
         };
@@ -158,7 +160,7 @@ public sealed class ServerSettings
     private bool AutomaticLengths => _turnMultiplier.Value == Automatic;
 
     // What the two lengths were before automatic took them over, kept for Manual to find again.
-    private double _keptDayLength;
+    private double _keptDayLength, _keptStatusLength;
     private bool _keeping;
 
     // How many turns a day takes, over the game's own 2880 (TurnTime scales each world turn's 30 seconds by it):
@@ -167,8 +169,8 @@ public sealed class ServerSettings
     public double DayLength => _dayLength.Value;
 
     // How many turns the long-lasting statuses (food, prayers, drugs, medicines, training, the sleep's vigor...)
-    // take, over their own (StatusLength): the same, so a meal feeds everyone alike - and stretches with the day
-    // when the multiplier is automatic, the players now.
+    // take, over their own (StatusLength): the same as the day's length - a meal feeds everyone alike, and
+    // stretches with the day when the multiplier is automatic, the players now what the setting itself holds.
     public double StatusLength => _statusLength.Value;
 
     // How much of what players sense is shared ("Shared intel"): 0 none, or 1 partial - the game's "?" over what
@@ -243,12 +245,12 @@ public sealed class ServerSettings
             _hostOnlySleep.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
-    // the settings' own Changed says so). The host's automatic day length rides here: the players now written into
-    // the day's setting as the session's size moves - what was there first kept for Manual, and given back when the
-    // session is over (the rules ours again) or automatic is off. The statuses' length is the host's own word at
-    // every moment: it rode the players once, and every join and leave re-stretched every status on every screen -
-    // a client's fresh vigor doubling as a map was crossed. A client leaves its sliders as the host's word put
-    // them (Sync) while the session stands.
+    // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into
+    // both settings as the session's size moves - what was there first kept for Manual, and given back when the
+    // session is over (the rules ours again) or automatic is off. A join and a leave is a change of the statuses'
+    // length then (the status-length rule rescales the ones on by the share between the words), and the word out
+    // to the others carries the players in it, as the day's does. A client leaves its sliders as the host's word
+    // put them (Sync) while the session stands.
     public void Tick()
     {
         if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
@@ -257,20 +259,27 @@ public sealed class ServerSettings
             if (!_keeping)
             {
                 _keptDayLength = _dayLength.Value;
+                _keptStatusLength = _statusLength.Value;
                 _keeping = true;
-                _log($"Turn multiplier: automatic - the day's length follows the players in the world (x{players} now).");
+                _log($"Turn multiplier: automatic - the day's length and the statuses' follow the players in the world (x{players} now).");
             }
             if (_dayLength.Value != players)
             {
                 _dayLength.Value = players;
                 _log($"Automatic day length now x{players}: {players} in the world - a day of {2880 * players} turns to each player.");
             }
+            if (_statusLength.Value != players)
+            {
+                _statusLength.Value = players;
+                _log($"Automatic status length now x{players}: {players} in the world - a 1440-turn blessing lasts {1440 * players} turns.");
+            }
         }
         else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))
         {
             _dayLength.Value = _keptDayLength;
+            _statusLength.Value = _keptStatusLength;
             _keeping = false;
-            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}.");
+            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
         }
         // (The events might be missed - the settings' own Changed says so, but a look costs nothing: a divergence
         // is a change the same as a drag. Either way the word waits for the value to stand, then goes once.)

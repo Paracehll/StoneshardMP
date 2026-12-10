@@ -11,27 +11,46 @@ using StoneForge;
 
 namespace StoneshardMP.Features.Clock;
 
-// How many turns the long-lasting statuses take, over their own: the host's "Status length" rule (ServerSettings).
-// The game's statuses are made with a number of turns each - a road altar's blessing 1440, the sleep's vigor 80 to
-// 1500, a drug's or a training's or a medicine's its own - and this multiplies that as each is made, refreshed or
+// How many turns the long-lasting statuses take, over their own: the host's "Status length" rule (ServerSettings)
+// - automatic, the players in the world now what the setting itself holds, as the day's length is. The game's
+// statuses are made with a number of turns each - a road altar's blessing 1440, the sleep's vigor 80 to 1500, a
+// drug's or a training's or a medicine's its own - and this multiplies that as each is made, refreshed or
 // extended: at 2, every blessing, meal, drug, training and artifact's effect on anyone lasts twice as many turns.
 // A change of the rule in play stretches or shrinks the ones already on by the same share (1 to 2 doubles what's
-// left of every one of them), so a status made under the old rule comes out as if it had been made under the new.
+// left of every one of them), so a status made under the old rule comes out as if it had been made under the new
+// - and a join or a leave of the party is such a change, by the share, never the whole rule over what's on.
 // Only the long ones: a status of under 60 turns - the fight's stances, stuns, bleeds and poisons - is as the game
 // has it, and anything that damages by the turn is too (its ticks aren't for stretching), whatever its length.
-// A save's effects come back with the turns they were saved with - the rule's word already in them (is_load at their
-// making, and no rescale at the load: only a change of the rule while play goes on touches the ones already on).
+// A save's effects come back with the turns they were saved with - the rule's word of that time in them (is_load at
+// their making). That word is recorded in the character data (so it goes wherever the character does: our saves, a
+// client's character kept by the host, a checkpoint), and a load rescales what came by the share between it and the
+// rule as it is now.
+// The word the hooks stretch with is the word as the last tick applied it, not the live one, and the tick that
+// rescales what's on is the one that moves the word: one atomic step, so a status made the frame a change arrives
+// is stretched by the old word and rescaled by the share to the new - once, never both (the whole rule again over
+// what it had already stretched was the doubling a join or a leave in flight gave).
 public sealed class StatusLength
 {
     // From here up, a status counts as long-lasting: the sleep's vigor at its shortest (80) is the least of the
     // family; the fight's own - stances, stuns, bleeds, poisons - lives under it.
     private const int LongDuration = 60;
+    // The character data's key for the rule its effects' turns were last stretched by.
+    private const string RecordKey = "mpStatusLength";
+    // Set on an effect once rescaled: it stays one of the long ones even if shrunk under LongDuration (loaded alone,
+    // before the others are back), so it's stretched back when they are.
+    private const string LongMark = "mpLongStatus";
+    // How many frames with no room change before a load's effects are taken to be all there.
+    private const int SettleFrames = 30;
 
     private readonly Func<double> _statusLength;
-    // The rule as it was last applied: a change rescales by the share between the two.
+    // The rule as it was last applied: the word the hooks stretch with, and the word the ones on carry - a change
+    // rescales by the share between it and the live rule, and moves it (both at once, at the tick).
     private double _applied;
     // Whether a world was up the frame before: the edge into one is a save's (or a new game's) load.
     private bool _wasInGame;
+    // A load under way, and the settled frames it has had: its recorded word is read, not written over, till then.
+    private bool _loading;
+    private int _settled;
     private readonly ModContext _context;
     // The game's one object every effect descends from (c_buff), for sweeping them all on a change.
     private int _buffs = -2;
@@ -45,37 +64,53 @@ public sealed class StatusLength
     {
         _context = context;
         _statusLength = statusLength;
-        _applied = Current();
+        _applied = Math.Max(1.0, statusLength());
         Scripts.scr_effect_create.Before(context, Stretch);
         Scripts.scr_effect_update.Before(context, StretchRefresh);
         Scripts.scr_modifier_change.Before(context, StretchModifier);
+        // (A load in place may never leave the game: the save being read says so too.)
+        SaveData.OnLoaded(context, _ => BeginLoad());
+    }
+
+    private void BeginLoad()
+    {
+        if (_loading)
+            return;
+        _loading = true;
+        _settled = 0;
     }
 
     /// <summary>Holds the rule off while it's held: the durations the mod puts on inside the hold are the world's
     /// word already (another game's, the rule's work done where they were made) - not to stretch again.</summary>
     public static IDisposable Hold() => new HoldScope();
 
-    // The rule now, as the host has it (1, the game's own, at the least).
-    private double Current() => Math.Max(1.0, _statusLength());
+    // The rule the hooks stretch with: the word as the last tick applied it (1, the game's own, at the least) -
+    // not the live one. The live word is read at the tick alone, which rescales what's on and moves the word in
+    // the one step: a fresh making between a change arriving and its tick stretches by the old word and the tick
+    // rescales it by the share - once, to where a making under the new word would have put it. Stretched by the
+    // new word there and then, the same tick would have multiplied the share over it again.
+    private double Current() => _applied;
 
     // The turns of an effect being made (scr_effect_create(effect, duration, ...)), stretched by the rule.
     private bool Stretch(ScriptCall call)
     {
-        if (_held > 0 || call.Args.Length < 2 || Current() == 1)
-            return false;
-        double duration = call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : -1;
-        // (A load's effects carry the turns they were saved with - the rule's word already in them.)
-        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
-            return false;
         // (The load's word is the game's is_load, at its eighth argument - and it comes as the game's true or false,
         // a boolean, not a number: read as a real only, it read as nothing, and every load's word was taken for a
         // fresh making and stretched - which was the statuses doubling again on every reload into the world.)
+        // (Looked at first: a load at 1x of a save made at 2x has to be noticed too.)
         bool isLoad = call.Args.Length > 7 && call.Args[7].Kind is GmKind.Real or GmKind.Bool && call.Args[7].AsBool;
+        if (isLoad)
+            BeginLoad();
+        if (isLoad || _held > 0 || call.Args.Length < 2 || Current() == 1)
+            return false;
+        double duration = call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : -1;
+        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
+            return false;
         // (A remake of what's on - the game's buff trigger and buff change remake an effect with its own current
         // duration as a room or a location loads - isn't a fresh application either: stretching it again was the
         // doubling every enter and exit of a map gave a client's statuses.)
         bool remake = RemakeOfWhatIsOn(call, 2, 0, duration);
-        if (isLoad || remake)
+        if (remake)
             return false;
         call.Args[1] = duration * Current();
         return false;
@@ -92,13 +127,18 @@ public sealed class StatusLength
         return UnitEffects.On(target).Exists(effect => effect.Object == obj && Math.Abs(effect.Duration - duration) < 0.5);
     }
 
-    // The turns an effect is refreshed to (scr_effect_update(effect, target, duration, ...)), stretched by the rule.
+    // The turns an effect is refreshed to (scr_effect_update(effect, target, duration, ...)), stretched by the
+    // rule - unless the call remakes what's on with the turns it already has, the rule's word already in them:
+    // the game's refresh of what's on passing its own current duration, the rule over it again was what's left
+    // multiplied by the whole rule anew (the making and the extending tell the same remake away).
     private bool StretchRefresh(ScriptCall call)
     {
         if (_held > 0 || call.Args.Length < 3 || Current() == 1)
             return false;
         double duration = call.Args[2].Kind == GmKind.Real ? call.Args[2].AsReal : -1;
         if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
+            return false;
+        if (RemakeOfWhatIsOn(call, 1, 0, duration))
             return false;
         call.Args[2] = duration * Current();
         return false;
@@ -127,25 +167,64 @@ public sealed class StatusLength
     // A change of the rule in play: the long, turn-less statuses on stretch or shrink by the share between the two
     // (they're swept off every unit there is - culled ones too, off screen as they are). Out of the game there's
     // nothing on, so no rescale there - the coming of a world pins the rule instead.
-    // Coming into a world is never a change: what's on came whole from its save - the rule's word as it stood when
-    // it was saved (and what a new game makes is made under the rule as it stands now) - so the load pins the word
-    // without a rescale. Rescaling a load was the food's and the prayers' saved turns growing again by the load:
-    // 2x saved came back 4x, and the next save made the 4x the word - every load doubling what the last had left.
+    // Coming into a world, what's on carries the word it was saved under (Recorded), which needn't be the one in force
+    // now (a host loads alone, the others not back yet). So the load takes the recorded word as the applied one, and
+    // once its effects are all there the ordinary rescale maps them to now's. No record (a new game, or a save from
+    // before it): the rule as it stands.
     public void Tick()
     {
-        double now = Current();
-        bool inGame = Gm.InGame;
-        bool wasInGame = _wasInGame;
-        _wasInGame = inGame;
-        // The load edge first, a hold across it or not: the world's coming pins the rule without a rescale, and a
-        // hold must not leave the edge unpinned - the next tick would rescale what the world came with.
-        if (inGame && !wasInGame)
+        // The rule as it lives now (the host's word, the round multiplier over it) - the tick alone reads it, and
+        // a change of it rescales what's on and moves the stretching word in the one step (Current).
+        double now = Math.Max(1.0, _statusLength());
+        if (!Gm.InGame)
         {
-            _applied = now;
+            _wasInGame = false;
+            _loading = false;
             return;
         }
-        if (now == _applied || _held > 0 || !inGame)
-            return;
+        if (!_wasInGame)
+        {
+            _wasInGame = true;
+            BeginLoad();
+        }
+        bool changing = Rooms.IsChanging || Gm.InstanceExists(GameObjectId.o_smoothRoomChanger);
+        if (_loading)
+        {
+            if (changing)
+            {
+                _settled = 0;
+                return;
+            }
+            // (At once, so a making before the effects have settled stretches by the same word they carry.)
+            if (_settled == 0)
+                _applied = Recorded() ?? now;
+            if (++_settled < SettleFrames)
+                return;
+            _loading = false;
+        }
+        if (now != _applied && _held == 0)
+            Rescale(now);
+        if (!changing)
+            Record();
+    }
+
+    // The word the character data was saved under; null if it has none.
+    private static double? Recorded()
+        => Game.Global["characterDataMap"].AsDsMap is { Exists: true } character && character.Has(RecordKey)
+            && character[RecordKey] is { Kind: GmKind.Real } word
+            ? Math.Max(1.0, word.AsReal)
+            : null;
+
+    // The applied word kept in the live character data, so any save of it carries it.
+    private void Record()
+    {
+        if (Game.Global["characterDataMap"].AsDsMap is { Exists: true } character)
+            character[RecordKey] = _applied;
+    }
+
+    // What's on stretched or shrunk from the applied word to the new one, which becomes the applied.
+    private void Rescale(double now)
+    {
         if (_buffs < 0)
             _buffs = Gm.AssetGetIndex("c_buff");
         if (_buffs < 0)
@@ -157,10 +236,12 @@ public sealed class StatusLength
             if (!effect.Exists)
                 continue;
             GmValue duration = effect.Get("duration");
-            if (duration.Kind != GmKind.Real || duration.AsReal < LongDuration
+            if (duration.Kind != GmKind.Real
+                || duration.AsReal < LongDuration && effect.Get(LongMark).Kind != GmKind.Real
                 || DamagesByTurns(effect.Get("object_index").AsInt))
                 continue;
             effect["duration"] = Math.Round(duration.AsReal * ratio);
+            effect[LongMark] = 1;
             stretched++;
         }
         // _context.Log($"Status length now {now:0.0#}x over {_applied:0.0#}x: {stretched} status effect(s) rescaled by {ratio:0.0#}.");

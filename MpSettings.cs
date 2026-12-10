@@ -77,6 +77,7 @@ public sealed class MpSettings
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
+    public ToggleSetting ContainerMutex { get; }
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and

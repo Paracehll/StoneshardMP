@@ -42,6 +42,17 @@ public sealed class MerchantSync
         context.OnCode("gml_Object_o_trade_inventory_Other_13", after: (window, _) => Closed(window));
         // (An NPC set up in our world: one we were sent before it was here.)
         context.OnCode("gml_Object_o_NPC_Alarm_1", after: (npc, _) => Made(npc));
+        // (A trade window whose trader is gone - taken by the roster's word, a death, the floor's end - closes
+        // itself rather than trade on with a corpse: the window closes the game's own way at its next draw.)
+        context.OnCode("gml_Object_o_trade_inventory_Draw_0", before: TraderGone);
+        // (And the window's own close - the Esc word, the floor's end - reads the trader as it goes, where the
+        // vanilla close never had a trader already gone to read: its item dimming takes the trader's buy rules
+        // (scr_is_buying(o_trade_inventory.owner), user event 2) with no instance_exists to ask first, and the game
+        // stopped there: "Unable to find instance for object index 123807"; its stock save-back (user event 3) asks
+        // the trader for its trade_list after. Both skip when the trader names no live instance, and the owner is
+        // let go (-4) as they do - the destroy's own last word (with (owner) is_dialog = false) reads it too.)
+        context.OnCode("gml_Object_o_trade_inventory_Other_12", before: TraderGoneSkip);
+        context.OnCode("gml_Object_o_trade_inventory_Other_13", before: TraderGoneSkip);
         // (A trade only with a trader at work. The state is the owner's word of them, come with the roster - the
         // game's own word of a trader off duty is that they're not here to trade with, and in vanilla it holds for
         // free: their stall is where they stand. A copy stands where the roster put it for ever, and its time of
@@ -61,6 +72,35 @@ public sealed class MerchantSync
     }
 
     public void Clear() => _pending.Clear();
+
+    // Whether the trade window's trader names no live instance: none at all (-4, undefined), or one that's gone.
+    private static bool TraderIsGone(Instance window)
+        => window.IsNone || !window.Exists
+        || Instance.Of(window.Get("owner")) is not { IsNone: false } trader || !trader.Exists;
+
+    // A trade window's draw, with no trader to trade with: the window closes - the game's own way, its destroy
+    // (the children taken down, its Esc entry off, the trader told the talk is over) with the owner let go first -
+    // and the draw is skipped.
+    private bool TraderGone(Instance window, Instance _)
+    {
+        if (!TraderIsGone(window))
+            return false;
+        window.Set("owner", -4);
+        window.Destroy();
+        _context.Log("A trade window's trader is gone - it closed");
+        Game.CallScript("scr_actionsLogAddMessage", default, "The trader is gone.");
+        return true;
+    }
+
+    // The close's read of a trader that isn't there, skipped: nothing to buy by its rules, nothing to save back to
+    // it. The owner is let go as the read is skipped, for the destroy that follows the close.
+    private bool TraderGoneSkip(Instance window, Instance _)
+    {
+        if (!TraderIsGone(window))
+            return false;
+        window.Set("owner", -4);
+        return true;
+    }
 
     private bool Ready => _session.Connected && _inSharedWorld() && SaveData.Available;
 

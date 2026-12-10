@@ -5,6 +5,18 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a trade window whose trader was gone stopped the game** ("Unable to find instance for object index
+  123807", in scr_is_buying). The window's refresh takes its trader's buy rules with no instance_exists to ask
+  first, and the roster's word, a death or the floor's end can take the trader while the window stands - the
+  vanilla close never had a trader already gone to read. Such a window closes itself now (the game's own way,
+  with a word in the log), and its close skips the two reads of a trader that isn't there - the buy rules and
+  the stock save-back.
+- **Fixed: Mannshire's smith stopped the game at his work** ("Unable to find instance for object index -4"). His
+  work routine turns him to where his work stands without asking whether it's there, and an NPC without its
+  room's setup - a copy made for another player's game, or one a room built anew left behind - has none: his work
+  is the game's own -4 "none", and reading a place off that stopped the turn. The smith and his son now work
+  where they stand: their work, their second spot and - when no door of theirs is here to be sent to - their
+  turning target are themselves.
 - **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
   "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
   transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell

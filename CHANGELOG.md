@@ -5,6 +5,24 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a story a client joined late was none of its - the winery's stolen wine's confrontation could never be
+  had.** A client that makes its own new character (no character of its in the save the host keeps) gets none of the
+  world's quest state: the quests started before it joined were started with no shared call to tell it, and
+  QuestSync only shares what's called while everyone's in. Its quest triggers and dialogue conditions read its own
+  empty state - the stolen wine's camp trigger destroyed itself there, so there was no dialogue at the camp to
+  answer, and the confrontation with the thief (host-driven or not) could never be joined. Now a client in the
+  world asks for the world's story (QuestStatePacket) and the host sends its quests (questsDataMap) and the quest
+  book's list (journalDataMap) as they stand: the client takes them over, and every quest change from then is a
+  shared call, as it was.
+- **Fixed: a story fight a dialogue started never began on a follower's screen.** The game's dialogue fights - the
+  winery's stolen wine and its confrontation with the thief at the camp, and every script like it - run
+  scr_npc_transition_to_enemy, then scr_stateAttackAbs, on the talking player's copy of the NPC. On the place's
+  owner that is the real unit and works; on a follower the copy's AI is off, and the transition refuses a unit
+  without AI outright - the call, and with it the whole fight, came to nothing: the NPC stayed friendly on the
+  owner's screen and the follower's player stood in no battle the game counted. A follower's ask on one of the
+  owner's copies now goes to the owner (UnitEnemyStatePacket), which runs it on the real unit as the game would
+  have - the transition, then the attack state, in the order they were asked - and the roster carries the fight it
+  makes back to every game here, as any battle's.
 - **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
   "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
   transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell

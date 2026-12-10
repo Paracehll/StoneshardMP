@@ -102,6 +102,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private LootSync _loot = null!;
     private GatherSync _gather = null!;
     private QuestSync _quests = null!;
+    private QuestStateSync _questState = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
@@ -293,6 +294,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapPlayers = new WorldMapPlayers(context, _session, settings, context.Localization, () => _join.InSharedWorld);
         // One story: quest steps, reputation, dialogue and location flags, crime records; quest items held by anyone.
         _quests = new QuestSync(context, _session, _join);
+        // The story a joining client's own new character has none of: the world's quests as they stand, and its book.
+        _questState = new QuestStateSync(context, _session, _join);
         // One set of contracts: the host's, kept alike, with deadlines on the host's clock.
         _contracts = new ContractSync(context, _session, _join, _quests);
         // One set of settlement situations - a fair, a pilgrimage, the economy: the host's.
@@ -445,6 +448,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "map markers", _markers.Tick);
             Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);
             Profiler.Measure(_context, "quests", _quests.Tick);
+            Profiler.Measure(_context, "quest state", _questState.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);
             Profiler.Measure(_context, "frame log", _frameLog.Tick);

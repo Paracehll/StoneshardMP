@@ -17,6 +17,9 @@ internal sealed class MarkStrikes
     private static ModContext? _context;
     private static bool _striking;
 
+    // A strike replay is running (its ask to fight back is this replay's own to have, the owner's).
+    internal static bool Striking => _striking;
+
     public MarkStrikes(ModContext context)
     {
         _context = context;

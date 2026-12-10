@@ -147,6 +147,8 @@ public static class PacketCodec
             HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
             StatusesClearPacket.PacketId => StatusesClearPacket.Read(ref reader),
             NpcDataPacket.PacketId => NpcDataPacket.Read(ref reader),
+            UnitEnemyStatePacket.PacketId => UnitEnemyStatePacket.Read(ref reader),
+            QuestStatePacket.PacketId => QuestStatePacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

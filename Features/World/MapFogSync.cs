@@ -18,7 +18,9 @@ namespace StoneshardMP.Features.World;
 // they played together is put together too (#46).
 // The paper map the same way (global.globalmapPaperGrid: what the world map draws as charted - a map read, a region a
 // quest shows, the land walked): a client reading a map charted it for itself only, and the host had to read one to
-// share it, then load again (#77, #62).
+// share it, then load again (#77, #62). Points of interest complete the exploration: QuestSync shares their isOpen and
+// rumour fields as they change, and WorldSync's copy for a newcomer includes every saved tile, so their existing
+// discoveries and rumours arrive with it rather than needing a second, competing snapshot here.
 public sealed class MapFogSync
 {
     // (Who's in the world looked at this often - and what we've just uncovered sent at most this often.)

@@ -47,28 +47,28 @@ public sealed class MpSettings
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
-    // Teamkill: when on, another player is a target like any enemy - what one of us does to them (a swing, a shot,
-    // a spell, a throw) is resolved against their stand-in here and sent to their game (CombatSync), and their doing
-    // to us is taken when it arrives. When off (the default) nobody's harmed - but the movement spells that trade
-    // places (Wormhole, Planar Exchange) still take them. Auto-targeting never locks onto players either way.
-    public ToggleSetting AllowTeamkill { get; }
+    // Teamkill, one rule in three levels (the choice's options, in the order ServerSettings reads them): 0 none -
+    // nobody's harmed, and a shot in flight passes a player standing on its line of fire by (TargetingSync filters
+    // us from the scan that picks such targets); 1 players block projectiles - still nobody's harmed by a swing, a
+    // spell or a throw, but a shot in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player on
+    // its line as its target, as it does any unit; 2 enable teamkill - another player is a target like any enemy:
+    // what one of us does to them (a swing, a shot, a spell, a throw) is resolved against their stand-in here and
+    // sent to their game (CombatSync), and their doing to us is taken when it arrives - with the shots of level 1
+    // taken too. The levels take one another in: 2 implies 1 implies 0's harmlessness. None is the default. The
+    // movement spells that trade places (Wormhole, Planar Exchange) take a player at every level, and auto-targeting
+    // never locks onto one.
+    public ChoiceSetting AllowTeamkill { get; }
 
     // The colour attacking a player wears: the attack highlight on a stand-in under the cursor and the attack
-    // cursor over them, while "Allow teamkill" makes them attackable (PlayerManager draws it, PlayerCursor tints
+    // cursor over them, while the teamkill rule's top level makes them attackable (PlayerManager draws it, PlayerCursor tints
     // it). A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on
     // a slider and previewed beside it (ColorSetting), the game's own attack red by default.
     public ColorSetting AttackPlayerColor { get; }
 
     // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while
-    // "Allow teamkill" keeps them unharmed - whoever the player is. A local, visual setting, as the attack
+    // the teamkill rule keeps them unharmed - whoever the player is. A local, visual setting, as the attack
     // colour above is: white by default.
     public ColorSetting HoverPlayerColor { get; }
-
-    // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
-    // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
-    // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
-    // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
-    public ToggleSetting PlayerInterceptProjectiles { get; }
 
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
@@ -173,10 +173,13 @@ public sealed class MpSettings
 
         // Logging settings
         ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), false, texts.Get("showOtherPlayersLogs.tooltip"));
-        AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
+        // (The options' order is the rule's meaning: 0 none, 1 players block projectiles, 2 enable teamkill -
+        // ServerSettings reads the index.)
+        AllowTeamkill = Server(settings.Choice("teamkill", texts.Get("teamkill"),
+            new[] { texts.Get("teamkill.none"), texts.Get("teamkill.block"), texts.Get("teamkill.on") },
+            defaultIndex: 0, texts.Get("teamkill.tooltip")));
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
         HoverPlayerColor = new ColorSetting(settings.Number("hoverPlayerColor", texts.Get("hoverPlayerColor"), 0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("hoverPlayerColor.tooltip")));
-        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), false, texts.Get("playerInterceptProjectiles.tooltip")));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
@@ -216,10 +219,9 @@ public sealed class MpSettings
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
-        _byKey["allowTeamkill"] = AllowTeamkill;
+        _byKey["teamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["hoverPlayerColor"] = HoverPlayerColor;
-        _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;

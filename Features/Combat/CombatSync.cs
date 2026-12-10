@@ -112,7 +112,7 @@ public sealed class CombatSync
     private readonly FrameLogSync _frameLog;
     private readonly SoundSync _sounds;
     private readonly Func<bool> _inSharedWorld;
-    // Whether an attack or a spell that reaches another player may harm them (the "Allow teamkill" setting).
+    // Whether an attack or a spell that reaches another player may harm them (the teamkill rule's top level).
     // Off, our harm on a stand-in is refused before it's even worked out: no damage calculated, no number, and
     // no plain damage taken - only the movement spells still take them, and a status or damage another player
     // sends is refused on arrival. On, both go to their game as packets.

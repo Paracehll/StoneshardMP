@@ -74,7 +74,7 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
-    // Whether harming another player is on offer: the host's "Allow teamkill" on. A player's stand-in is a target
+    // Whether harming another player is on offer: the teamkill rule's top level on. A player's stand-in is a target
     // like any enemy while it is - what one of us does to it is resolved here and sent to their game (CombatSync) -
     // and merely hovered while it isn't (Draw, PlayerCursor read the same).
     private readonly Func<bool> _allowTeamkill;
@@ -157,7 +157,7 @@ public sealed class PlayerManager
     /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
     public string ObjectName => _object.ObjectName;
 
-    // Whether harming another player is on offer right now: the host's "Allow teamkill" on. The attack itself sits
+    // Whether harming another player is on offer right now: the teamkill rule's top level on. The attack itself sits
     // behind nothing else (CombatSync's to resolve and send); Draw and PlayerCursor read the same to show a stand-in
     // as attackable while it's on, and merely hovered while it's off.
     internal bool MayAttackPlayers => _allowTeamkill();

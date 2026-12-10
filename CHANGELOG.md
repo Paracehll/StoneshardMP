@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
+  "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
+  transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell
+  or a throw, but a shot in flight may take a player on its line of fire as its target; enable teamkill - players
+  are targets like any enemy, taking the projectiles of the level before with it. The host's-rules packet carries
+  the level where the two booleans were (protocol 72: mismatched games refuse each other); the two booleans the
+  game reads (PlayerManager, CombatSync, TargetingSync) are read off the choice as its levels.
 - **Fixed: a ranged attack on a chosen player was swung onto the nearest enemy.** The ranged attack is a skill of its
   own in the game's eyes (o_skill_attack_mode_shot), and its pre-shot event runs the aim through the target validate -
   where TargetingSync's repair read the answer "one of ours" as the game's own pick and, the shot skill being a skill,

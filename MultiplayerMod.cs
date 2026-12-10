@@ -118,14 +118,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
-        // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
-        // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
-        // the two lengths and their mode (automatic by the players now, or manual), how much of what players
-        // sense is shared, and whether only the host may sleep, are the server's to set, and every game runs
-        // them as the host has them - the host's word put into the settings themselves as it's heard
-        // (ServerSettings).
+        // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
+        // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
+        // "Status effects force turns", the two lengths and their mode (automatic by the players now, or manual),
+        // how much of what players sense is shared, and whether only the host may sleep, are the server's to set,
+        // and every game runs them as the host has them - the host's word put into the settings themselves as
+        // it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
-            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
+            settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
             settings.SharedIntel, settings.HostOnlySleep, context.Log);
         _players = new PlayerManager(context, _session,
@@ -167,7 +167,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
         // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
         _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
-        // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
+        // Combat where players are together: fights, noise, Determination's strikes. The teamkill rule's top level
         // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
             () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
@@ -199,7 +199,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
         // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
-        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        // shot in flight may take a player on its line of fire as its target is the teamkill rule's call - its
+        // middle level and up (ServerSettings reads the booleans off the choice).
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // The psyche's enemy counts see only what fights us: a teammate's stand-in is out of them, so each player's
         // morale and sanity change on their own.

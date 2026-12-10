@@ -28,9 +28,8 @@ public sealed class MpTab : UIScrollArea
             "containerMutex",
             "hostOnlySleep",
             // combat
-            "allowTeamkill",
-            "playerInterceptProjectiles",
             "dotForcesTurns",
+            "teamkill",
             "sharedIntel",
             // turn
             "itemRetention",
@@ -199,7 +198,7 @@ public sealed class MpTab : UIScrollArea
         string key = of?.Key ?? "";
         string label = _texts.Get(key);
         // A server setting's short mark before its label, as the long one is before its tooltip (SettingTooltip):
-        // "[S] Allow teamkill" - the row says at a glance whose word the setting is.
+        // "[S] Teamkill" - the row says at a glance whose word the setting is.
         if (of is { } mod && _settings.IsServer(mod))
             label = $"{_texts.Get("serverSide.short")} {label}";
         string? tooltip = setting switch { ColorSetting colour => SettingTooltip(colour.Setting), ModSetting saved => SettingTooltip(saved), _ => null };

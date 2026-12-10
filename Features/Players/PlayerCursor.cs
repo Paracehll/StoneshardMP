@@ -2,7 +2,7 @@ using StoneForge;
 
 // The mouse cursor over another player's stand-in, made to read as the game reads any unit under it. A stand-in is
 // an o_enemy child carrying is_player_enemy, so the game's enemy cursor callback hands back the attack cursor for it -
-// the truth while the host's "Allow teamkill" is on (an attack may land: it resolves in the attacker's game -
+// the truth while the teamkill rule's top level is on (an attack may land: it resolves in the attacker's game -
 // CombatSync), and it takes the attack-player colour, not the sprite's own, as the stand-in's highlight does
 // (PlayerManager.Draw). Teamkill off, the attack cursor is a lie: the caller's own cursor stands instead - the plain
 // pointer, as over any unit nothing may be done to. The inspect magnifier the same callback can choose (Shift-hover,

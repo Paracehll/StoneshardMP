@@ -130,25 +130,7 @@ public sealed class WorldSync
         // trace of a room booked on another screen: if the bed refuses, the word says whether the rent arrived.
         Scripts.scr_bed_get_state.After(context, call =>
         {
-            if (WorldMap.PlayerCell is not { } tile)
-                return;
-            string rent = "no saved word on the tile";
-            string days = "";
-            if (tile.Saved is { } saved)
-            {
-                var parts = new List<string>();
-                foreach (GmValue key in saved.Keys)
-                    if (key.Kind == GmKind.String && key.AsString.StartsWith("rent"))
-                    {
-                        GmValue value = saved[key.AsString];
-                        parts.Add(value.Kind == GmKind.Real ? $"{key.AsString}={value.AsReal:0}" : $"{key.AsString}={value}");
-                        if (key.AsString == "rentRoomTimestamp" && value.Kind == GmKind.Real)
-                            days = $", {Game.CallScript("scr_timeGetPassed", default, value, 3).AsReal:0} day(s) since it";
-                    }
-                if (parts.Count > 0)
-                    rent = string.Join(", ", parts);
-            }
-            _context.Log($"A bed here says {call.Result.AsReal:0}: {rent}{days} (tile {tile.Tag})");
+            if (WorldMap.PlayerCell is not { } tile) return;
         });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>

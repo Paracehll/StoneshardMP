@@ -800,7 +800,15 @@ public sealed class ChestSync
         if (!placed)
         {
             if (Game.CallScript("scr_inventory_add", default, Inventory.Owner, standing.Slot).AsBool)
+            {
+                // (Where the game's own taking of it would have run scr_steal: an item that came out of an owned
+                // container's window carries the "HasOwner" the game marks such windows' items with - left as it is
+                // in the pockets, the game reads its every later move as a theft from nothing. The game's own call
+                // settles it the way a taking does - nothing for a clean item, the mark and a seen stealing for
+                // owned goods, only while a loot window stands for one already stolen.)
+                Game.CallScript("scr_steal", standing.Slot);
                 _context.Log($"{standing.Name} and what {who} put in met in one cell of {key} - yours is back in your pockets");
+            }
             else
             {
                 standing.Slot.Set("forced_drop", true);
@@ -1055,10 +1063,15 @@ public sealed class ChestSync
                 continue;                   // (ours stands there yet - a put of ours, or made just now)
             MakeItem(open, key, word, cell, fromSlot, "the host's word");
         }
-        // The word's cells without a place of their own: made where the window has room, if we lack the thing.
+        // The word's cells without a place of their own: made where the window has room, if we lack the thing -
+        // in the window, or in our pockets (one we took stands there while the word still says the tab: a second
+        // of it in the window would be ours alone, never the host's - a phantom till the world is reloaded).
         foreach (JsonArray word in free)
         {
             if (WindowItems(open).Any(w => JsonNode.Parse(w.Json) is JsonArray mine && mine.Count > 0 && SameItem(mine, word)))
+                continue;
+            if (Inventory.Items().Any(i => SlotJson(i.Slot) is { } held && JsonNode.Parse(held) is JsonArray mine
+                && mine.Count > 0 && SameItem(mine, word)))
                 continue;
             MakeItem(open, key, word, FirstEmptyCell(open), fromSlot, "the host's word");
         }
@@ -1196,6 +1209,8 @@ public sealed class ChestSync
                     standing.Slot.Set("forced_drop", true);
                     Game.CallBuiltinAs("event_user", standing.Slot, standing.Slot, 15);
                 }
+                else
+                    Game.CallScript("scr_steal", standing.Slot);   // (as a taking of it would have run - see Relocate)
                 _context.Log($"{standing.Name} had no room in {key} - back with you");
             }
         }
@@ -2162,7 +2177,6 @@ public sealed class ChestSync
                 GmValue data = standing.Slot.Get("data");
                 if (data.IsUndefined || !Game.CallBuiltin("ds_exists", data, 1).AsBool)
                     continue;                           // (a slot being taken apart: the next look says what it holds)
-                made = true;
                 if (item.Count > 5)
                     standing.Slot.Set("charge", item[5]);   // (the data came as it was sent, and stays as it came: writing
                                                             // the charge in it too would make a made item read otherwise
@@ -2174,6 +2188,16 @@ public sealed class ChestSync
                 // telling said none, the loader's own free cell stands.)
                 if (cell >= 0 && CellKey(standing.Slot) != cell)
                     MoveToCell(standing.Slot, CellAt(open, cell));
+                // (And where no cell holds it - the window had no room for the loader's fallback either - the made
+                // item would stand in the window unseen, the cell remembered here as holding it, the window's next
+                // look saying the cell emptied and the others destroying theirs while ours lingered on. Not made:
+                // the leftover goes, the word may land again when there's room.)
+                if (CellKey(standing.Slot) is null)
+                {
+                    ItemDestroy(standing.Slot);
+                    return false;
+                }
+                made = true;
             }
             return made;                                // (false: nothing of it lived - the game's own alarm can take a made
                                                         // item apart. Then the cell is left as it was, not remembered as

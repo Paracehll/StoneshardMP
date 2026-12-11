@@ -5,6 +5,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a waiting player could still open the inventory and use, equip or drop an item on someone else's turn.**
+  The gate on the round's turns counts the player as busy by the game's own word (scr_unitTurnGetTime) - but the
+  game's windows ask is_allow_actions(true) before a GUI action, and that returns true outright while no enemy is
+  attacking (in_battle): in a round with nobody's units mid-attack (bleeding out, on fire, worn by a status effect;
+  a client whose copies of the enemies aren't attacking) the inventory stayed live. An item could be picked up,
+  Alt-clicked into use, and its right-click menu's "Use" / "Eat" chosen - and the use itself, once the menu was up,
+  runs with no gate of its own (the item's use event ends in scr_allturn: a world turn taken on another player's
+  turn). The gate is set on is_allow_actions too now: while it isn't our turn in a round, the inventory's clicks and
+  menus are as out of reach as walking or attacking. Looking around keeps working - the hold the inspection keeps on
+  the gate (InspectInRound) covers the menus the game builds for it.
 - **Fixed: a road ambush at the caravan camp killed the camp's people for everyone.** The wilds' ambush ("Ambush!")
   is a trigger the room's generation leaves on a road (o_ambush_trigger, from a roll of the tile's AmbushChance),
   which lets a brigand group out around the player who walks onto it. The trigger stands in every game - a place is

@@ -9,6 +9,8 @@ using StoneshardMP.Net;
 
 // How long the player is busy (the game asks before every action): the gate on our turn in a round.
 [assembly: HookScript(nameof(Scripts.scr_unitTurnGetTime))]
+// What the game's own windows ask before a GUI action of ours (the inventory's clicks and menus).
+[assembly: HookScript(nameof(Scripts.is_allow_actions))]
 
 namespace StoneshardMP.Features.Rounds;
 
@@ -19,8 +21,10 @@ namespace StoneshardMP.Features.Rounds;
 // are the real ones - and tells the others there where they are (RoundPacket); each of them tells it why they need turns
 // and when they've acted (TurnStatusPacket).
 // - The gate: until it's our turn, and once we've taken it, the game counts the player as busy (scr_unitTurnGetTime):
-//   no walking, attacking, skipping or using anything. Looking at a unit or another player (InspectInRound) is not an
-//   action, so the game's Explore card stays available while we wait.
+//   no walking, attacking, skipping or using anything. The game's windows ask is_allow_actions(true) before a GUI
+//   action - which takes the busy word only while an enemy is attacking (in_battle) - so the gate is set on that too:
+//   the inventory's clicks and menus can't start a use, an equip or a drop while we wait. Looking at a unit or
+//   another player (InspectInRound) is not an action, so the game's Explore card stays available while we wait.
 // - The enemies: the owner's own action would set them off at once (its player's alarm 4: the units' turns). It's held
 //   till every player has acted; then they all move. A round where the owner was skipped has its world turn run then.
 // - A player who hasn't acted in 30 s is skipped, so nobody holds a round up for good.
@@ -76,6 +80,17 @@ public sealed class TurnRounds
         {
             if (_inspect == 0 && GateShut && call.Result.AsReal <= 0)
                 call.Result = 1;
+        });
+        // (The game's GUI actions ask is_allow_actions(true) - which returns true whenever no enemy is attacking, whatever
+        // scr_unitTurnGetTime says: a player waiting for their turn could open the inventory and use, equip or drop an
+        // item from it - selecting, Alt-click, the right-click menu's "Use" - and the use itself, once the menu was up,
+        // runs with no gate of its own (o_inv_consum's use event, ending in scr_allturn). Shut the gate on those too:
+        // no GUI action while it isn't our turn. Never under the inspect hold, which keeps the menus the game builds
+        // for looking around open (InspectInRound).)
+        Scripts.is_allow_actions.After(context, call =>
+        {
+            if (_inspect == 0 && GateShut && call.Result.AsBool)
+                call.Result = false;
         });
         // (The units' turns: the player's alarm 4 - held, while the owner waits for the others, a frame at a time.)
         context.OnCode("gml_Object_o_player_Alarm_4", before: (self, _) =>

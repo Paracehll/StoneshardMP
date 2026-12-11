@@ -176,7 +176,7 @@
   "turns.youOnFire": "You are on fire",
   "turns.onFire": "{0} is on fire",
   "sleep.other": "{0} is sleeping...",
-  "Swap Position": "Swap Position",
+  "Swap Position": "Swap",
   "containerMutex": "Enable Container Mutex Lock",
   "containerMutex.tooltip": "When on (default), only one player at a time has a container or a cooking fire open: another player's opening of one that's someone's is refused, and the game's log tells them who's looking in it. When off, containers, cooking fires and the caravan's storage are shared by many at once.",
   "attackPlayerColor": "Attack player color",

@@ -11,7 +11,7 @@ namespace StoneshardMP.Features.Areas;
 /// with the full roster; from then on only the changes travel.</summary>
 public readonly record struct AreaUnitsDeltaPacket(string Place, string ChangedJson, long[] Removed) : IPacket
 {
-    public const byte PacketId = 97;
+    public const byte PacketId = 99;
     private const int MaxRemoved = 4000;
 
     public byte Id => PacketId;

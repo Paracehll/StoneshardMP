@@ -5,6 +5,18 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a road ambush at the caravan camp killed the camp's people for everyone.** The wilds' ambush ("Ambush!")
+  is a trigger the room's generation leaves on a road (o_ambush_trigger, from a roll of the tile's AmbushChance),
+  which lets a brigand group out around the player who walks onto it. The trigger stands in every game - a place is
+  built alike everywhere - but each game's fires on its own player and lets its own group out: a follower's brigands
+  were units the owner never had, fighting on their own till the roster took them away - and the caravan camp's
+  people being each game's own (AreaUnits), those bandits beat a follower's own copies of Verren's people to death
+  at the camp, whose dying the caravan's shared state carries to everyone (scr_caravanFollowerRemove on their
+  Destroy) - the whole caravan's people gone for all, from a fight only one game saw. And with every game rolling
+  its own ambush chance at every build of the room, the ambushes multiplied with the party. The ambush is the place
+  owner's fight now, as every other: a follower's trigger cries the ambush and stops their player, and asks the
+  owner to let the group out around their stand-in - the owner's units, streamed back to the follower with the rest;
+  the owner's own trigger fires as the game lets it. Protocol 5001: mixed versions refuse each other.
 - **Fixed: the coachman ride's reach showed around everyone but the one talking to the coachman.** The reach drew
   from the talk each other player was in, so the talker's own game - the one where the ride gets paid - never saw
   it. It draws around us too now, from our own conversation (a trade with him or a listener's window draws none:

@@ -56,6 +56,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private EffectManager _effects = null!;
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
+    private AmbushSync _ambush = null!;
     private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
@@ -154,6 +155,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        // The wilds' road ambush: one fight, the place owner's - a follower's trigger asks rather than spawns.
+        _ambush = new AmbushSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
         // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
         // or hear but someone else does gets the game's own "?" over it (or shows plainly, "Shared intel" full),
         // and another player out of our vision always has one (Vision\SenseSync).
@@ -311,6 +314,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Features = new (string, Func<string>)[]
             {
                 ("units", () => _areaUnits.DevSummary),
+                ("ambushes", () => _ambush.DevSummary),
                 ("placeables", () => _placeables.DevSummary),
                 ("ground effects", () => _groundEffects.DevSummary),
                 ("bombs", () => _bombs.DevSummary),

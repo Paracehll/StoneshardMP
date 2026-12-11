@@ -131,6 +131,7 @@ public static class PacketCodec
             PlacedTrapChangePacket.PacketId => PlacedTrapChangePacket.Read(ref reader),
             BombLandedPacket.PacketId => BombLandedPacket.Read(ref reader),
             SwarmReleasedPacket.PacketId => SwarmReleasedPacket.Read(ref reader),
+            AmbushTriggeredPacket.PacketId => AmbushTriggeredPacket.Read(ref reader),
             SituationsPacket.PacketId => SituationsPacket.Read(ref reader),
             EntranceUnlockedPacket.PacketId => EntranceUnlockedPacket.Read(ref reader),
             CartTravelPacket.PacketId => CartTravelPacket.Read(ref reader),

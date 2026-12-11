@@ -73,6 +73,7 @@ public sealed class TalkSync
         session.PlayerLeft += player => _remote.Remove(player.Slot);
         players.TalkingTo = TalkingTo;
         players.TalkingDialogue = TalkingDialogue;
+        players.OurDialogue = Ours;
         Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self, call.Args));
         // (A listener's window: the game doesn't move it on - not an answer, not a key.)
         Scripts.scr_dialogue_advance.Before(context, call => _panel.Exists && Combat.Handles.Kept(call.Self).Equals(_panel));
@@ -155,6 +156,16 @@ public sealed class TalkSync
             || remote.Talk.Place != OurPlayer.Place)
             return null;
         return NpcOf(remote.Talk.NpcId);
+    }
+
+    // For the coachman ride's range (PlayerManager): the NPC our own conversation is with - a talk, not a trade,
+    // and not a listener's window (that's another player's talk: theirs draws the range) - null if we aren't in one.
+    private Instance? Ours()
+    {
+        if (!Together || _listenSlot >= 0)
+            return null;
+        Instance panel = Instances.All(GameObjectId.o_dialogue).FirstOrDefault();
+        return panel.Exists ? Instance.Of(panel.Get("owner")).Persist() : null;
     }
 
     // ---- someone else's NPC ----

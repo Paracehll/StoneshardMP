@@ -548,6 +548,12 @@ releases them: the release workflow titles that section with the version, sets i
   limit. The tab places itself below whatever tabs are already in the column - the game's own and other mods' (MSL's,
   UI+'s) - rather than a fixed slot, and its texts follow the game's language (English and Chinese). They're
   still on the mod's page in the Mods window too, and both show the same settings.
+- **Fixed: town NPCs no longer sat down at their chairs through the day or went to bed at night.** A townsperson
+  mostly has no spot of its own to work at: what its room's setup gives it is a schedule - chairs to sit on morning
+  to evening, a bed for the night - and it's the work routine the #86 fix skipped (`scr_npc_work`'s turn over the
+  time of day) that sits it down and puts it to bed. An NPC keeps the routine now when it has a schedule but no
+  spot: its work is noone, and nothing in the routine reads it. Only one with neither a spot nor a schedule - the
+  copies we make of the other player's units - skips it and stands where it is, as in 0.7.0.
 
 ## 0.7.0
 

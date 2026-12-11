@@ -14,10 +14,15 @@ namespace StoneshardMP.Features.Areas;
 // Some work at a spot of their own: a smith at his anvil (o_npc_smith_mannshire's do_smith_work walks to work, or to
 // temp_work when his son is at the anvil, and reads its x) - spots their room's creation code gives them. One without
 // it (our copy of the owner's unit, or one the game made itself) had work as noone, and the game stopped: "Unable to
-// find any instance for object index '-4'", a client entering Mannshire (#86). Such an NPC skips its work routine - it
-// stands where it is - and one whose temp_work is gone works at work instead.
-// The routine also tells an NPC where to stand by the time of day (its door for the period): when one keeps walking
-// to a building over and over, its word here says when it re-targets, and for which period.
+// find any instance for object index '-4'", a client entering Mannshire (#86).
+// The script is more than that spot, though. Its switch over the time of day is what takes the NPC's poses at the
+// spots of its schedule (a chair's sitting sprite, through do_peasant_work's working_array and do_animation's
+// move_target) and puts it to bed for the night (do_sleep, onto target_array[3]) - and what wakes it come morning.
+// Skipping the whole script for every NPC without a spot of its own kept the town standing: nobody sat at a chair,
+// nobody slept in a bed. So the skip is only for one with no schedule (target_array) either - it stands where it is,
+// and isn't put to bed, nothing would wake it - or whose spot is gone (an id of an instance that isn't here: the
+// smith's anvil smashed). One its room gave a schedule but no spot keeps the script: its work is noone, and nothing
+// in the switch reads it.
 public sealed class NpcWorkGuard
 {
     private readonly ModContext _context;
@@ -44,6 +49,20 @@ public sealed class NpcWorkGuard
                 return false;
             if (!Here(work))
             {
+                // No spot of its own here: work as noone (its room never gave it one), or a spot that isn't in this
+                // room. The switch at the script's end still runs the NPC's time-of-day life - the poses at its
+                // schedule's spots, the night's sleep - and none of that reads the spot. So one its room gave a
+                // schedule (target_array) keeps the script when its work is noone: it sits at its chair and sleeps
+                // in its bed as the game intends.
+                //
+                // One with neither - a copy of ours, or one the game made itself - runs its object's own routine in
+                // that switch, and a smith's or carpenter's walks to the spot it hasn't got and reads it: "Unable to
+                // find any instance for object index '-4'" (#86). It skips the script - stands where it is - and
+                // isn't put to bed either: asleep with no schedule, nothing would wake it. A spot that's gone (an id
+                // of an instance that isn't here any more) skips the same way: the smith reads it just the same.
+                using (GmArray? schedule = npc.Get("target_array").AsArray)
+                    if (schedule is { Length: > 0 } && work.Kind == GmKind.Real && work.AsReal == -4)
+                        return false;
                 if (_reported.Add(npc.Get("object_index").AsInt))
                     context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} has no spot to work at here: it stands instead");
                 return true;

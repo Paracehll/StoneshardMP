@@ -26,7 +26,8 @@ namespace StoneshardMP.Features.Clock;
 // left of every one of them), so a status made under the old rule comes out as if it had been made under the new
 // - and a join or a leave of the party is such a change, by the share, never the whole rule over what's on.
 // Only the long ones: a status of under 60 turns - the fight's stances, stuns, bleeds and poisons - is as the game
-// has it, and anything that damages by the turn is too (its ticks aren't for stretching), whatever its length.
+// has it, and anything that damages by the turn is too (its ticks aren't for stretching), whatever its length -
+// and the caravan's settling cooldown is (its turns are the price of the trip in days, the game's own word).
 // A save's statuses go out with their turns as their own (og = what runs over the word, current / multi) - the
 // save's buff lists converted on the way out (saveSelfBuffs) and stretched by the rule as it stands on the way in
 // (loadSelfBuffs: the making's own stretch, done on the list, the makes it leads to being is_load's for the hooks
@@ -68,6 +69,8 @@ public sealed class StatusLength
     private int _buffs = -2;
     // The effects that damage by the turn, by their object (a bleed of any limb, a burn, a poison, acid).
     private static int _bleed = -2, _fire = -2, _poison = -2, _acid = -2;
+    // The caravan's settling cooldown (and its kind's own), by its object: never the rule's to stretch.
+    private static int _caravanCd = -2;
     // (While held, the hooks stand down: the durations the mod puts on from the others' games are those games'
     // word already, the rule's work done where they were made. Held only across a call.)
     private static int _held;
@@ -121,7 +124,7 @@ public sealed class StatusLength
         if (isLoad || _held > 0 || call.Args.Length < 2 || Current() == 1)
             return false;
         double duration = call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : -1;
-        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
+        if (duration < LongDuration || StaysAsMade(call.Args[0].AsInt))
             return false;
         // (A remake of what's on - the game's buff trigger and buff change remake an effect with its own current
         // duration as a room or a location loads - isn't a fresh application either: stretching it again was the
@@ -153,7 +156,7 @@ public sealed class StatusLength
         if (_held > 0 || call.Args.Length < 3 || Current() == 1)
             return false;
         double duration = call.Args[2].Kind == GmKind.Real ? call.Args[2].AsReal : -1;
-        if (duration < LongDuration || DamagesByTurns(call.Args[0].AsInt))
+        if (duration < LongDuration || StaysAsMade(call.Args[0].AsInt))
             return false;
         if (RemakeOfWhatIsOn(call, 1, 0, duration))
             return false;
@@ -174,7 +177,7 @@ public sealed class StatusLength
         if (add <= 0 || RemakeOfWhatIsOn(call, 0, 1, add))
             return false;
         double max = call.Args[3].Kind == GmKind.Real ? call.Args[3].AsReal : -1;
-        if (Math.Max(add, max) < LongDuration || DamagesByTurns(call.Args[1].AsInt))
+        if (Math.Max(add, max) < LongDuration || StaysAsMade(call.Args[1].AsInt))
             return false;
         call.Args[2] = add * Current();
         call.Args[3] = max * Current();
@@ -236,7 +239,7 @@ public sealed class StatusLength
                 continue;
             int obj = Gm.AssetGetIndex(saved[at - 1].AsString);
             double turns = saved[at].AsReal;
-            if (obj < 0 || turns < LongDuration || DamagesByTurns(obj))
+            if (obj < 0 || turns < LongDuration || StaysAsMade(obj))
                 continue;
             if (say(at, turns) is { } written)
                 Game.CallBuiltin("ds_list_set", saved.Id, at, written);
@@ -301,7 +304,7 @@ public sealed class StatusLength
             GmValue duration = effect.Get("duration");
             if (duration.Kind != GmKind.Real
                 || duration.AsReal < LongDuration && effect.Get(LongMark).Kind != GmKind.Real
-                || DamagesByTurns(effect.Get("object_index").AsInt))
+                || StaysAsMade(effect.Get("object_index").AsInt))
                 continue;
             effect["duration"] = Math.Round(duration.AsReal * ratio);
             effect[LongMark] = 1;
@@ -325,8 +328,21 @@ public sealed class StatusLength
         return IsKindOf(_bleed, obj) || IsKindOf(_fire, obj) || IsKindOf(_poison, obj) || IsKindOf(_acid, obj);
     }
 
+    // Whether an effect is the caravan's settling cooldown (o_db_caravan_cd, or one of its kind) - the rest it takes
+    // before it can set out again, its turns the game's own word for the trip's price in days: never stretched.
+    private static bool IsCaravanCooldown(int obj)
+    {
+        if (_caravanCd == -2)
+            _caravanCd = Gm.AssetGetIndex("o_db_caravan_cd");
+        return IsKindOf(_caravanCd, obj);
+    }
+
     // Whether an object is the kind (or one of its children): none if there's no such object.
     private static bool IsKindOf(int kind, int obj) => kind >= 0 && (obj == kind || Gm.ObjectIsAncestor(obj, kind));
+
+    // What the rule leaves as the game made it, whatever its length: the ones that damage by the turn, and the
+    // caravan's settling cooldown.
+    private static bool StaysAsMade(int obj) => DamagesByTurns(obj) || IsCaravanCooldown(obj);
 
     // The hold across one stretch of code, nested-safe: the last one out lifts it.
     private sealed class HoldScope : IDisposable

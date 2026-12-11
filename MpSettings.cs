@@ -20,6 +20,18 @@ public sealed class MpSettings
     // The day's clock over the party frames: the game's 24 hours, its tooltip the day's progress in turns. A look
     // of our own - what one screen shows is not the session's to set.
     public ToggleSetting ShowClock { get; }
+
+    // How the day's length is set: automatic - the players in the world now, so a bigger party plays a longer
+    // day - or manual, the multiplier below as it's set. Our own word: every game runs its clock's pace by it.
+    public ChoiceSetting TurnMultiplier { get; }
+
+    // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by
+    // it): at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. Only the manual
+    // mode's word: automatic takes the players in the world instead, and this slider keeps its own value.
+    public SliderSetting DayLength { get; }
+
+    /// <summary>Whether the day's length is automatic's to find (the players in the world now).</summary>
+    public bool AutomaticLengths => TurnMultiplier.Value == 0;
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
 
@@ -50,6 +62,10 @@ public sealed class MpSettings
         ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
         ShowClock = settings.Toggle("showClock", texts.Get("showClock"), true, texts.Get("showClock.tooltip"));
+        // (The options' order is the mode's meaning: 0 automatic, 1 manual.)
+        TurnMultiplier = settings.Choice("turnMultiplier", texts.Get("turnMultiplier"), new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") }, defaultIndex: 0, texts.Get("turnMultiplier.tooltip"));
+        DayLength = settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("dayLength.tooltip"));
+        DayLength.Format = value => $"{value:0.0}x";
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
@@ -61,6 +77,8 @@ public sealed class MpSettings
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
         _byKey["showClock"] = ShowClock;
+        _byKey["turnMultiplier"] = TurnMultiplier;
+        _byKey["dayLength"] = DayLength;
         _byKey["partyHidden"] = PartyHidden;
     }
 

@@ -17,8 +17,10 @@ namespace StoneshardMP.Features.Clock;
 // three, 10. What's left of a second carries to the next turn (the game keeps whole seconds), so time still adds up
 // exactly.
 // The day's stretch is the party's, automatically: its length is the players in the world now - with two, a day (2880
-// turns of the game's own) takes 5760 of the party's moves between them, 2880 of each player's own. Changed as players
-// come and go, the rate just carries on from now - the clock doesn't jump.
+// turns of the game's own) takes 5760 of the party's moves between them, 2880 of each player's own. Or by hand: the
+// day-length multiplier set on the page (MpSettings), holding on its own - a game of one or not - when the mode says
+// manual. Changed as the mode, the slider or the players move, the rate just carries on from now - the clock doesn't
+// jump.
 // Not in a round (TurnRounds): there everyone acts and then the world takes one turn - the round's - which keeps its 30.
 // Only a turn's own time: sleeping, travelling and the rest let their time pass as ever.
 // A move somewhere else - by a player in another place - is only that time passing here (PassTurnTime): not a world
@@ -28,20 +30,22 @@ public sealed class TurnTime
     private const double SecondsPerTurn = 30;
 
     private readonly Session _session;
+    private readonly MpSettings _settings;
     private readonly Func<bool> _inSharedWorld, _inRound;
     // The day's length as last logged: a move of it is the event - said once, so the log tells what the clock
     // was told.
-    private int _appliedLength = -1;
+    private double _appliedLength = -1;
     private readonly Action<string>? _log;
     // Whether the hook's liveness has been said (once: a line per turn would be a thousand a minute).
     private bool _probed;
     // The part of a second carried over.
     private double _carried;
 
-    public TurnTime(ModContext context, Session session, Func<bool> inSharedWorld, Func<bool> inRound,
-        Action<string>? log = null)
+    public TurnTime(ModContext context, Session session, MpSettings settings, Func<bool> inSharedWorld,
+        Func<bool> inRound, Action<string>? log = null)
     {
         _session = session;
+        _settings = settings;
         _inSharedWorld = inSharedWorld;
         _inRound = inRound;
         _log = log;
@@ -64,11 +68,14 @@ public sealed class TurnTime
     /// character).</summary>
     public int Players => 1 + _session.Players.Count(p => p.State != null);
 
-    /// <summary>The day's length in turns over the game's own (2880 of them to a day), found by itself: the players in
-    /// the world now while we share it with them - with two, a day of 5760 turns between them, each player's own moves
-    /// to a day still the game's 2880 - and 1 otherwise (a game of one, or out of the shared world). The automatic day
-    /// length, with no setting to keep: every game counts its own session and finds the same.</summary>
-    public int DayLength => _session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1;
+    /// <summary>The day's length in turns over the game's own (2880 of them to a day): automatic - the players in
+    /// the world now while we share it with them (1 out of it: a game of one, or a client not yet in), or manual -
+    /// the multiplier set by hand (holding on its own too, a game of one or not). With two, a day of 5760 turns
+    /// between them, each player's own moves to a day still the game's 2880. The automatic needs no setting to
+    /// keep: every game counts its own session and finds the same.</summary>
+    public double DayLength => _settings.AutomaticLengths
+        ? (_session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1)
+        : Math.Max(1.0, _settings.DayLength.Value);
 
     public void Clear()
     {
@@ -97,8 +104,8 @@ public sealed class TurnTime
             Game.CallScript("scr_timeUpdate", player, whole);
     }
 
-    // A world turn's own time (its 30 seconds, nothing else) in a world shared with others, out of a round: its share,
-    // whole seconds; null to leave the call as it is.
+    // A world turn's own time (its 30 seconds, nothing else) under a day stretched over the party or by hand, out of
+    // a round: its share, whole seconds; null to leave the call as it is (the game's own pace, at 1).
     // The world turn is known by its call's shape, not by a flag of scr_global_turn's: the game's own code calls
     // scr_timeUpdate with the seconds first - 30, everything after left undefined (the script defaults it to zero) -
     // and only there (its other callers pass their stretch second, or the seconds of a passage of time - the cart's
@@ -108,16 +115,17 @@ public sealed class TurnTime
     {
         if (call.Args.Length < 1 || call.Args[0].AsReal != SecondsPerTurn || _inRound())
             return null;
-        if (!_session.Connected || !_inSharedWorld() || Players <= 1)
+        double dayLength = Math.Max(1.0, DayLength);
+        if (dayLength == 1)
             return null;
-        if (DayLength != _appliedLength)
+        if (dayLength != _appliedLength)
         {
-            _appliedLength = DayLength;
+            _appliedLength = dayLength;
             // (Every player's move is one of the day's turns: the day takes 2880 of the game's turns over the
-            // multiplier - the players in the world - between the party.)
-            _log?.Invoke($"The day's time: a turn {SecondsPerTurn:0}s over {DayLength} - a day of {2880 * DayLength} turns between them.");
+            // multiplier - the players in the world, or the one set by hand - between the party.)
+            _log?.Invoke($"The day's time: a turn {SecondsPerTurn:0}s over {dayLength:0.0#} - a day of {2880 * dayLength:0} turns between them.");
         }
-        double share = SecondsPerTurn / DayLength + _carried;
+        double share = SecondsPerTurn / dayLength + _carried;
         double whole = Math.Floor(share);
         _carried = share - whole;
         return whole;

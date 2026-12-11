@@ -37,7 +37,7 @@ public sealed class PartyFrames
     private readonly Func<bool> _inSharedWorld;
     // The day's length in turns over the game's own (TurnTime.DayLength): the clock's tooltip says the day's
     // progress out of it.
-    private readonly Func<int> _dayLength;
+    private readonly Func<double> _dayLength;
     private readonly ModLocalization _texts;
     private readonly PartyTab _tab;
     private readonly ClockLabel _clock;
@@ -52,7 +52,7 @@ public sealed class PartyFrames
     private DateTime _nextSend, _sentAt;
 
     public PartyFrames(ModContext context, Session session, MpSettings settings, Func<bool> inSharedWorld,
-        Func<int> dayLength)
+        Func<double> dayLength)
     {
         _context = context;
         _session = session;
@@ -143,14 +143,14 @@ public sealed class PartyFrames
             return;
         GameTime now = Time.Now;
         _clock.Label = $"{now.Hours:00}:{now.Minutes:00}";
-        long dayTurns = (long)(2880 * Math.Max(1, _dayLength()));
+        long dayTurns = (long)(2880 * Math.Max(1.0, _dayLength()));
         double secondsOfDay = now.Hours * 3600.0 + now.Minutes * 60.0 + now.Seconds;
         int progress = (int)(secondsOfDay * dayTurns / 86400.0);
         if (progress == _progress && dayTurns == _dayTurns)
             return;
         _progress = progress;
         _dayTurns = dayTurns;
-        _clock.Tooltip = _texts.Get("clock.tooltip", progress, dayTurns, $"x{_dayLength()}");
+        _clock.Tooltip = _texts.Get("clock.tooltip", progress, dayTurns, $"x{_dayLength():0.0#}");
     }
 
     // ---- ours, for the others ----

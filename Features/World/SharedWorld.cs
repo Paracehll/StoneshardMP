@@ -192,7 +192,9 @@ internal static class SharedWorld
                     data[key.AsString] = new JsonObject { ["m"] = map.ToJson() };
                     continue;
                 }
-                if (key.AsString.StartsWith("rent") && value.Kind == GmKind.Real)
+                // (A rent that isn't: every tile the game writes carries rentRoomDays = 0 and rentRoomTimestamp = 0,
+                // and each said at every tile's word was the log's bulk. A room actually booked is the news.)
+                if (key.AsString.StartsWith("rent") && value.Kind == GmKind.Real && value.AsReal != 0)
                     Logger?.Log($"Tile {tile.Tag}: {key.AsString} = {value.AsReal:0} goes to the others");
                 if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;

@@ -1544,8 +1544,14 @@ public sealed class ChestSync
         _held[key] = Math.Max(Held(key), stamp);
         _closedAt[key] = Environment.TickCount64;
         _tabLast[n - 1] = json;
-        _owed[key] = (json, stamp);
-        Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
+        // (A client's word of the tab whole is no say over the host's list: what it did with its window open it
+        // has said cell by cell already, and the host says the tab to everyone - a client's whole word would only
+        // go out and come back dropped.)
+        if (_session.Slot == 0)
+        {
+            _owed[key] = (json, stamp);
+            Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
+        }
     }
 
     // The caravan's storage changed outside any window we hold - a tab's list against what we last knew it held
@@ -1553,10 +1559,13 @@ public sealed class ChestSync
     // to the others, stamped. The window itself is never taken back: its own save is its own word.
     private void StashWatch()
     {
-        // (The host's word of every tab, said anew each little while whether it changed or no: a snapshot that
+        // (The host's word of every tab, said anew every 15 s whether it changed or no: a snapshot that
         // missed a saying - away, joining, one lost on the way - is made straight again whatever became of the
-        // saying it missed. A client's word is its own game's alone; only the host's word is the tab.)
-        bool sayAll = _session.Slot == 0 && Environment.TickCount64 - _stashSaidAllAt >= 2000;
+        // saying it missed. Said seldom: each saying of a big tab is its whole word serialized and compressed,
+        // and a saying missed waits for this long to be made straight - a packet lost is made good in a breath
+        // of play, not worth saying the whole stash for twice a second. A client's word is its own game's
+        // alone; only the host's word is the tab.)
+        bool sayAll = _session.Slot == 0 && Environment.TickCount64 - _stashSaidAllAt >= 15000;
         if (sayAll)
             _stashSaidAllAt = Environment.TickCount64;
         for (int n = 1; n <= StashTabs.Length; n++)
@@ -1573,6 +1582,12 @@ public sealed class ChestSync
             bool changed = json != _tabLast[n - 1];
             _tabLast[n - 1] = json;
             string key = StashKey(n);
+            // (A client's word of the tab whole is no say over the host's list - ReceiveStash takes a tab whole
+            // from the host alone - so a client keeps its own counsel here: its word would only go out and come
+            // back dropped, a packet and a log line for nothing, wherever it went. What a client does to a tab
+            // with its window open is said cell by cell, as it says it.)
+            if (_session.Slot != 0)
+                continue;
             long stamp = NewStamp();
             _held[key] = Math.Max(Held(key), stamp);
             // (A tab's open window is saved back into its list every turn - the stash window's own upkeep - and
@@ -1615,6 +1630,11 @@ public sealed class ChestSync
             _context.Log($"Containers here: {key} - {from.Name}'s closing word of the tab is no say over the host's list");
             return;
         }
+        // (The word we already hold as the tab stands - the host's word said anew whether it changed or no - is
+        // nothing to take: parsing and making it again would rebuild every item of the tab in the game for
+        // nothing, each little while, a big stash said every second breath.)
+        if (json == _tabLast[n - 1])
+            return;
         if (Unanswered(key) || StashList(n) is not { } list || DsList.FromJson(json) is not { } given)
             return;
         try
@@ -1807,7 +1827,10 @@ public sealed class ChestSync
     {
         if (!Gm.InGame || Rooms.IsChanging || OurPlayer.State()?.Place != packet.Place)
             return;
-        if (packet.Data.Length > 0 && packet.Kind is ChestKind.Closed or ChestKind.Contents or ChestKind.WindowState)
+        // (A tab of the caravan's storage is said whole again and again - the host's word said anew whether it
+        // changed or no - and its own ways log what's taken of it; the word's mere arrival is nothing to say.)
+        if (packet.Data.Length > 0 && packet.Kind is ChestKind.Closed or ChestKind.Contents or ChestKind.WindowState
+            && StashTabOf(packet.Key) is not > 0)
             _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name}, stamp {packet.Stamp} (held {Held(packet.Key)})");
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
         // has opened it, so the same.)

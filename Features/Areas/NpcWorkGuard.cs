@@ -26,8 +26,10 @@ namespace StoneshardMP.Features.Areas;
 public sealed class NpcWorkGuard
 {
     private readonly ModContext _context;
-    // (The objects already said to have no spot to work at, once each.)
+    // (The objects already said to have no spot to work at, once each; those said to have no work flag, once
+    // each - every spawn of the same object said it again, and a town's spawns were the log's bulk.)
     private readonly HashSet<int> _reported = new();
+    private readonly HashSet<int> _noFlagSaid = new();
     // Where each NPC last stood by its work: its period and its target door. Said only when either changed.
     private readonly Dictionary<int, (int Period, long Target)> _last = new();
 
@@ -42,7 +44,8 @@ public sealed class NpcWorkGuard
             if (npc.Get("is_work").IsUndefined)
             {
                 npc["is_work"] = false;
-                context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} had no work flag: given the game's default");
+                if (_noFlagSaid.Add(npc.Get("object_index").AsInt))
+                    context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} had no work flag: given the game's default");
             }
             GmValue work = npc.Get("work");
             if (work.IsUndefined)

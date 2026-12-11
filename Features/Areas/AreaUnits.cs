@@ -690,6 +690,15 @@ public sealed class AreaUnits
         {
             if (!_poly.TryGetValue(unit, out bool poly))
                 _poly[unit] = poly = unit.Get("is_poly_cell").AsBool;
+            // Before the move lands: an owner's unit leaving our 8 surrounding cells triggers our attack of opportunity
+            // here. Its own movement code ran on the owner's game, whose adjacency check only sees the owner's player;
+            // this replay is the client's chance to roll and make the attack with its real weapon. A newly bound unit
+            // being put where the roster has it isn't a move made by the owner, so it triggers nothing.
+            Instance me = OurPlayer.Instance;
+            bool ownerMoved = last != null && (Int(last["x"]) != cell.X || Int(last["y"]) != cell.Y);
+            Cell from = Units.CellOf(unit), mine = Units.CellOf(me);
+            if (ownerMoved && !me.IsNone && me.Exists && from.IsNextTo(mine) && !cell.IsNextTo(mine))
+                Game.CallScript("scr_penalty_player_attack", unit);
             Units.Move(unit, cell, grids, poly);
             // (Onto one of our Determination marks: struck, as its turn would have had it.)
             Combat.MarkStrikes.Arrived(unit, cell);

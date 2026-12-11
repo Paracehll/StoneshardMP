@@ -575,6 +575,10 @@ releases them: the release workflow titles that section with the version, sets i
   time of day) that sits it down and puts it to bed. An NPC keeps the routine now when it has a schedule but no
   spot: its work is noone, and nothing in the routine reads it. Only one with neither a spot nor a schedule - the
   copies we make of the other player's units - skips it and stands where it is, as in 0.7.0.
+- **Fixed: a crash when two corpses of a kind lay on one spot** ("An item with the same key has already been added",
+  in `CorpseSync.Apply`, as when a golem's death burst left two on the same tile). A corpse's key is its kind and
+  tile, so two could share one: a follower now takes the snapshot's entries in order instead of filing them by key
+  alone, and makes a corpse for every entry left over.
 
 ## 0.7.0
 

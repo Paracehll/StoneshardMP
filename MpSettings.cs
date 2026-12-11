@@ -30,7 +30,14 @@ public sealed class MpSettings
     // mode's word: automatic takes the players in the world instead, and this slider keeps its own value.
     public SliderSetting DayLength { get; }
 
-    /// <summary>Whether the day's length is automatic's to find (the players in the world now).</summary>
+    // How many turns the long-lasting statuses take, over their own (StatusLength multiplies each status's turns
+    // as it's made, refreshed or extended): at 2, a blessing of 1440 turns lasts 2880. Only the manual mode's
+    // word: automatic takes the players in the world instead (TurnTime.StatusLength), and this slider keeps its
+    // own value.
+    public SliderSetting StatusLength { get; }
+
+    /// <summary>Whether the day's and the statuses' lengths are automatic's to find (the players in the world
+    /// now).</summary>
     public bool AutomaticLengths => TurnMultiplier.Value == 0;
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
@@ -66,6 +73,8 @@ public sealed class MpSettings
         TurnMultiplier = settings.Choice("turnMultiplier", texts.Get("turnMultiplier"), new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") }, defaultIndex: 0, texts.Get("turnMultiplier.tooltip"));
         DayLength = settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("dayLength.tooltip"));
         DayLength.Format = value => $"{value:0.0}x";
+        StatusLength = settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("statusLength.tooltip"));
+        StatusLength.Format = value => $"{value:0.0}x";
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
@@ -79,6 +88,7 @@ public sealed class MpSettings
         _byKey["showClock"] = ShowClock;
         _byKey["turnMultiplier"] = TurnMultiplier;
         _byKey["dayLength"] = DayLength;
+        _byKey["statusLength"] = StatusLength;
         _byKey["partyHidden"] = PartyHidden;
     }
 

@@ -67,6 +67,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private MerchantSync _merchants = null!;
     private TurnRounds _rounds = null!;
     private TurnTime _turnTime = null!;
+    private StatusLength _statusLength = null!;
     private DoorSync _doors = null!;
     private EntranceLocks _entrances = null!;
     private TrapSync _traps = null!;
@@ -154,6 +155,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // A move's time shared out: 30 seconds over the day's length - the players in the world found by itself, or
         // the multiplier set by hand (a round's turn keeps its 30).
         _turnTime = new TurnTime(context, _session, settings, () => _join.InSharedWorld, () => _rounds.Active, context.Log);
+        // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
+        // over their own as the day's length's rule says - the players now, when it's automatic - stretched or
+        // shrunk again when it changes in play.
+        _statusLength = new StatusLength(context, () => _turnTime.StatusLength);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);
@@ -341,6 +346,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);
             Profiler.Measure(_context, "clock", _clock.Tick);
+            Profiler.Measure(_context, "status length", _statusLength.Tick);
             Profiler.Measure(_context, "dump", _dump.Tick);
             Profiler.Measure(_context, "dev tools", _dev.Tick);
         }

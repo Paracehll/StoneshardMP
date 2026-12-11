@@ -77,6 +77,15 @@ public sealed class TurnTime
         ? (_session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1)
         : Math.Max(1.0, _settings.DayLength.Value);
 
+    /// <summary>The long-lasting statuses' length in turns over their own (StatusLength multiplies each status's
+    /// turns as it's made, refreshed or extended): by the same mode as the day's length - automatic, the players
+    /// in the world now (a blessing made where three play lasts three times as many turns, and everyone's food
+    /// keeps pace with the day), or manual, the status slider. The same word on every screen: a status made on
+    /// one stretches alike on all of them.</summary>
+    public double StatusLength => _settings.AutomaticLengths
+        ? (_session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1)
+        : Math.Max(1.0, _settings.StatusLength.Value);
+
     public void Clear()
     {
         _carried = 0;

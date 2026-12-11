@@ -11,13 +11,17 @@ using StoneshardMP.Net;
 namespace StoneshardMP.Features.Areas;
 
 // An area's units - NPCs, animals, enemies - are its owner's where players share a place (AreaOwnership: whoever got
-// there first, not always the host): the owner sends its roster every few frames (Snapshot), and a follower there makes
-// its own match it (Apply): each of the owner's units bound to its twin here or made, kept as the owner has it (cell,
-// health, state, animation, the effects and skill cooldowns on it), its own AI off, and anything the owner didn't send
-// removed. A copy has no turns of its own to tick a cooldown down, so the icon over a skill would show the count it was
-// made with, or one that never went down. What a follower's own actions do to its copies - a knockback, a stun - goes to
-// the owner (CombatSync), which does it to the real ones: until the roster has caught up with it (Moved, EffectsChanged
-// - a moment), the copy isn't put back as the roster has it.
+// there first, not always the host): the owner knows its roster best, and a follower there makes its own match it.
+// What travels is only what changed: the owner keeps what it last sent for each unit (OwnerScan), and - a follower
+// catching up excepted - sends just the units changed or new and the ids of those gone (AreaUnitsDeltaPacket). A
+// follower that has no roster to go on asks for the whole of it (UnitsResyncPacket), and gets the full roster
+// (AreaUnitsPacket) once; from then on only the changes travel. Each of the owner's units a follower binds to its
+// twin here or makes, kept as the owner has it (cell, health, state, animation, the effects and skill cooldowns on
+// it), its own AI off, and anything the owner doesn't have removed. A copy has no turns of its own to tick a
+// cooldown down, so the icon over a skill would show the count it was made with, or one that never went down. What
+// a follower's own actions do to its copies - a knockback, a stun - goes to the owner (CombatSync), which does it to
+// the real ones: until the roster has caught up with it (Moved, EffectsChanged - a moment), the copy isn't put back
+// as the roster has it.
 // When we stop following - the owner's gone, and we run the place now - our copies are handed back: their AI on and
 // their turns ours again (legacy: scr_mp_units_release). Left as they were, they'd stand frozen: no AI, out of our
 // turns. Following a new owner, ours are bound to its units afresh (the same units, matched again by object and cell).
@@ -87,6 +91,29 @@ public sealed class AreaUnits
     private const long CatchUpMs = 1500;
     private readonly Dictionary<Instance, (Cell Cell, long Until)> _movedByUs = new();
     private readonly Dictionary<Instance, long> _effectsByUs = new();
+    // Owner: what was last sent for each unit (its roster entry). Only what's changed since goes out again - the
+    // every-few-frames cost of a roster (each read a call into the game, each entry a tree of nodes) was paid for
+    // the whole place whether it had moved or not, and in a town full of townsfolk it had mostly not.
+    private readonly Dictionary<Instance, JsonObject> _sentUnits = new();
+    // Owner: the followers a full roster goes to - a new one in the place, or one that asked (UnitsResyncPacket);
+    // the rest get the changes alone.
+    private readonly HashSet<int> _needsFull = new();
+    // Owner: the followers the last scan sent to, so one come or gone is seen (and everyone catches up afresh).
+    private List<int> _followers = new();
+    // Owner: scratch of a scan - the units seen, the entries changed, the ids gone.
+    private readonly HashSet<Instance> _seen = new();
+    private readonly List<JsonObject> _changed = new();
+    private readonly List<long> _removedIds = new();
+    private readonly List<(Instance Unit, JsonObject Entry)> _gone = new();
+    // Follower: whether a full roster's pass is done for the bindings we have now. The changes only go on a roster:
+    // till one is behind them - we started following, our bindings were forgotten, the place changed - they're
+    // dropped, and the owner is asked for the whole of it.
+    private bool _hasFull;
+    // Follower: changes that came while a roster's pass was still being applied, taken after it in their order.
+    private readonly List<(JsonObject[] Entries, long[] Removed)> _pendingDeltas = new();
+    // Follower: whether the pass being applied is a roster's changes (the owner's gone units named, not looked for).
+    private bool _passIsDelta;
+    private long[]? _passRemoved;
 
     public AreaUnits(ModContext context, Session session, AreaOwnership ownership, Func<int> playerObject)
     {
@@ -95,6 +122,8 @@ public sealed class AreaUnits
         _ownership = ownership;
         _playerObject = playerObject;
         session.On<AreaUnitsPacket>(Receive);
+        session.On<AreaUnitsDeltaPacket>(ReceiveDelta);
+        session.On<UnitsResyncPacket>(ReceiveResync);
         ownership.Changed += RoleChanged;
         // A room's end, before the game tears its instances down: the units we stream - ours (the owner's) and the
         // copies (a follower's) - removed quietly, their Destroy events skipped. The destruction's cascade ran the
@@ -145,6 +174,17 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _sentUnits.Clear();
+        _needsFull.Clear();
+        _followers.Clear();
+        _seen.Clear();
+        _changed.Clear();
+        _removedIds.Clear();
+        _gone.Clear();
+        _hasFull = false;
+        _pendingDeltas.Clear();
+        _passIsDelta = false;
+        _passRemoved = null;
     }
 
     /// <summary>Follower: whether the owner's roster is being applied to our copies (moved, set, their effects matched) -
@@ -160,7 +200,8 @@ public sealed class AreaUnits
     /// <summary>Dev tools: a line on where it's got to.</summary>
     public string DevSummary => $"synced {_syncIds.Count}, bound {_bound.Count}, in roster {_current.Count}, ever bound {_everBound.Count}"
         + (_roster != null ? $", applying {_next}/{_roster.Length}" : "") + (_waiting != null ? ", one waiting" : "")
-        + $", moved by us {_movedByUs.Count}, effects by us {_effectsByUs.Count}";
+        + $", moved by us {_movedByUs.Count}, effects by us {_effectsByUs.Count}"
+        + $", sent {_sentUnits.Count}, needs full {_needsFull.Count}, full {_hasFull}, queued deltas {_pendingDeltas.Count}";
 
     /// <summary>Follower: our own action moved one of our copies of the owner's units to this cell (the owner's been told):
     /// it isn't put back where the roster has it until the roster's caught up, or a moment's passed.</summary>
@@ -208,22 +249,27 @@ public sealed class AreaUnits
 
     public void Tick()
     {
+        _frame++;
         // (Following: the roster we're applying, a few more units of it - or the one that came meanwhile, from its start.)
         if (_roster == null && _waiting != null)
-            StartPass(_waiting);
+            StartPass(_waiting, delta: false, removed: null);
         if (_roster != null && _ownership.Role == AreaRole.Follower)
             Profiler.Measure(_context, "area units applied", ApplySome);
+        if (_ownership.Role == AreaRole.Follower && _session.Connected && Gm.InGame && _frame % AskEvery == 0
+            && !_hasFull && _roster == null && _waiting == null)
+            // (No roster to go on, and none coming that we know of: asked once, our ask may have met the owner
+            // before it knew it runs this place, or our place's word may have been stale when its roster came.
+            // The owner sends only changes now - without the ask again, we'd wait for ever.)
+            AskForRoster();
         if (!_session.Connected || !Gm.InGame || _ownership.Role != AreaRole.Owner || _ownership.Place is not { } place
-            || ++_frame % 6 != 0)
+            || _frame % 6 != 0)
             return;
         NewPlace(place);
-        string snapshot = Snapshot();
-        foreach (int follower in _ownership.Others)
-            // A complete room roster is often larger than LiteNetLib's 1,020-byte sequenced-packet cap.
-            // ReliableOrdered fragments it safely and also ensures a follower never applies a newer roster
-            // before an older snapshot that created one of its bindings.
-            _session.Send(new AreaUnitsPacket(place, snapshot), follower, DeliveryMethod.ReliableOrdered);
+        OwnerTick(place);
     }
+
+    // (A follower's ask for the roster again, every so often while it has none.)
+    private const int AskEvery = 60;
 
     private void Receive(RemotePlayer sender, AreaUnitsPacket packet)
     {
@@ -231,17 +277,65 @@ public sealed class AreaUnits
             return;
         if (OurPlayer.State()?.Place != packet.Place)
             return;
-        NewPlace(packet.Place);
+        NewPlace(packet.Place, ask: false);
+        // (A full roster has everything: changes queued behind the pass being applied are in it.)
+        _pendingDeltas.Clear();
         // (Taken in the next frames, from its start - once the one being applied is done: the latest one waits.)
-        if (packet.Snapshot.Length > 0 && JsonNode.Parse(packet.Snapshot) is JsonArray roster)
-        {
-            _waiting = roster.OfType<JsonObject>().ToArray();
-            if (_roster == null)
-                StartPass(_waiting);
-        }
+        _waiting = ParseRoster(packet.Snapshot);
+        if (_roster == null)
+            StartPass(_waiting, delta: false, removed: null);
     }
 
-    private void StartPass(JsonObject[] roster)
+    private void ReceiveDelta(RemotePlayer sender, AreaUnitsDeltaPacket packet)
+    {
+        if (_ownership.Role != AreaRole.Follower || sender.Slot != _ownership.Owner || packet.Place != _ownership.Place)
+            return;
+        if (OurPlayer.State()?.Place != packet.Place)
+            return;
+        NewPlace(packet.Place, ask: false);
+        if (packet.Removed.Length == 0 && packet.ChangedJson.Length == 0)
+            return;
+        JsonObject[] entries = ParseRoster(packet.ChangedJson);
+        if (entries.Length == 0 && packet.Removed.Length == 0)
+            return;
+        // (A pass is being applied - or its roster waits to start: the changes go after it, in their order. A change
+        // come while a roster waits was sent after that roster - the wire keeps the order - and has what the roster
+        // doesn't: dropped, a one-word change - a death most of all, said but once - would be lost for good.)
+        if (_roster != null || _waiting != null)
+        {
+            _pendingDeltas.Add((entries, packet.Removed));
+            return;
+        }
+        // (No roster behind the changes - the one asked for has them; till it's applied, they're dropped.)
+        if (!_hasFull)
+            return;
+        StartPass(entries, delta: true, removed: packet.Removed);
+    }
+
+    private void ReceiveResync(RemotePlayer sender, UnitsResyncPacket packet)
+    {
+        if (_ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place)
+            return;
+        _needsFull.Add(sender.Slot);
+    }
+
+    // Follower: the owner is asked for its whole roster. The changes only go on a roster - without one behind
+    // them, a follower has nothing to apply them to.
+    private void AskForRoster()
+    {
+        if (!_session.Connected || _ownership.Role != AreaRole.Follower
+            || _ownership.Place is not { } place || _ownership.Owner < 0)
+            return;
+        _session.Send(new UnitsResyncPacket(place), _ownership.Owner);
+    }
+
+    // The entries a roster or a change names: a JSON array of the owner's per-unit entries (an empty one for none).
+    private static JsonObject[] ParseRoster(string json)
+        => json.Length > 0 && JsonNode.Parse(json) is JsonArray roster
+            ? roster.OfType<JsonObject>().ToArray()
+            : Array.Empty<JsonObject>();
+
+    private void StartPass(JsonObject[] roster, bool delta, long[]? removed)
     {
         _roster = roster;
         _waiting = null;
@@ -249,6 +343,8 @@ public sealed class AreaUnits
         _pass.Clear();
         _passBound = false;
         _unbound = null;
+        _passIsDelta = delta;
+        _passRemoved = removed;
     }
 
     // Our role in the place changed. No longer following (alone, or the owner now): our copies are ours to run again.
@@ -262,6 +358,8 @@ public sealed class AreaUnits
             ForgetBindings();
         if (now == AreaRole.Owner && was != AreaRole.Owner)
             _syncIds.Clear();
+        if (now == AreaRole.Follower)
+            AskForRoster();
     }
 
     // Our copies of the owner's units handed back: their AI on, their turns ours again - the units are the same, only
@@ -294,9 +392,13 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _hasFull = false;
+        _pendingDeltas.Clear();
+        _passIsDelta = false;
+        _passRemoved = null;
     }
 
-    private void NewPlace(string place)
+    private void NewPlace(string place, bool ask = true)
     {
         if (place == _place)
             return;
@@ -316,45 +418,154 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _sentUnits.Clear();
+        _needsFull.Clear();
+        _followers.Clear();
+        _removedIds.Clear();
+        _hasFull = false;
+        _pendingDeltas.Clear();
+        _passIsDelta = false;
+        _passRemoved = null;
+        // (A new place, and we follow its owner: our bindings are of the last place - its whole roster is asked
+        // for. Not when the ask comes by packet: the owner is already sending us its state.)
+        if (ask && _ownership.Role == AreaRole.Follower)
+            AskForRoster();
     }
 
-    // Owner: every real unit in the room - NPCs, animals, enemies; not other players' - as JSON.
-    private string Snapshot()
+    // Owner: what to tell the followers now. Every unit in the room read as its roster entry and held against what
+    // went out last: only the entries changed - a unit moved, hurt, changed its pose - and the units gone go out,
+    // the whole roster to a follower catching up alone. A town's folk mostly stand where they stood: most scans
+    // find nothing to send, where once the whole place went out every few frames whatever it was doing.
+    private void OwnerTick(string place)
+    {
+        List<int> followers = _ownership.Others.ToList();
+        if (followers.Count == 0)
+        {
+            // (No one here to run the place for: what was sent is forgotten, and the next follower starts over.)
+            _sentUnits.Clear();
+            _needsFull.Clear();
+            _followers.Clear();
+            return;
+        }
+        // (A follower come or gone: everyone's roster is made sure of, the whole of it to each.)
+        bool followersChanged = followers.Count != _followers.Count || followers.Except(_followers).Any();
+        _followers = followers;
+        if (followersChanged)
+            foreach (int follower in followers)
+                _needsFull.Add(follower);
+        _needsFull.RemoveWhere(slot => !followers.Contains(slot));
+        OwnerScan(place, followers);
+    }
+
+    private void OwnerScan(string place, List<int> followers)
     {
         int playerObject = _playerObject();
-        var units = new JsonArray();
-        var indicators = Indicators();
+        Dictionary<Instance, JsonObject>? indicators = null;
+        _changed.Clear();
+        _removedIds.Clear();
+        _seen.Clear();
         foreach (Instance unit in Instances.All(GameObjectId.o_enemy))
         {
             int obj = unit.Get("object_index").AsInt;
             // (Another player's stand-in, or a player's summon: its caster's game runs it - SummonSync.)
             if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
                 continue;
-            var look = new JsonObject();
-            foreach (string key in LookKeys)
-                // (A sprite made at run time has an id of this game's alone: not copied.)
-                if (unit.Get(key) is { Kind: GmKind.Real } value && (value.AsReal < 0 || IsAssetSprite(value.AsInt)))
-                    look[key] = value.AsReal;
-            var (x, y) = Units.CellOf(unit);
-            if (!_syncIds.TryGetValue(unit, out long syncId))
-                _syncIds[unit] = syncId = ++_nextSyncId;
-            units.Add(new JsonObject
-            {
-                ["id"] = syncId, ["obj"] = obj, ["x"] = x, ["y"] = y, ["hp"] = unit.Get("HP").ToJsonNode(),
-                ["state"] = unit.Get("state").AsString, ["sleeping"] = unit.Get("is_sleeping").ToJsonNode(),
-                ["neutral"] = unit.Get("is_neutral").ToJsonNode(), ["playerEnemy"] = unit.Get("is_player_enemy").ToJsonNode(), ["flip"] = unit.Get("image_xscale").AsReal < 0,
-                ["sprite"] = unit.Get("sprite_index").ToJsonNode(), ["frame"] = unit.Get("image_index").ToJsonNode(),
-                ["speed"] = unit.Get("image_speed").ToJsonNode(), ["angle"] = unit.Get("image_angle").ToJsonNode(),
-                ["alpha"] = unit.Get("image_alpha").ToJsonNode(), ["look"] = look,
-                // (A town NPC out of sight - at home for the night, on another floor - is flattened and hidden; back, it's
-                // shown again: scr_invis_enable_npc / scr_invis_disable_npc.)
-                ["yscale"] = unit.Get("image_yscale").ToJsonNode(), ["hidden"] = unit.Get("isHidden").ToJsonNode(),
-                ["npcName"] = unit.Get("name").ToJsonNode(), ["lifeAnimation"] = unit.Get("is_life").ToJsonNode(),
-                ["fx"] = EffectsOf(unit),
-                ["cd"] = CdsOf(unit),
-                ["ind"] = indicators.TryGetValue(unit.Persist(), out var indicator) ? indicator : null,
-            });
+            _seen.Add(unit);
+            JsonObject entry = EntryOf(unit, obj, indicators ??= Indicators());
+            if (_sentUnits.TryGetValue(unit, out JsonObject? was) && SameAsSent(was, entry))
+                continue;                 // (as it was sent: the entry sent stands)
+            _sentUnits[unit] = entry;
+            _changed.Add(entry);
         }
+        // (Units the scan no longer finds - a death, a floor's end - are said gone: the follower takes its copy of
+        // each away.)
+        foreach (var (unit, entry) in _sentUnits)
+            if (!_seen.Contains(unit))
+                _gone.Add((unit, entry));
+        foreach (var (unit, entry) in _gone)
+        {
+            _sentUnits.Remove(unit);
+            if (entry["id"]?.GetValue<long>() is { } id)
+                _removedIds.Add(id);
+        }
+        _gone.Clear();
+        if (_changed.Count == 0 && _removedIds.Count == 0 && _needsFull.Count == 0)
+            return;
+        // (A complete roster - or a change - is often larger than LiteNetLib's 1,020-byte sequenced-packet cap.
+        // ReliableOrdered fragments it safely and also keeps each follower's rosters in order: a follower never
+        // applies a change before the roster or change its owner sent before it.)
+        string changed = _changed.Count > 0 ? ChangedJson() : "[]";
+        long[] removed = _removedIds.ToArray();
+        foreach (int follower in followers)
+        {
+            if (_needsFull.Remove(follower))
+                _session.Send(new AreaUnitsPacket(place, FullJson()), follower, DeliveryMethod.ReliableOrdered);
+            else if (changed.Length > 2 || removed.Length > 0)
+                _session.Send(new AreaUnitsDeltaPacket(place, changed, removed), follower, DeliveryMethod.ReliableOrdered);
+        }
+    }
+
+    // Owner: whether an entry read now is what went out last. The frame of a sprite's animation is left out of it:
+    // a working, walking town's folk change it many times a second, and it says nothing that lasts - the copies run
+    // their own animation at the speed the entry carries, and every change that does last - a step, a wound, a state -
+    // brings the frame along with it. Counted in, an at-ease town would never once read as unchanged and the changes
+    // would be a roster again (every few frames, the thing this was to stop).
+    private static bool SameAsSent(JsonObject was, JsonObject now)
+    {
+        foreach (var (key, value) in was)
+        {
+            if (key == "frame")
+                continue;
+            if (!JsonNode.DeepEquals(value, now[key]))
+                return false;
+        }
+        return true;
+    }
+
+    // Owner: one real unit in the room - NPC, animal, enemy; not another player's - as its roster entry.
+    private JsonObject EntryOf(Instance unit, int obj, Dictionary<Instance, JsonObject> indicators)
+    {
+        var look = new JsonObject();
+        foreach (string key in LookKeys)
+            // (A sprite made at run time has an id of this game's alone: not copied.)
+            if (unit.Get(key) is { Kind: GmKind.Real } value && (value.AsReal < 0 || IsAssetSprite(value.AsInt)))
+                look[key] = value.AsReal;
+        var (x, y) = Units.CellOf(unit);
+        if (!_syncIds.TryGetValue(unit, out long syncId))
+            _syncIds[unit] = syncId = ++_nextSyncId;
+        return new JsonObject
+        {
+            ["id"] = syncId, ["obj"] = obj, ["x"] = x, ["y"] = y, ["hp"] = unit.Get("HP").ToJsonNode(),
+            ["state"] = unit.Get("state").AsString, ["sleeping"] = unit.Get("is_sleeping").ToJsonNode(),
+            ["neutral"] = unit.Get("is_neutral").ToJsonNode(), ["playerEnemy"] = unit.Get("is_player_enemy").ToJsonNode(), ["flip"] = unit.Get("image_xscale").AsReal < 0,
+            ["sprite"] = unit.Get("sprite_index").ToJsonNode(), ["frame"] = unit.Get("image_index").ToJsonNode(),
+            ["speed"] = unit.Get("image_speed").ToJsonNode(), ["angle"] = unit.Get("image_angle").ToJsonNode(),
+            ["alpha"] = unit.Get("image_alpha").ToJsonNode(), ["look"] = look,
+            // (A town NPC out of sight - at home for the night, on another floor - is flattened and hidden; back, it's
+            // shown again: scr_invis_enable_npc / scr_invis_disable_npc.)
+            ["yscale"] = unit.Get("image_yscale").ToJsonNode(), ["hidden"] = unit.Get("isHidden").ToJsonNode(),
+            ["npcName"] = unit.Get("name").ToJsonNode(), ["lifeAnimation"] = unit.Get("is_life").ToJsonNode(),
+            ["fx"] = EffectsOf(unit),
+            ["cd"] = CdsOf(unit),
+            ["ind"] = indicators.TryGetValue(unit.Persist(), out var indicator) ? indicator : null,
+        };
+    }
+
+    // The roster whole: each unit's entry as it was last sent (cloned - a node goes under one parent only).
+    private string FullJson()
+    {
+        var units = new JsonArray();
+        foreach (JsonObject entry in _sentUnits.Values)
+            units.Add(entry.DeepClone());
+        return units.ToJsonString();
+    }
+
+    // The roster's changes: the entries changed (cloned, as above).
+    private string ChangedJson()
+    {
+        var units = new JsonArray();
+        foreach (JsonObject entry in _changed)
+            units.Add(entry.DeepClone());
         return units.ToJsonString();
     }
 
@@ -415,8 +626,23 @@ public sealed class AreaUnits
                 Profiler.Measure(_context, "area units: unit", () => ApplyUnit(_roster[_next++], grids));
             if (_next < _roster.Length)
                 return;
+            bool full = !_passIsDelta;
+            long[]? removedIds = _passRemoved;
             _roster = null;
-            Profiler.Measure(_context, "area units: tidy", Tidy);
+            Profiler.Measure(_context, "area units: tidy", () => Tidy(!full, removedIds));
+            if (full)
+                _hasFull = true;
+            // (The whole roster waiting to start goes before the changes queued behind it - the changes came after
+            // it was sent, and its pass takes them in their order when it's done. Left to the next Tick to start.)
+            if (_waiting != null)
+                return;
+            // (No roster waiting: the changes that came while the pass ran, the first of them from its start now.)
+            if (_pendingDeltas.Count > 0)
+            {
+                var (entries, removed) = _pendingDeltas[0];
+                _pendingDeltas.RemoveAt(0);
+                StartPass(entries, delta: true, removed);
+            }
         }
         finally { Applying = false; }
     }
@@ -622,17 +848,36 @@ public sealed class AreaUnits
     }
 
     // A whole roster done: ours out of our turns - between turns only, the turn may be walking the list; only when a
-    // unit's new to us or the list has changed since - and the units the owner didn't send gone.
-    private void Tidy()
+    // unit's new to us or the list has changed since - and the units the owner didn't send gone. A roster's changes
+    // done instead: ours out of our turns the same way, and the units the owner named gone - the changes say
+    // nothing of the rest, so they stay.
+    private void Tidy(bool delta, long[]? deltaRemoved)
     {
-        _current.Clear();
-        _current.UnionWith(_pass);
+        if (delta)
+        {
+            foreach (Instance unit in _pass)
+                _current.Add(unit);
+            if (deltaRemoved != null)
+                foreach (long id in deltaRemoved)
+                    if (_bound.Remove(id, out Instance gone))
+                    {
+                        _current.Remove(gone);
+                        RemoveUnit(gone);
+                    }
+        }
+        else
+        {
+            _current.Clear();
+            _current.UnionWith(_pass);
+        }
         int turns = Units.TurnsCount();
         if (_passBound || turns != _turnsSize)
         {
             Units.RemoveFromTurns(_current.Contains);
             _turnsSize = Units.TurnsCount();
         }
+        if (delta)
+            return;
         int playerObject = _playerObject();
         // (Not a player's stand-in, nor our player's summon: ours - SummonSync. Nor the camp's people: ours too.)
         var removed = new List<string>();
@@ -640,27 +885,33 @@ public sealed class AreaUnits
             && !SummonSync.IsOurs(unit) && !IsCampPerson(ObjectOf(unit))).ToList())
         {
             removed.Add(Gm.ObjectGetName(ObjectOf(gone)));
-            // Its effects go first, their Destroy events run while it and its skills are still alive - the game's own
-            // order for a death (o_enemy's Destroy: its buffs taken, then its passive skills). One of them - the
-            // darkness a torch-bearer fights by - puts the torch away as it goes, and that changes the enemy's skill
-            // sets, is_open set on its passive skills' instances. Those were already gone by then (taken at once,
-            // below) and the game died setting one ("Variable set failed is_open - read only variable?", a client's
-            // kill of a torch-bearing dark one). Units.Remove takes the effects the same way, but after the skills.
-            UnitEffects.RemoveAll(gone);
-            // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
-            // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
-            // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL
-            // argument incorrect type undefined", the Mannshire orchard's beehive, on a place's second player). The
-            // owner's still alive as they go: their own events read it freely.
-            KillPassiveSkills(gone);
-            Units.Remove(gone);
-            _applied.Remove(gone);
-            _objectOf.Remove(gone);
-            _poly.Remove(gone);
+            RemoveUnit(gone);
         }
         // (What the owner has decides what's here - a unit dead there, alive here, or the reverse: #35.)
         if (removed.Count > 0)
             _context.Log($"Units here the owner doesn't have, removed: {string.Join(", ", removed)}");
+    }
+
+    // One of the owner's units we have no more (the owner said it gone, or its roster doesn't have it) removed.
+    // Its effects go first, their Destroy events run while it and its skills are still alive - the game's own
+    // order for a death (o_enemy's Destroy: its buffs taken, then its passive skills). One of them - the
+    // darkness a torch-bearer fights by - puts the torch away as it goes, and that changes the enemy's skill
+    // sets, is_open set on its passive skills' instances. Those were already gone by then (taken at once,
+    // below) and the game died setting one ("Variable set failed is_open - read only variable?", a client's
+    // kill of a torch-bearing dark one). Units.Remove takes the effects the same way, but after the skills.
+    private void RemoveUnit(Instance gone)
+    {
+        UnitEffects.RemoveAll(gone);
+        // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
+        // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
+        // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL
+        // argument incorrect type undefined", the Mannshire orchard's beehive, on a place's second player). The
+        // owner's still alive as they go: their own events read it freely.
+        KillPassiveSkills(gone);
+        Units.Remove(gone);
+        _applied.Remove(gone);
+        _objectOf.Remove(gone);
+        _poly.Remove(gone);
     }
 
     // A unit's passive skills, destroyed at once (see Tidy): each of them its owner's while it lived.

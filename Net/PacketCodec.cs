@@ -151,6 +151,8 @@ public static class PacketCodec
             HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
             StatusesClearPacket.PacketId => StatusesClearPacket.Read(ref reader),
             NpcDataPacket.PacketId => NpcDataPacket.Read(ref reader),
+            AreaUnitsDeltaPacket.PacketId => AreaUnitsDeltaPacket.Read(ref reader),
+            UnitsResyncPacket.PacketId => UnitsResyncPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

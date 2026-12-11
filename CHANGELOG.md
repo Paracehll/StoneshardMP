@@ -17,6 +17,17 @@ releases them: the release workflow titles that section with the version, sets i
   owner's fight now, as every other: a follower's trigger cries the ambush and stops their player, and asks the
   owner to let the group out around their stand-in - the owner's units, streamed back to the follower with the rest;
   the owner's own trigger fires as the game lets it. Protocol 5001: mixed versions refuse each other.
+- **Fixed: towns full of NPCs dragged every game's frame rate down while they were shared.** The place's owner
+  rebuilt and sent its whole roster of units - every NPC, chicken and sheep, each with its cell, health, state,
+  animation, effects and cooldowns - every six frames, whether anything had moved or not, and a follower applied
+  the whole of it again, twelve units a frame, for ever catching up in a big room. What travels is only what
+  changed now: the owner holds what it last sent for each unit and sends just the entries changed and the units
+  gone, and a follower catching up asks for the whole roster once and takes the changes alone from then on. A
+  sprite's animation frame is left out of what counts as changed - a working town's folk change it many times a
+  second and it says nothing that lasts (the copies run their own animation; every real change brings the frame
+  along) - so a town at ease sends almost nothing. (Games of different versions refuse each other: the protocol
+  flow number was raised.)
+
 - **Fixed: the coachman ride's reach showed around everyone but the one talking to the coachman.** The reach drew
   from the talk each other player was in, so the talker's own game - the one where the ride gets paid - never saw
   it. It draws around us too now, from our own conversation (a trade with him or a listener's window draws none:

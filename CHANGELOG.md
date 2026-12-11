@@ -5,6 +5,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a smoke bomb's cloud left the ground it stood on blind for good.** A cloud (c_skill_aura_smoke - smoke and
+  poison smoke) blocks the sight of its tile by a bit in the room's wallgrid, and takes it off again when it ends (its
+  user event 5: the bit goes, and the tile's mark with it). A follower's copy of a cloud doesn't count down on its own -
+  the owner's list says when it ends - so a copy the owner's list had lost was destroyed as it stood, and a plain Destroy
+  is a thing the game's tile marks take no notice of: their Destroy event calls their parent's on and nothing else. The
+  bit stayed where it was, and the tile kept blocking the sight for good - the ground around a smoke bomb (or a poison
+  smoke) went blind and stayed blind, the cloud long faded. A copy taken away is ended the game's own way now: its end
+  runs first, and the bit goes with it.
 - **Fixed: a waiting player could still open the inventory and use, equip or drop an item on someone else's turn.**
   The gate on the round's turns counts the player as busy by the game's own word (scr_unitTurnGetTime) - but the
   game's windows ask is_allow_actions(true) before a GUI action, and that returns true outright while no enemy is

@@ -16,6 +16,10 @@ public sealed class MpSettings
     public SliderSetting MaxPlayers { get; }
     public ToggleSetting ShowNames { get; }
     public ToggleSetting PartyFrames { get; }
+
+    // The day's clock over the party frames: the game's 24 hours, its tooltip the day's progress in turns. A look
+    // of our own - what one screen shows is not the session's to set.
+    public ToggleSetting ShowClock { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
 
@@ -45,6 +49,7 @@ public sealed class MpSettings
         MaxPlayers.Format = value => $"{value:0}";
         ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
+        ShowClock = settings.Toggle("showClock", texts.Get("showClock"), true, texts.Get("showClock.tooltip"));
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 
@@ -55,6 +60,7 @@ public sealed class MpSettings
         _byKey["maxPlayers"] = MaxPlayers;
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
+        _byKey["showClock"] = ShowClock;
         _byKey["partyHidden"] = PartyHidden;
     }
 

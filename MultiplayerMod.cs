@@ -105,8 +105,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         _players = new PlayerManager(context, _session, () => settings.ShowNames.Value, () => _join.InSharedWorld);
-        // A frame for each of the others: health, energy, level, effects, which way they are.
-        _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
+        // A frame for each of the others: health, energy, level, effects, which way they are - and the day's clock
+        // over them, its tooltip the day's progress out of the day's length (TurnTime.DayLength; _turnTime below
+        // is up before the first frame ticks).
+        _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld, () => _turnTime.DayLength);
         // "Follow" on another player's right-click menu: walk after them.
         _follow = new Follow(context, _session, _players);
         _effects = new EffectManager(context, _session);
@@ -149,7 +151,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
-        _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active);
+        // A move's time shared out: 30 seconds over the day's length - the players in the world, found by itself
+        // (a round's turn keeps its 30).
+        _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active, context.Log);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);

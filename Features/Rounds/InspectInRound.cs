@@ -8,6 +8,12 @@ using StoneshardMP.Features.Players;
 // child and goes through the very same events. Inspecting spends no turn: hold the gate open for just the game's
 // cursor and menu code, and leave only Explore on the menu - talking, trading, following or attacking from it would
 // take the turn that belongs to someone else.
+//
+// The hold does more than keep the mod's own busy word off: in battle the game's cursor skips enemies outright
+// while is_allow_actions() says busy (no magnifier on a Shift-hover, no unit_inspect_id, and the right-click menu
+// never builds), and the game's own word can say busy all round - the place's owner carries the held units' turn
+// (alarm 4) on its player. So while the hold is on and the gate is shut, the game's two questions read free
+// (TurnRounds): the cursor sees the enemies, the card opens - and nothing that acts runs under the hold.
 [assembly: HookScript(nameof(Scripts.scr_cursorInteractionSpriteUpdate))]
 [assembly: HookScript(nameof(Scripts.scr_create_context_menu))]
 

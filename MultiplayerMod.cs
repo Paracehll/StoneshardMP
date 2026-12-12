@@ -109,6 +109,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private ServerSettings _serverRules = null!;
     private ItemRetention _itemRetention = null!;
     private StatusLength _statusLength = null!;
+    private NpcSimulation _npcSimulation = null!;
 
     public void Load(ModContext context)
     {
@@ -130,7 +131,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            settings.SharedIntel, settings.HostOnlySleep, context.Log);
+            settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -232,6 +233,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // over their own as the host's "Status length" says - the players now, when the multiplier is automatic -
         // stretched or shrunk again when it changes in play.
         _statusLength = new StatusLength(context, () => _serverRules.StatusLength);
+        // A settlement's folk simulated by the share the host's "NPC simulation" rule allows: the ones nearest a
+        // player kept at it, the rest stood down till they're near or the level rises - whoever runs the place
+        // runs it by the rule (NpcSimulation).
+        _npcSimulation = new NpcSimulation(context, _ownership, () => _join.InSharedWorld,
+            () => _players.ObjectIndex, () => _serverRules.NpcSimulation);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);
@@ -327,6 +333,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
+                ("npc simulation", () => _npcSimulation.DevSummary),
             },
             // (What each keeps for the place we're in: dropped, so each starts over and asks the owner again.)
             Resync = () =>
@@ -402,6 +409,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _contracts.Clear();
         _situations.Clear();
         _frameLog.Clear();
+        _npcSimulation.Clear();
     }
 
     public void Tick(double deltaTime)
@@ -457,6 +465,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);
             Profiler.Measure(_context, "area units", _areaUnits.Tick);
+            Profiler.Measure(_context, "npc simulation", _npcSimulation.Tick);
             Profiler.Measure(_context, "senses", _sense.Tick);
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);

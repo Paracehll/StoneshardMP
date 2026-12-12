@@ -101,6 +101,12 @@ public sealed class MpSettings
     // default), anyone may sleep, and everyone sleeps with the sleeper. The host's word (ServerSettings).
     public ToggleSetting HostOnlySleep { get; }
 
+    // How much of a settlement's folk is simulated at once ("NPC simulation", NpcSimulation): 1.0, the default, is
+    // all of them - the game's own way; lower, only that share acts together, the ones nearest a player first, the
+    // rest stood down till they're near or the level rises. The host's word (ServerSettings): whoever runs a place
+    // runs its folk as it says.
+    public SliderSetting NpcSimulation { get; }
+
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
     // sets for everyone at the same move.
@@ -201,6 +207,8 @@ public sealed class MpSettings
             new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
         HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
+        NpcSimulation = Server(settings.Slider("npcSimulation", texts.Get("npcSimulation"), 1.0, min: 0.1, max: 1.0, step: 0.1, tooltip: texts.Get("npcSimulation.tooltip")));
+        NpcSimulation.Format = value => $"{value:0%}";
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -237,6 +245,7 @@ public sealed class MpSettings
         _byKey["turnMultiplier"] = TurnMultiplier;
         _byKey["sharedIntel"] = SharedIntel;
         _byKey["hostOnlySleep"] = HostOnlySleep;
+        _byKey["npcSimulation"] = NpcSimulation;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

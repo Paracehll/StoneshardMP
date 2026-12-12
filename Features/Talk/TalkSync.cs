@@ -32,7 +32,8 @@ namespace StoneshardMP.Features.Talk;
 //   marks in them stay each player's own (QuestSync doesn't share them, JoinSave doesn't copy the host's in).
 // - An NPC in a conversation or trade with anyone stays put: its turn is skipped (in single player the world waits for a
 //   conversation; here others' turns go on), and its cell is held (a town NPC's own kind adds its word after the family's,
-//   and anything that walks it off mid-talk is undone).
+//   and anything that walks it off mid-talk is undone - but not a cutscene's walk, which is the talk's own doing:
+//   Alda to a trap her dialogue set her to disarm).
 // - A speech cloud bobs over each other player who's talking or trading, and over their NPC (PlayerManager draws them).
 public sealed class TalkSync
 {
@@ -372,8 +373,9 @@ public sealed class TalkSync
     // A conversation or trade holds its NPC at the cell it took them at. The others' turns go on, and the game's own
     // turns are skipped for an NPC in talk (o_NPC's) - but a town NPC's own kind adds its word after the family's
     // (the patient's "work" again, the leif merc's own march), and anything that lands after ours walks it still:
-    // its cell is ours to hold, whatever moved it undone, till the window closes. Ours alone: a follower's copies go
-    // as the owner's word has them, and the owner holds the real one.
+    // its cell is ours to hold, whatever moved it undone, till the window closes. A cutscene's walks are the
+    // exception: the game's own, on purpose (Alda walking to a trap her dialogue set her to disarm), and they stand.
+    // Ours alone: a follower's copies go as the owner's word has them, and the owner holds the real one.
     private void Hold()
     {
         if (_ownership.Role != AreaRole.Owner)
@@ -389,6 +391,15 @@ public sealed class TalkSync
                 if (talk.Kind != TalkKind.None && talk.Place == place && talk.NpcId >= 0
                     && NpcOf(talk.NpcId) is { IsNone: false } npc && npc.Exists)
                     talking.Add(npc.Persist());
+        // A cutscene running under the talk is the talk's own doing, though - the game walking its NPC on purpose
+        // (Alda to a trap her dialogue sent her to disarm, Verren across Gwynel's house). Its walks aren't undone:
+        // the hold is taken again wherever the cutscene leaves them, so nothing snaps back when it's over.
+        if (Game.IsCutscene)
+        {
+            foreach (Instance npc in talking)
+                _held[npc] = (Units.CellOf(npc), false);
+            return;
+        }
         foreach (var (npc, (cell, told)) in _held.ToList())
         {
             if (!talking.Remove(npc) || !npc.Exists)

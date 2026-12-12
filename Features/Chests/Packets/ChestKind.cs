@@ -23,4 +23,7 @@ public enum ChestKind : byte
     // A client's autosort on a tab of the caravan's storage: "sort it as yours is - the shared tab is your word",
     // answered with a WindowState of the sorted tab.
     SortRequest = 6,
+    // A client's first open of a container nobody has opened (a dungeon's, where each game's roll of one differs):
+    // "roll its loot as yours" - answered with a Contents of the rolled word.
+    RollRequest = 7,
 }

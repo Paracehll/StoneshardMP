@@ -8,7 +8,8 @@ namespace StoneshardMP;
 
 // The rules of the game as the host's settings have them. The teamkill rule ("Teamkill": none, players block
 // projectiles, or players harm players), "Enable Container Mutex Lock", "Status effects force turns", "Only the
-// host can sleep" and the two lengths (the day's, and the long statuses') are the server's to set: every game runs them as the host has them, so a session behaves the same
+// host can sleep", the two lengths (the day's, and the long statuses'), and how much of a settlement's folk is
+// simulated at once ("NPC simulation") are the server's to set: every game runs them as the host has them, so a session behaves the same
 // on every screen and one player's toggle can't quietly differ from another's. The settings themselves carry the
 // word: the host puts a change of one out as it's applied, and to each player as they join; a client that
 // receives it has the same value put in its own settings - its page shows the session's rules, and one of those
@@ -26,16 +27,17 @@ public sealed class ServerSettings
     private readonly ChoiceSetting _turnMultiplier;
     private readonly ChoiceSetting _sharedIntel;
     private readonly ToggleSetting _hostOnlySleep;
+    private readonly SliderSetting _npcSimulation;
     private readonly Action<string> _log;
     // The host's last word on each rule, as a client heard it - nothing until the first packet comes (ours till
     // then). It is what a touched rule goes back to, so our touch of it never stands.
     private (int AllowTeamkill, bool ContainerMutex, int ItemRetention,
         bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel,
-        bool HostOnlySleep)? _heard;
+        bool HostOnlySleep, double NpcSimulation)? _heard;
     // What we've put out as the host (also what a joiner is told): our settings as of the last look.
     private (int AllowTeamkill, bool ContainerMutex, int ItemRetention,
         bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel,
-        bool HostOnlySleep) _published;
+        bool HostOnlySleep, double NpcSimulation) _published;
     // (Putting the host's word into the settings raises their Changed: not the host applying one - nothing to put
     // out, and none to go back.)
     private bool _syncing;
@@ -48,7 +50,7 @@ public sealed class ServerSettings
     public ServerSettings(Session session, ChoiceSetting allowTeamkill,
         ToggleSetting containerMutex, NumberSetting itemRetention, ToggleSetting dotForcesTurns,
         SliderSetting dayLength, SliderSetting statusLength, ChoiceSetting turnMultiplier, ChoiceSetting sharedIntel,
-        ToggleSetting hostOnlySleep, Action<string> log)
+        ToggleSetting hostOnlySleep, SliderSetting npcSimulation, Action<string> log)
     {
         _session = session;
         _allowTeamkill = allowTeamkill;
@@ -60,6 +62,7 @@ public sealed class ServerSettings
         _turnMultiplier = turnMultiplier;
         _sharedIntel = sharedIntel;
         _hostOnlySleep = hostOnlySleep;
+        _npcSimulation = npcSimulation;
         _log = log;
         _published = Current();
         // (A joiner starts the rules fresh: the host's word, before their first tick with us is done. Ours to
@@ -70,15 +73,15 @@ public sealed class ServerSettings
                 session.Send(new HostSettingsPacket(_published.AllowTeamkill,
                     _published.ContainerMutex, _published.ItemRetention, _published.DotForcesTurns,
                     (float)_published.DayLength, (float)_published.StatusLength, _published.TurnMultiplier,
-                    _published.SharedIntel, _published.HostOnlySleep), player.Slot);
+                    _published.SharedIntel, _published.HostOnlySleep, (float)_published.NpcSimulation), player.Slot);
         };
         session.On<HostSettingsPacket>((_, packet) =>
         {
             _heard = (packet.AllowTeamkill, packet.ContainerMutex,
                 packet.ItemRetention, packet.DotForcesTurns, packet.DayLength, packet.StatusLength,
-                packet.TurnMultiplier, packet.SharedIntel, packet.HostOnlySleep);
+                packet.TurnMultiplier, packet.SharedIntel, packet.HostOnlySleep, packet.NpcSimulation);
             Sync();
-            _log($"The host's rules: teamkill {TeamkillName(packet.AllowTeamkill)}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 1 ? "partial" : "none")}, only the host can sleep {(packet.HostOnlySleep ? "on" : "off")}");
+            _log($"The host's rules: teamkill {TeamkillName(packet.AllowTeamkill)}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 1 ? "partial" : "none")}, only the host can sleep {(packet.HostOnlySleep ? "on" : "off")}, NPC simulation {packet.NpcSimulation:0%}");
         });
         // A rule applied - by the host's player or put in as theirs: the host's goes out, ours goes back.
         _allowTeamkill.Changed += _ => RuleChanged();
@@ -111,6 +114,7 @@ public sealed class ServerSettings
         };
         _sharedIntel.Changed += _ => RuleChanged();
         _hostOnlySleep.Changed += _ => RuleChanged();
+        _npcSimulation.Changed += _ => RuleChanged();
     }
 
     // The teamkill rule's levels, as the choice's options stand in MpSettings's order: 0 none - players can't be
@@ -181,6 +185,11 @@ public sealed class ServerSettings
     // says no exactly while the host's word does.
     public bool HostOnlySleep => _hostOnlySleep.Value;
 
+    // How much of a settlement's folk is simulated at once ("NPC simulation", NpcSimulation): 1.0 all of them - the
+    // game's own way; lower, fewer at once, the ones nearest a player first (NpcSimulation). The same, so whoever
+    // runs each place runs its folk as the host's word has it.
+    public double NpcSimulation => _npcSimulation.Value;
+
     // The host's word made ours: each rule's setting takes the value heard, so the settings page shows the
     // session's rules, and every game runs them off the same values.
     private void Sync()
@@ -199,6 +208,7 @@ public sealed class ServerSettings
             _turnMultiplier.Value = heard.TurnMultiplier;
             _sharedIntel.Value = heard.SharedIntel;
             _hostOnlySleep.Value = heard.HostOnlySleep;
+            _npcSimulation.Value = heard.NpcSimulation;
         }
         finally { _syncing = false; }
     }
@@ -227,22 +237,22 @@ public sealed class ServerSettings
             return;
         (int AllowTeamkill, bool ContainerMutex, int ItemRetention,
             bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel,
-            bool HostOnlySleep) now = Current();
+            bool HostOnlySleep, double NpcSimulation) now = Current();
         if (now == _published)
             return;
         _published = now;
         _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.ContainerMutex,
             now.ItemRetention, now.DotForcesTurns, (float)now.DayLength, (float)now.StatusLength,
-            now.TurnMultiplier, now.SharedIntel, now.HostOnlySleep));
-        _log($"Rules now: teamkill {TeamkillName(now.AllowTeamkill)}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 1 ? "partial" : "none")}, only the host can sleep {(now.HostOnlySleep ? "on" : "off")}");
+            now.TurnMultiplier, now.SharedIntel, now.HostOnlySleep, (float)now.NpcSimulation));
+        _log($"Rules now: teamkill {TeamkillName(now.AllowTeamkill)}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 1 ? "partial" : "none")}, only the host can sleep {(now.HostOnlySleep ? "on" : "off")}, NPC simulation {now.NpcSimulation:0%}");
     }
 
     private (int AllowTeamkill, bool ContainerMutex, int ItemRetention,
         bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel,
-        bool HostOnlySleep) Current()
+        bool HostOnlySleep, double NpcSimulation) Current()
         => (_allowTeamkill.Value, _containerMutex.Value, _itemRetention.Value,
             _dotForcesTurns.Value, _dayLength.Value, _statusLength.Value, _turnMultiplier.Value, _sharedIntel.Value,
-            _hostOnlySleep.Value);
+            _hostOnlySleep.Value, _npcSimulation.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
     // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into

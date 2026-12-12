@@ -89,6 +89,7 @@ public sealed class WorldSync
         new PlaceRepair(context);
         new NpcDoorGuard(context);
         new NpcWorkGuard(context);
+        new NpcAnimationGuard(context);
         session.PlayerLeft += player =>
         {
             if (_copyTo == player.Slot)

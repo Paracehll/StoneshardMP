@@ -12,13 +12,14 @@ namespace StoneshardMP.Features.Combat;
 // the turn phase ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day
 // length", "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
 // players in the world now - or 1 manual, the lengths as they stand), how much of what players sense is
-// shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), and whether a bed only
-// takes the host's sleep ("Only the host can sleep"). All are the server's to
+// shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), whether a bed only
+// takes the host's sleep ("Only the host can sleep"), and how much of a settlement's folk is simulated at
+// once ("NPC simulation": 0.1-1.0, 1.0 all of them - the game's own way). All are the server's to
 // set, so every game runs them as the host has them; the host sends this when a setting changes and to each
 // player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(int AllowTeamkill,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
-    int TurnMultiplier, int SharedIntel, bool HostOnlySleep) : IPacket
+    int TurnMultiplier, int SharedIntel, bool HostOnlySleep, float NpcSimulation) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -35,6 +36,7 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         writer.Write(TurnMultiplier);
         writer.Write(SharedIntel);
         writer.Write(HostOnlySleep);
+        writer.Write(NpcSimulation);
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
@@ -46,5 +48,6 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         StatusLength: reader.ReadSingle(),
         TurnMultiplier: reader.ReadInt32(),
         SharedIntel: reader.ReadInt32(),
-        HostOnlySleep: reader.ReadBoolean());
+        HostOnlySleep: reader.ReadBoolean(),
+        NpcSimulation: reader.ReadSingle());
 }

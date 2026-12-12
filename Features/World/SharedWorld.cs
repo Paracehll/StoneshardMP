@@ -266,7 +266,13 @@ internal static class SharedWorld
                     tile[key] = set;
             }
         }
-        if (standing || s["dungeon"] is not JsonObject dungeon)
+        // (The dungeon of the tile we're standing on is not taken when we have its word: it's built here already,
+        // and we'd take it on our next visit. When we have none at all - the copy's word for the tile reaching us
+        // while we stand on it, our own world's data emptied as we crossed into this one - there's nothing of ours
+        // to keep, and keeping none is what breaks the dungeon there: its type reads as no word at all, and no
+        // floor of it can be built.)
+        bool haveDungeon = tile.Dungeon is { } ours && ours["dungeon_type"].Kind == GmKind.String;
+        if ((standing && haveDungeon) || s["dungeon"] is not JsonObject dungeon)
             return;
         // (Through the game's own setters - they make the dungeon if the tile has none yet.)
         foreach (var (key, value) in dungeon.ToList())

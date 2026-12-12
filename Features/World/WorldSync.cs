@@ -17,6 +17,7 @@ using StoneshardMP.Net.Packets;
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_list))]
 [assembly: HookScript(nameof(Scripts.scr_dungeonFloorSeedGenerate))]
 [assembly: HookScript(nameof(Scripts.scr_dungeonSpecialRoomInit))]
+[assembly: HookScript(nameof(Scripts.scr_dungeonSetSettings))]
 [assembly: HookScript(nameof(Scripts.scr_weatherEveryHourUpdate))]
 [assembly: HookScript(nameof(Scripts.scr_weatherEveryMinuteUpdate))]
 [assembly: HookScript(nameof(Scripts.scr_smokeEveryHourUpdate))]
@@ -50,6 +51,9 @@ public sealed class WorldSync
     // (A dungeon's reset timer counts down every hour on every dungeon, in every game alike - the clock is shared - so
     // it isn't news to send; it goes along with the rest when anything else is.)
     private const string DungeonResetKey = "dungeon_reset";
+
+    // (What a tile's dungeon can be - the types scr_dungeonGetParameters builds a room pool for.)
+    private static readonly string[] DungeonTypes = { "Crypt", "Cave", "Church", "Catacombs", "Bastion" };
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -157,6 +161,21 @@ public sealed class WorldSync
         });
         Scripts.scr_dungeonSpecialRoomInit.Before(context, call =>
             Seeded(call, Scripts.scr_dungeonSpecialRoomInit, SharedWorld.DungeonSeed(2, 0)));
+        // The dungeon's settings come from its tile's dungeon map (scr_dungeonSetSettings). A client coming into the
+        // world reads them before the copy's word for the tile has arrived (the copy goes out a few tiles a frame) -
+        // entering the dungeon then, its type reads as no word at all (-4): no room pool is built for it
+        // (scr_dungeonGetParameters matches no type), and the floor's generation dies on the empty pool
+        // ("Data structure with index does not exist", ds_unique_object_get from o_dungeon_controller's user
+        // event 15). Such a floor builds as the game's plainest dungeon instead; the copy's word for the tile fills
+        // in behind it (TileApply), and the floors after it are built as the dungeon really is.
+        Scripts.scr_dungeonSetSettings.After(context, call =>
+        {
+            if (call.Result.AsStruct is not { } settings
+                || settings["DungeonType"] is { Kind: GmKind.String } type && DungeonTypes.Contains(type.AsString))
+                return;
+            settings["DungeonType"] = "Catacombs";
+            _context.Log("The dungeon's tile had no word of its type yet - its floor builds as a catacombs until the copy's word arrives");
+        });
         // A floor rejected: counted, for its next seed.
         context.OnCode("gml_Object_o_dungeon_controller_Other_15", before: (_, _) =>
         {

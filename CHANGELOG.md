@@ -5,6 +5,19 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client entering a dungeon crashed the game** ("Data structure with index does not exist", in
+  ds_unique_object_get, from o_dungeon_controller's user event 15 - the floor's generation). What a dungeon is lives
+  on its world-map tile - its type, its floors, its saved floor graphs - and a client coming into the host's world
+  reads the tiles from a copy that goes out a few a frame. The tile the client stands on was never taken: the apply
+  leaves the standing tile's dungeon keys alone ("it's built here already") - true of a game that generated its own
+  world, not of one that just emptied its world's data to take the host's - and so a client standing at a dungeon's
+  door had a dungeon with no word of what it was, that no later copy of the tile ever filled (each was skipped the
+  same way while they stood there). The game reads its type as none (-4), builds no room pool for a type it doesn't
+  know (scr_dungeonGetParameters matches no case), and the floor's generation dies on the empty pool. Two parts: the
+  standing tile's dungeon is taken now when we have none of ours to keep (the word we came for), and a floor whose
+  tile still says no type - the copy still in flight - builds as the game's plainest dungeon (a catacombs) instead of
+  crashing; the copy's word fills in behind it, and the floors after it are built as the dungeon really is (a word in
+  the log when it happens).
 - **Fixed: a smoke bomb's cloud left the ground it stood on blind for good.** A cloud (c_skill_aura_smoke - smoke and
   poison smoke) blocks the sight of its tile by a bit in the room's wallgrid, and takes it off again when it ends (its
   user event 5: the bit goes, and the tile's mark with it). A follower's copy of a cloud doesn't count down on its own -

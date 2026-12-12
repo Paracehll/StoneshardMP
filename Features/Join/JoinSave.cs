@@ -47,6 +47,15 @@ internal static class JoinSave
         WorldMap.Save();
         if (JsonNode.Parse(SaveData.ToJson()!) is not JsonObject world || JsonNode.Parse(stored) is not JsonObject character)
             return "";
+        // (The caravan's place on the map is the host's own, live: the game's camp is built where the caravan is - the
+        // tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves the wild animals out of
+        // the tile the caravan is on, and puts the camp's people there (o_caravanLoader). The save data's caravan map
+        // is the live one only while nothing has replaced it, and a client told an old place would build its camp
+        // there - the wild animals with it, and the camp's people nowhere.)
+        if (world["caravanDataMap"] is JsonObject caravan && Game.Global["caravanDataMap"].AsDsMap is { Exists: true } live)
+            foreach (string key in new[] { "gridX", "gridY" })
+                if (live.Has(key) && live[key] is { Kind: GmKind.Real } value)
+                    caravan[key] = value.AsReal;
         var hostDialogue = (world["characterDataMap"] as JsonObject)?["Dialogue_Complete"] as JsonObject;
         foreach (string section in SaveData.CharacterSections)
             if (character[section] is { } value)

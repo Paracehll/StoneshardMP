@@ -5,6 +5,27 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: wild animals wandered into the caravan camp, and the camp stood empty in a client's game.** The camp is
+  built where the caravan is: the tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves
+  the wild animals out of the tile the caravan is on, and puts the camp there (o_caravanLoader). That place is the
+  host's alone - only the host moves the caravan - but a client's word of it was taken as the host's: a client is told
+  where the caravan is, and the caravan has moved since it was told, so its word is stale at best. Taken, the host's
+  camp would be built where the caravan isn't - the wild animals with it, and the camp's people nowhere - and the word
+  would go on to the others, the caravan losing its place for good. The host keeps its own place now, whatever a
+  client's state says of it, and the place is never taken away by a state that hasn't it: a client that never learned
+  it, or a state that lost it, left the camp built nowhere. A client is told where the caravan is, and the tile the
+  caravan came to is built again there - the camp with it - as the host's own game does when the caravan moves
+  (scr_caravanPositionSet): a client that had been there already had the tile as it was without the caravan.
+- **Fixed: the camp could be built without its people.** The caravan keeps its followers in a list of its own, and the
+  game's global points at it: the camp is built from that list, so a follower just recruited is there to talk to. A
+  state taken in could make that list anew - where ours had none - and the game's global would keep pointing at the old
+  one: the camp built from a list that isn't the caravan's, with no one in it. The globals that point into the
+  caravan's state are pointed at the map's own again after a merge.
+- **Fixed: a follower lost the camp's horses, its delivery man and its training dummies.** The camp isn't shared:
+  every game makes the same camp from the caravan's state, which is shared, and runs its people itself. Only Verren,
+  the quartermaster and the followers were counted as the camp's, though: the rest were units the place's owner didn't
+  have, and a follower took them away as such - the camp stood half empty. The horses, the delivery man, the dummies
+  and the coop's chickens are the camp's now.
 - **Fixed: a client entering a dungeon crashed the game** ("Data structure with index does not exist", in
   ds_unique_object_get, from o_dungeon_controller's user event 15 - the floor's generation). What a dungeon is lives
   on its world-map tile - its type, its floors, its saved floor graphs - and a client coming into the host's world

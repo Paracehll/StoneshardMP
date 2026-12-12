@@ -50,7 +50,12 @@ public sealed class AreaUnits
     {
         GameObjectId.o_npc_caravan_follower, GameObjectId.o_verren_brynn, GameObjectId.o_verren_cart,
         GameObjectId.o_verren_cart_prepare, GameObjectId.o_npc_quartermaster_brynn,
+        // (The camp's horses and its delivery man, its training dummies - the camp's own, made by every game: a
+        // follower took them away as units the owner doesn't have, and the camp stood half empty.)
+        GameObjectId.o_horse_caravan, GameObjectId.o_npc_delivery, GameObjectId.o_dummy_parent,
     };
+    // The coop's chickens are the village's chicken object: the camp's are told apart by the preset they came from.
+    private const string CoopChickens = "Coop_Chickens";
     private readonly Dictionary<int, bool> _campPerson = new();
     // Owner: our units' sync ids (what they go by on the wire).
     private readonly Dictionary<Instance, long> _syncIds = new();
@@ -141,7 +146,7 @@ public sealed class AreaUnits
             {
                 int obj = unit.Get("object_index").AsInt;
                 // (Another player's stand-in, or a player's summon: its caster's game runs it.)
-                if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
+                if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(unit))
                     continue;
                 if (removed < 8)
                     names.Add(Gm.ObjectGetName(obj));
@@ -468,7 +473,7 @@ public sealed class AreaUnits
         {
             int obj = unit.Get("object_index").AsInt;
             // (Another player's stand-in, or a player's summon: its caster's game runs it - SummonSync.)
-            if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
+            if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(unit))
                 continue;
             _seen.Add(unit);
             JsonObject entry = EntryOf(unit, obj, indicators ??= Indicators());
@@ -653,7 +658,7 @@ public sealed class AreaUnits
         int obj = Int(u["obj"]);
         var cell = new Cell(Int(u["x"]), Int(u["y"]));
         // (An owner on an older version still sends its camp's people: ours are our own.)
-        if (IsCampPerson(obj))
+        if (IsCampObject(obj))
             return;
         Instance unit = _bound.GetValueOrDefault(hostId);
         if (unit.IsNone || !unit.Exists)
@@ -808,7 +813,7 @@ public sealed class AreaUnits
             _unbound = new();
             foreach (Instance local in Instances.All(GameObjectId.o_enemy))
             {
-                if (_everBound.Contains(local) || ObjectOf(local) == playerObject || IsCampPerson(ObjectOf(local)))
+                if (_everBound.Contains(local) || ObjectOf(local) == playerObject || IsCampPerson(local))
                     continue;
                 var key = (ObjectOf(local), Units.CellOf(local));
                 if (!_unbound.TryGetValue(key, out var list))
@@ -891,7 +896,7 @@ public sealed class AreaUnits
         // (Not a player's stand-in, nor our player's summon: ours - SummonSync. Nor the camp's people: ours too.)
         var removed = new List<string>();
         foreach (Instance gone in Instances.All(GameObjectId.o_enemy).Where(unit => !_current.Contains(unit) && ObjectOf(unit) != playerObject
-            && !SummonSync.IsOurs(unit) && !IsCampPerson(ObjectOf(unit))).ToList())
+            && !SummonSync.IsOurs(unit) && !IsCampPerson(unit)).ToList())
         {
             removed.Add(Gm.ObjectGetName(ObjectOf(gone)));
             RemoveUnit(gone);
@@ -935,12 +940,18 @@ public sealed class AreaUnits
     }
 
     // Whether an object is one of the caravan camp's people (CampPeople, or one of theirs - each follower's own object).
-    private bool IsCampPerson(int obj)
+    private bool IsCampObject(int obj)
     {
         if (!_campPerson.TryGetValue(obj, out bool person))
             _campPerson[obj] = person = CampPeople.Any(camp => obj == (int)camp || Gm.ObjectIsAncestor(obj, (int)camp));
         return person;
     }
+
+    // Whether a unit is one of the caravan camp's people - and the coop's chickens, which are the village's chicken
+    // object: the camp's are told apart by the preset they came from.
+    private bool IsCampPerson(Instance unit)
+        => IsCampObject(unit.Get("object_index").AsInt)
+            || unit.Get("roomEntityPresetTag") is { Kind: GmKind.String } tag && tag.AsString == CoopChickens;
 
     // A unit's object (it never changes: read once).
     private int ObjectOf(Instance unit)

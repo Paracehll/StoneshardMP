@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -22,6 +23,10 @@ namespace StoneshardMP.Features.World;
 // - And as a container's items are loaded into its window (scr_loadContainerContent), any that isn't an item of this
 //   game's is taken out first: what was saved with another game's numbers before this - a host's world keeps the
 //   places others last had - loses those, rather than the game crashing on them.
+// - And a list of them taken into ours to keep (a caravan state's, merged into the live caravanDataMap) is taken so
+//   the item lists are ours - nested, owned - not held by their numbers: the game writes its save as json_encode,
+//   which writes what a list owns nested in it and numbers as numbers, so held by numbers alone a save keeps the
+//   numbers, and loaded again they're nothing (Take).
 internal static class ItemLists
 {
     // Corpse loot_list_meat / loot_list_add are NOT inventory items: they hold
@@ -116,13 +121,46 @@ internal static class ItemLists
 
     // (An item as the game keeps one: a list of its own, first its object's or weapon's name - or its object's number,
     // which the loader takes too.)
-    private static bool IsItem(GmValue entry)
+    private static bool IsItem(DsList item)
     {
-        if (DsList.From(entry) is not { Exists: true } item || item.Count < 2)
+        if (item.Count < 2)
             return false;
         GmValue what = item[0];
         return what.Kind == GmKind.String
             || what.Kind == GmKind.Real && what.AsReal >= 0 && Game.CallBuiltin("object_exists", what).AsBool;
+    }
+
+    private static bool IsItem(GmValue entry)
+        => DsList.From(entry) is { Exists: true } item && IsItem(item);
+
+    /// <summary>Whether a key of a saved state holds a container's items (a loot_list, by name - Keys).</summary>
+    public static bool IsLootList(GmValue key)
+        => key.Kind == GmKind.String && Keys.Contains(key.AsString);
+
+    /// <summary>A container's loot_list taken into ours to keep, as a caravan state's comes (see <see cref="Local"/>):
+    /// each entry the number of a list of this game's, made as the other game's word came in. The entries' item lists
+    /// are nested in ours - owned, in the given order, in place of what ours held - and any that isn't an item of this
+    /// game's left out. Ours must own them, not hold them by their numbers: the game writes its save as json_encode,
+    /// and only what a list owns nested in it goes into the save as the items they are - held by numbers alone, a save
+    /// keeps the numbers, and loaded again they're nothing: the caravan campfire's pot, its food and its spoilage gone
+    /// across a save. (The game's own scr_save_item marks its item lists so; a loot_list taken in from another game's
+    /// word is ours to mark. Where the given entries are the lists themselves - our own word come back, kept where it
+    /// matched ours - they're copied into ours in place instead, ours' own kept as they are: DsList.AssignFrom.)</summary>
+    public static void Take(DsList mine, DsList given)
+    {
+        // (Its entries the item lists themselves: copied into ours in place - ours' own kept, the marking with them.)
+        if (given.Count > 0 && given.IsList(0))
+        {
+            mine.AssignFrom(given);
+            return;
+        }
+        var items = new List<DsList>();
+        for (int i = 0; i < given.Count; i++)
+            if (DsList.From(given[i]) is { Exists: true } item && IsItem(item))
+                items.Add(item);
+        mine.Clear();
+        foreach (DsList item in items)
+            mine.AddList(item);
     }
 
     public static string Portable(string json) => Walk(json, portable: true);

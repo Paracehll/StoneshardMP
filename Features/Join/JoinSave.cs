@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Chests;
@@ -18,6 +19,8 @@ internal static class JoinSave
     private const string SlotsKey = "mpSlotCharacters";
     private const string SlotNamesKey = "mpSlotNames";
     private const string PlayersKey = "mpPlayersDataMap";
+    // The fog each character has cleared, by place and room (o_fogrender's saved grids).
+    private const string FogSection = "locationsFogDataMap";
 
     // Client: the host's save we were sent, kept to load next.
     private static DsMap? _pending;
@@ -57,9 +60,7 @@ internal static class JoinSave
                 if (live.Has(key) && live[key] is { Kind: GmKind.Real } value)
                     caravan[key] = value.AsReal;
         var hostDialogue = (world["characterDataMap"] as JsonObject)?["Dialogue_Complete"] as JsonObject;
-        foreach (string section in SaveData.CharacterSections)
-            if (character[section] is { } value)
-                world[section] = value.DeepClone();
+        PutCharacter(world, character);
         if (hostDialogue != null && world["characterDataMap"] is JsonObject characterMap)
         {
             if (characterMap["Dialogue_Complete"] is not JsonObject dialogue)
@@ -109,6 +110,47 @@ internal static class JoinSave
     // "Bernarhof's Cenotaph" made the whole world unreadable on the client.
     private static readonly System.Text.Json.JsonSerializerOptions GameJson =
         new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    // A character's sections put into a world's save: its own over the world's - except the fog it has cleared, which
+    // is merged (MergeFog).
+    private static void PutCharacter(JsonObject world, JsonObject character)
+    {
+        foreach (string section in SaveData.CharacterSections)
+            if (section != FogSection && character[section] is { } value)
+                world[section] = value.DeepClone();
+        MergeFog(world, character);
+    }
+
+    // The fog of a world and a character put together, not one over the other: a tile explored in either is explored
+    // (a digit a tile - '0' explored, '1' fogged, as the game saves them; o_fogrender). The place's own exploration
+    // stays, and a character's older - or empty - fog can't wipe it, which left a rejoining client in a dungeon it
+    // had explored all fogged again. A room saved at another size (regenerated since) is left as the world has it.
+    private static void MergeFog(JsonObject world, JsonObject character)
+    {
+        if (character[FogSection] is not JsonObject theirs || theirs.Count == 0)
+            return;
+        if (world[FogSection] is not JsonObject ours)
+        {
+            world[FogSection] = theirs.DeepClone();
+            return;
+        }
+        foreach (var (tag, node) in theirs.ToList())
+        {
+            if (node is not JsonValue value || !value.TryGetValue<string>(out string? their) || their.Length == 0)
+                continue;
+            if (ours[tag] is not JsonValue mine || !mine.TryGetValue<string>(out string? our) || our.Length == 0)
+            {
+                ours[tag] = their;
+                continue;
+            }
+            if (our.Length != their.Length)
+                continue;
+            var merged = new StringBuilder(our.Length);
+            for (int i = 0; i < our.Length; i++)
+                merged.Append(our[i] == '0' || their[i] == '0' ? '0' : '1');
+            ours[tag] = merged.ToString();
+        }
+    }
 
     /// <summary>Client: our character - the player's sections of the save data being saved - as JSON, for the host to
     /// keep. "" without save data.</summary>
@@ -373,9 +415,7 @@ internal static class JoinSave
         WorldMap.Save();
         if (JsonNode.Parse(SaveData.ToJson()!) is not JsonObject world || JsonNode.Parse(character) is not JsonObject ours)
             return null;
-        foreach (string section in SaveData.CharacterSections)
-            if (ours[section] is { } value)
-                world[section] = value.DeepClone();
+        PutCharacter(world, ours);
         return world.ToJsonString(GameJson);
     }
 

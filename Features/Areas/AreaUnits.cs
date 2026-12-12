@@ -915,6 +915,11 @@ public sealed class AreaUnits
     // kill of a torch-bearing dark one). Units.Remove takes the effects the same way, but after the skills.
     private void RemoveUnit(Instance gone)
     {
+        // Its Explore window goes first, as the game's own enemy death does (o_enemy's Destroy: scr_exploreMenuClose).
+        // We take a copy out without its Destroy event, so the window would stay open - and its skill icons hold the
+        // copy's skill maps, which go with the copy below. The next draw would read a map that is gone ("Data structure
+        // with index does not exist", from o_skill_ico's Draw through scr_get_value_Dmap).
+        Game.CallScript("scr_exploreMenuClose", default, gone.Get("id").AsInt);
         UnitEffects.RemoveAll(gone);
         // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
         // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs

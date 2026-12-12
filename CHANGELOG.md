@@ -12,6 +12,35 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the food left in the caravan campfire was gone for good - after a save and a load, the pot stood empty.**
+  The camp's cooking pot is kept in the caravan's state (its roomMap), and its items travel between games the way the
+  game keeps them: each a list of its own, held in the pot's list by its number. A state taken in from another game
+  made those item lists anew and put their numbers in their place - but held by their numbers alone, the game's save
+  (json_encode, which writes what a list owns nested in it, and numbers as numbers) kept only the numbers, and loaded
+  again they were nothing: the pot emptied of its food, and of the rot each item carries with it (its Fresh, and the
+  Timestamp the hours gone are reckoned from). A pot's list taken in now owns its item lists, as the game's own
+  scr_save_item marks them, so the save keeps the items whole - and with them the game's own rot, worked out by the
+  hours since each was set down, whenever the pot is opened again.
+
+- **Fixed: a client rejoining (host reloaded a save, then the client joined) found the dungeon's fog of war back over
+  every explored area.** The fog of a room lives in o_fogrender's grid until the room ends, when the game writes it
+  into the save data's locationsFogDataMap (its fogSave) - but nothing ever calls that, so the map kept the fog as the
+  room was entered. A client's fog travels with its character: what it sent back to the host was stale (or, for a
+  character made in the host's world, empty), and joining replaced the world's fog with it - the whole floor fogged
+  again. Every save now first writes the fog into the map, as a room's end would, and a joining character's fog is
+  merged with the world's, not put over it: a tile explored in either stays explored.
+- **Fixed: a client crashed while its status window showed an enemy the host had killed.** The Explore window's skill
+  icons read the enemy's skill maps for their cooldowns. A follower's copy of an enemy is taken out without the enemy's
+  Destroy event, so the window stayed open while the copy's maps went with it; the icons' next draw read a map that was
+  gone ("Data structure with index does not exist", from o_skill_ico's Draw through scr_get_value_Dmap). The window is
+  closed for a copy before it is taken out now, as the game's own enemy death does.
+- **Fixed: the dungeon's summoning circle (the rune that calls golems) wasn't shown in a client's game, and only the
+  host could put it out by stepping on it.** The circle is a ground mark the place runs (o_sign_of_darkness_summoning,
+  a c_tile_mark child): its rune and its spawns are the area owner's, and only the owner's game had it - a follower saw
+  the particles of its animation, which effects stream, but no rune, and a follower's character stepping on its cell
+  had nothing there to react. It's shared as the other marks are now (GroundEffectSync): a follower shows a copy,
+  which doesn't run the circle's own spawning, and a player stepping on the copy asks the owner to put its circle out
+  - as stepping on the real one does there.
 - **Fixed: wild animals wandered into the caravan camp, and the camp stood empty in a client's game.** The camp is
   built where the caravan is: the tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves
   the wild animals out of the tile the caravan is on, and puts the camp there (o_caravanLoader). That place is the

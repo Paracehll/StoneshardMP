@@ -2392,8 +2392,16 @@ public sealed class ChestSync
     }
 
     // An item slot taken away as the game does (its own leaving first - taken off, if it was on).
+    // For multi-cell items, also clear all covered cells' itemID to prevent ghost items.
     private static void ItemDestroy(Instance slot)
-        => Game.CallScript("scr_item_destroy", default, slot, true);
+    {
+        if (!slot.IsNone && slot.Exists)
+        {
+            // Clear all cells covered by this item (for multi-cell items) before destroying
+            Game.CallScript("scr_item_cells_update", default, slot, false);
+            Game.CallScript("scr_item_destroy", default, slot, true);
+        }
+    }
 
     // A saved item's cell in the window it was saved from: its container and its place in it, as the game's save of
     // a window has them (one number here: the container in the high places, the cell in the low); null where it has

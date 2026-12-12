@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the dungeon's summoning circle (the rune that calls golems) wasn't shown in a client's game, and only the
+  host could put it out by stepping on it.** The circle is a ground mark the place runs (o_sign_of_darkness_summoning,
+  a c_tile_mark child): its rune and its spawns are the area owner's, and only the owner's game had it - a follower saw
+  the particles of its animation, which effects stream, but no rune, and a follower's character stepping on its cell
+  had nothing there to react. It's shared as the other marks are now (GroundEffectSync): a follower shows a copy,
+  which doesn't run the circle's own spawning, and a player stepping on the copy asks the owner to put its circle out
+  - as stepping on the real one does there.
 - **Fixed: wild animals wandered into the caravan camp, and the camp stood empty in a client's game.** The camp is
   built where the caravan is: the tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves
   the wild animals out of the tile the caravan is on, and puts the camp there (o_caravanLoader). That place is the

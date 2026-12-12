@@ -3,7 +3,8 @@ using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.GroundEffects;
 
-// Follower to owner: a ground effect our player made (Added), or a request for the owner's whole list (Request).
+// Follower to owner: a ground effect our player made (Added), a request for the owner's whole list (Request), or one
+// our player stepped out - the dungeon's summoning circle (Removed): the owner destroys the one it has there.
 public readonly record struct GroundEffectChangePacket(string Place, GroundEffectChangeKind Kind, GroundEffectState Effect) : IPacket
 {
     public const byte PacketId = 46;

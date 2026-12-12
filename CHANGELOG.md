@@ -12,6 +12,11 @@ releases them: the release workflow titles that section with the version, sets i
   character made in the host's world, empty), and joining replaced the world's fog with it - the whole floor fogged
   again. Every save now first writes the fog into the map, as a room's end would, and a joining character's fog is
   merged with the world's, not put over it: a tile explored in either stays explored.
+- **Fixed: a client crashed while its status window showed an enemy the host had killed.** The Explore window's skill
+  icons read the enemy's skill maps for their cooldowns. A follower's copy of an enemy is taken out without the enemy's
+  Destroy event, so the window stayed open while the copy's maps went with it; the icons' next draw read a map that was
+  gone ("Data structure with index does not exist", from o_skill_ico's Draw through scr_get_value_Dmap). The window is
+  closed for a copy before it is taken out now, as the game's own enemy death does.
 - **Fixed: the dungeon's summoning circle (the rune that calls golems) wasn't shown in a client's game, and only the
   host could put it out by stepping on it.** The circle is a ground mark the place runs (o_sign_of_darkness_summoning,
   a c_tile_mark child): its rune and its spawns are the area owner's, and only the owner's game had it - a follower saw

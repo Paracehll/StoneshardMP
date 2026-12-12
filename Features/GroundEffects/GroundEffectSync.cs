@@ -331,10 +331,28 @@ public sealed class GroundEffectSync
             return true;
         });
 
+    // A copy taken away.
     private void Remove(Instance item)
     {
-        item.Destroy();
+        // (The game's own way of ending a cloud: its end (user event 5) takes the tile's blocking of sight off - the
+        // bit the cloud set in the wallgrid - before it goes. Destroy alone leaves the bit, and the tile keeps the sight
+        // blocked for good, even once the cloud's gone: the same end the game gives a cloud of its own.)
+        Awake(item, () =>
+        {
+            if (IsCloud(item) && item.Get("is_activate").AsBool)
+                Game.CallBuiltinAs("event_user", item, item, 5);
+            item.Destroy();
+            return true;
+        });
         _copies.Remove(item);
+    }
+
+    // A cloud - smoke or poison smoke (c_skill_aura_smoke and what's under it): it blocks the sight of its tile.
+    private static bool IsCloud(Instance item)
+    {
+        int obj = item.Get("object_index").AsInt;
+        return obj == (int)GameObjectId.c_skill_aura_smoke
+            || Gm.ObjectIsAncestor(obj, (int)GameObjectId.c_skill_aura_smoke);
     }
 
     private static double Number(Instance item, string name)

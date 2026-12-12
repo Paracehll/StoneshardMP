@@ -58,6 +58,9 @@ public sealed class JoinManager
     // in a world to keep them in (by world slot: who sent it, and it).
     private readonly Dictionary<int, (string Name, bool Told)> _requests = new();
     private readonly Dictionary<int, (string Name, string Character)> _pendingCharacters = new();
+    // (Where each slot's kept character was last said to stand: a character kept where it was isn't said again -
+    // a client in the world saves afresh every little while, and the same word every time was the log's bulk.)
+    private readonly Dictionary<int, string> _keptWhere = new();
     // Host: the world slots we've told to make a new character (their slot has none). The character their game makes
     // starts at the game's new-character spot - Osbrook's tavern - so when it comes, it's kept placed beside us
     // (JoinSave.BesideHost) and the world they're let in with has them joining where we are. Until they're sent it.
@@ -77,6 +80,8 @@ public sealed class JoinManager
     private readonly HashSet<int> _exitWaiting = new();
     private DateTime _exitDeadline;
     private bool _exitGo;
+    // (Where we were when our character was last said sent: a refresh that finds us where we were isn't said.)
+    private (string Where, string In) _sentWhere;
     // Client: back to the main menu (the host left), and save now (the host asked) - both done from Tick.
     private bool _leave;
     private bool _saveNow;
@@ -451,7 +456,12 @@ public sealed class JoinManager
         if (!JoinSave.StoreCharacter(worldSlot, packet.Name, character))
             _pendingCharacters[worldSlot] = (packet.Name, character);
         else
-            _context.Log($"{packet.Name}'s character kept in slot {worldSlot}: {JoinSave.Where(character)}");
+        {
+            string where = JoinSave.Where(character);
+            if (!_keptWhere.TryGetValue(worldSlot, out string? was) || was != where)
+                _context.Log($"{packet.Name}'s character kept in slot {worldSlot}: {where}");
+            _keptWhere[worldSlot] = where;
+        }
         // (A held Save & Exit: one more saved.)
         if (_exitWaiting.Remove(sender.Slot) && _exitWaiting.Count == 0)
             ExitNow();
@@ -862,7 +872,14 @@ public sealed class JoinManager
         if (_state != ClientState.InWorld)
             _context.Log("Saved: our character went to the host (no save kept here)");
         else
-            _context.Log($"Character sent to the host: {JoinSave.Where(character)} - we're in {JoinSave.PlayerWhere()}");
+        {
+            string where = JoinSave.Where(character), inPlace = JoinSave.PlayerWhere();
+            if (_sentWhere != (where, inPlace))
+            {
+                _sentWhere = (where, inPlace);
+                _context.Log($"Character sent to the host: {where} - we're in {inPlace}");
+            }
+        }
         EndSavePreview();
         return true;
     }

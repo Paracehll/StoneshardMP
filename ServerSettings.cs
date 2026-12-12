@@ -253,7 +253,10 @@ public sealed class ServerSettings
     // put them (Sync) while the session stands.
     public void Tick()
     {
-        if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
+        // (!Rooms.IsChanging: while the game is between rooms a player's state hides, and the count flaps - each
+        // flap a rescale of the lengths (the ones on too, by the share between the words) and a word of it, four
+        // lines a crossing. A few frames late is nothing; a flap rescaling every blessing on is.)
+        if (_session.Mode == Session.SessionMode.Host && AutomaticLengths && !Rooms.IsChanging)
         {
             int players = Math.Max(1, Players);
             if (!_keeping)

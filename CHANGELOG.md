@@ -5,6 +5,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client rejoining (host reloaded a save, then the client joined) found the dungeon's fog of war back over
+  every explored area.** The fog of a room lives in o_fogrender's grid until the room ends, when the game writes it
+  into the save data's locationsFogDataMap (its fogSave) - but nothing ever calls that, so the map kept the fog as the
+  room was entered. A client's fog travels with its character: what it sent back to the host was stale (or, for a
+  character made in the host's world, empty), and joining replaced the world's fog with it - the whole floor fogged
+  again. Every save now first writes the fog into the map, as a room's end would, and a joining character's fog is
+  merged with the world's, not put over it: a tile explored in either stays explored.
 - **Fixed: the dungeon's summoning circle (the rune that calls golems) wasn't shown in a client's game, and only the
   host could put it out by stepping on it.** The circle is a ground mark the place runs (o_sign_of_darkness_summoning,
   a c_tile_mark child): its rune and its spawns are the area owner's, and only the owner's game had it - a follower saw

@@ -257,6 +257,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
         // are StoneForge's.)
         new SaveCheck(context);
+        // The fog of the room we're in written into the save data too (the game only writes it as a room ends, and
+        // never calls that): a client rejoining keeps what it explored.
+        new RoomFogSave(context);
         // Live ground loot where players are together: the place's owner's is the real one.
         _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
         // A player's dropped things kept how long the host's "Player item retention" says, spared the game's

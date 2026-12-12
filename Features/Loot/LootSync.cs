@@ -136,7 +136,8 @@ public sealed class LootSync
         });
     }
 
-    // The loot a pickup will copy (its loot_target, or any on the ground) whose item data map no longer exists: removed.
+    // The loot a pickup will copy (its loot_target, or any on the ground) whose item data map, or a map or list in it,
+    // no longer exists: removed.
     private void DropBroken(Instance target)
     {
         Instance chosen = target.Exists ? Instance.Of(target.Get("loot_target")) : default;
@@ -151,19 +152,69 @@ public sealed class LootSync
                 continue;
             if (HasData(item))
                 continue;
-            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data: removed rather than picked up");
+            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data, or part of it was gone: removed rather than picked up");
             Destroy(item);
         }
     }
 
     // The save script clones a dynamic item's data map without checking it. A newly made or already cleaned-up item can
     // have none (the broken arrow of #72): it can be read on a later pass, but asking the game to save it now crashes.
+    // And the clone - ds_map_clone, a json_encode and decode - walks every map and list nested in the data: one gone
+    // (a mark left over a destroyed structure) makes the clone undefined, which the pickup then reads unguarded in
+    // scr_inv_atr. So the data is intact only if all of it is still there.
     private static bool HasData(Instance item)
     {
         if (item.IsGone)
             return false;
-        GmValue data = item.Get("data");
-        return !data.IsUndefined && Game.CallBuiltin("ds_exists", data, 1).AsBool;
+        return item.Get("data").AsDsMap is { } data && Intact(data, new HashSet<(int Id, int Type)>());
+    }
+
+    // Whether a map, and every map and list nested in it, still exists.
+    private static bool Intact(DsMap map, HashSet<(int Id, int Type)> seen)
+    {
+        if (!map.Exists)
+            return false;
+        if (!seen.Add((map.Id, 1)))
+            return true;
+        foreach (GmValue key in map.Keys)
+        {
+            GmValue value = map[key];
+            if (Game.CallBuiltin("ds_map_is_map", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool || !Intact(new DsMap(value.AsInt), seen))
+                    return false;
+            }
+            else if (Game.CallBuiltin("ds_map_is_list", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool || !Intact(new DsList(value.AsInt), seen))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool Intact(DsList list, HashSet<(int Id, int Type)> seen)
+    {
+        if (!list.Exists)
+            return false;
+        if (!seen.Add((list.Id, 2)))
+            return true;
+        int count = list.Count;
+        for (int i = 0; i < count; i++)
+        {
+            GmValue value = list[i];
+            if (Game.CallBuiltin("ds_list_is_map", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool || !Intact(new DsMap(value.AsInt), seen))
+                    return false;
+            }
+            else if (Game.CallBuiltin("ds_list_is_list", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool || !Intact(new DsList(value.AsInt), seen))
+                    return false;
+            }
+        }
+        return true;
     }
 
     public void Clear()

@@ -189,14 +189,6 @@ public sealed class PlayerManager
     /// aren't in one (TalkSync): the coachman ride's range draws around us too, while we're the one talking.</summary>
     public Func<Instance?>? OurDialogue { get; set; }
 
-    /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
-    /// another player's on.</summary>
-    public Func<bool> OwnsArea { get; set; } = () => false;
-
-    /// <summary>Whether a unit was just swapped onto its cell (a follower's Planar Exchange) - MakeWay leaves it: the
-    /// caster's stand-in, told its old cell again (a stale state), would otherwise push it aside.</summary>
-    public Func<Instance, bool> JustSwapped { get; set; } = _ => false;
-
     /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
     /// where everyone stands.</summary>
     public Func<bool> RoundActive { get; set; } = () => false;
@@ -504,10 +496,6 @@ public sealed class PlayerManager
         {
             if (Units.CanTake(self, state.Cell))
                 Units.Move(self, state.Cell, snap: true);
-            // Running the place, and one of our units is on the cell they're on: they were there first (their game moved
-            // them, then told us; our turn moved the unit there meanwhile) - it steps aside, and our next roster tells them.
-            else if (OwnsArea())
-                MakeWay(state.Cell);
         }
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).
@@ -749,26 +737,6 @@ public sealed class PlayerManager
             _lootKeyHeld = Game.CallScript("scr_check_keyboard_array", default, ShowLootBind).AsBool;
         }
         return _lootKeyHeld;
-    }
-
-    // One of our area's units (not a player's stand-in, not our own player) off a cell: onto a free one beside it, nearest
-    // first. (A big unit - more than one cell - stays: its cells move as one.)
-    private void MakeWay(Cell cell)
-    {
-        Instance unit = Units.At(cell);
-        if (unit.IsNone || !unit.Exists || unit.Get("is_poly_cell").AsBool)
-            return;
-        int obj = unit.Get("object_index").AsInt;
-        if (obj == _object.Index || !Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_enemy) || JustSwapped(unit))
-            return;
-        foreach (Cell aside in cell.Neighbours)
-        {
-            if (aside.X < 0 || aside.Y < 0 || !Units.CanTake(unit, aside))
-                continue;
-            Units.Move(unit, aside, snap: true);
-            _context.Log($"Moved a {Gm.ObjectGetName(obj)} off {cell}, another player's cell, to {aside}");
-            return;
-        }
     }
 
     // Everything gone (the mod switched off): the players and their sprites.

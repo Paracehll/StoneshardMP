@@ -23,7 +23,15 @@ public enum ChestKind : byte
     // A client's autosort on a tab of the caravan's storage: "sort it as yours is - the shared tab is your word",
     // answered with a WindowState of the sorted tab.
     SortRequest = 6,
-    // A client's first open of a container nobody has opened (a dungeon's, where each game's roll of one differs):
-    // "roll its loot as yours" - answered with a Contents of the rolled word.
+    // A first open of a container nobody has opened (a dungeon's, where each game's roll of one differs): "I claim
+    // the roll of it" - to the host, who grants it to one claimant at a time (RollGranted); the claimant rolls it
+    // in its own game and says what it rolled back (RollResult), and the host takes the first roll said for it as
+    // the one roll, said to everyone as Contents. Two first opens in one breath thus never roll two loots: the
+    // other's stays shut until the taken roll comes (or it opens here, RollResult fallback as any open does).
     RollRequest = 7,
+    // The host grants the claim: the claimant's game rolls the container as its first open, at once.
+    RollGranted = 8,
+    // The claimant's roll of the container, as its window opened (its contents then): to the host alone, for it
+    // to take as the place's one roll or answer with the one already taken.
+    RollResult = 9,
 }

@@ -23,7 +23,12 @@ namespace StoneshardMP.Features.Chests;
 //   as its sender believed it held (its "w"), so a change made against stale news never simply overwrites what a
 //   newer change has already put there. Two words for one cell are settled the same way in every game: whoever's
 //   slot is the earlier keeps the cell, and what the later had there moves aside - another cell of the window, else
-//   the player's pockets, else the ground at their feet. Nothing is destroyed for losing its cell.
+//   the player's pockets, else the ground at their feet. Nothing is destroyed for losing its cell - save what stands
+//   reading as the cell's rolled word (the word the cell opened with, or one theirs made - by nobody's hand of ours):
+//   that is ours to lose, as a window state's is, gone and theirs made, so a cook's word for the cell - the raw thing
+//   become cooked, the plain thing salted - leaves no raw second of it behind in our pockets however the two games'
+//   tellings of the same item read otherwise (the look one telling keeps in its data where the other's save leaves
+//   it out).
 // - The host may have it otherwise ("Enable Container Mutex Lock"): only one player has a container open - another
 //   player's opening of one that's someone's stops before it starts (the game's own opening skipped, and the game's
 //   log tells them who's looking in it); two opening the same one in one breath are settled as ever: the last to
@@ -32,16 +37,30 @@ namespace StoneshardMP.Features.Chests;
 //   with what the cell held). Whoever's slot is the later has their copy taken back off their player - the same rule
 //   on both sides, so exactly one copy is left. A swap is said the same way (what it displaced, then what it put in
 //   the cell), so two games swapping the same item settle as double-takes do.
+// - A fire's cooking window is the host's word, as a tab of the caravan's storage is (see below): a cook takes what
+//   the window holds and makes the dish where it stands, and what it did goes to the host, cell by cell - never to
+//   another client, and never as the window whole. Two games cooking what one cell held: the host merges one cook
+//   first, the other's taking is refused (the thing already gone), and the host's word of the fire - said after every
+//   change - takes the second dish back where it still stands as it was made. One ingredient, one dish, whichever
+//   game cooked it first by the host's hearing. What the player had already moved on is left alone - the loss is
+//   theirs.
 // - One just opening it that another has open asks for what's in theirs (WindowRequest) and takes it as it comes
 //   (WindowState): what was done to it since it last closed never reached the newcomer, whose window was rolled from
 //   the container as its loot_list had it.
 // - One roll of a dungeon chest's loot: the roll reads the floor counter (scr_loot_from_tables), which is each
 //   game's own, so two games' first rolls of one chest disagree - each player carrying their own roll away is the
-//   loot in two. A follower's first open of one nobody has opened is stopped and asks the place's owner to roll it
-//   (RollRequest); the owner rolls it as the game does (the seed of the container's place in the world, the loot
-//   script under it) and says so, the asker's chest takes the word and opens in their hands. Any word that fills a
-//   chest waiting for its roll opens it; one the owner never answers opens here after a moment, as the game does
-//   alone. (In areas the roll comes from the tile's containersSeed - the same in every game - and opens as ever.)
+//   loot in two. Whoever first opens one nobody has opened claims the roll from the host (RollRequest) and, granted
+//   (RollGranted), rolls it in their own game as the game opens it, saying what the window opened with back to the
+//   host (RollResult); the host takes the first roll said for it - the claim gone stale, a roll said by another
+//   hand is answered with the taken one - as the one roll of the chest, made its own and said to everyone
+//   (Contents). A second first open in the same breath never rolls: stopped where it stands, it opens only on the
+//   taken roll, so no two games ever look in on different loots - and no game of another's has to make the roll (a
+//   window of its own here, with all that opening one here does). One the host never grants or takes is given up
+//   on and opens here after a moment, its roll said to the host as any open's is, for the host to take if none was
+//   taken yet. (In areas the roll comes from the tile's containersSeed - the same in every game - and opens as ever.)
+// - A chest's kind keeps its open look while another player has it open (its open frame held, its opening and
+//   closing frames run as the game's own Step runs them - which reads only whether a window of its stands here,
+//   so without this ours reads shut however long they look in it).
 // - Closing it sends what's in it now (ChestKind.Closed), which the others' windows also take while they're still
 //   up, and their closed containers become (Containers.SetContents) - opened, for one they'd never opened: its loot
 //   is what was rolled, not rolled again. The last to close it decides what's in it: every close carries a stamp (how
@@ -52,11 +71,16 @@ namespace StoneshardMP.Features.Chests;
 //   said again when players come together, for whoever was away when it closed.
 // Containers are matched by object and position (every game builds a place alike). One off screen when state for it
 // comes gets it when it's next on. Where nobody else is, nothing's shared: leaving, the place's save is (WorldSync).
-// Fires to cook at - campfires, firepits, hearths, the caravan's pot (o_campfire_parent) - are windows like the rest:
-// many may cook at one fire at once, the pot and what's around it going between the cooking windows cell by cell, and
-// what each left is saved in the fire (its loot_list) as each window closes - the last to close it decides, by stamp.
-// Whether the pot's still there (taken out, the fire's drawn without it) and whether it's lit go at once, where no
-// cooking window is open.
+// Fires to cook at - campfires, firepits, hearths, the caravan's pot (o_campfire_parent) - are the host's, as the
+// caravan's storage is: the host holds the one version of a fire (its own cooking window while one is open, else the
+// fire's pot, its loot_list). A client cooking says only what it changed, cell by cell with a "seq", to the host
+// alone; the host merges that into its version (StashMerge), answers the sender (the seq heard; a taking of a thing
+// already gone; a put there was no room for), and says the fire whole to everyone - so every window and every pot
+// stands as the host has it the moment it changed, and no client's snapshot is ever a say over it. A client's window
+// open on a fire is made to stand as the host's word, cell for cell (TakeStashFromHost's way); the game's own save of
+// its window into the fire at the close is the client's own, and the host's word is taken over it. Lighting a fire
+// or putting it out is said to the host too, which makes it and says the fire whole: whether the pot's still there
+// (taken out, the fire's drawn without it) and whether it's lit are the host's word as well.
 // The caravan's storage - its four tabs (caravanStashDataList1-4, the game keeps them in the save data, not in a
 // container in the world) - is windows too: many may have it open at once, under a key a tab (caravan_stash_1 and
 // on). A tab is the host's. A client says only what it changed (cells emptied and filled, numbered with a "seq"),
@@ -124,6 +148,10 @@ public sealed class ChestSync
     private readonly HashSet<string> _sent = new();
     private readonly Dictionary<string, (string Json, long Stamp, int Tries)> _pending = new();
     private readonly Dictionary<string, HashSet<int>> _inUse = new();
+    // Chests another player has open, by their instances as last seen on screen: a chest's kind holds its open
+    // frame while a window of its stands, and that Step reads only this game's windows - ours has none of theirs,
+    // so theirs is kept at its open frame here, frame by frame, while they have it open (SyncOpenLooks).
+    private readonly Dictionary<string, Instance> _openLooks = new();
     // Containers another player has opened here: unlocked in our game too (they unlocked or picked it), next time
     // one is seen on screen.
     private readonly HashSet<string> _unlock = new();
@@ -133,11 +161,31 @@ public sealed class ChestSync
     private readonly Dictionary<string, long> _held = new();
     private readonly Dictionary<string, (string Json, long Stamp)> _owed = new();
     private readonly HashSet<string> _awaiting = new();
-    // A dungeon chest we asked the place's owner to roll (a first open of one nobody has opened), and when we asked:
-    // our game's open is skipped while we wait - no roll of ours, no window. A chest answered is opened (near the
-    // player, from _rollOpen); one the owner never answers is given up on and opens here as the game does alone.
+    // A dungeon chest whose roll we claimed from the host (a first open of one nobody has opened), and when we
+    // asked: our game's open is skipped while we wait - for the grant, or for the taken roll another's claim
+    // produced - no roll of ours, no window. Granted, we roll it in our own game and say what the window opened
+    // with to the host (RollResult, at the open - a claim's capture, pending till the window reads whole, or
+    // taken at its close); the taken roll fills the chest and it opens (near the player, from _rollOpen). One
+    // the host never grants or takes is given up on and opens here as the game does alone, its roll said to the
+    // host as any first open's is.
     private readonly Dictionary<string, long> _rollAsked = new();
     private readonly List<string> _rollOpen = new();
+    // The host granted us the roll of these, and when: ours to roll in our own game at the next open (fresh only -
+    // a claim gone stale is claimed anew rather than rolled on a word the host may have given away since).
+    private readonly Dictionary<string, long> _rollClaimed = new();
+    // Rolls of ours to say to the host (a claim's capture, at its open or - the window shut before it read whole -
+    // at its close, from what the close saved).
+    private readonly HashSet<string> _rollCapturePending = new();
+    private readonly HashSet<string> _rollCaptureClosed = new();
+    // Rolls asked for and given up on (no grant, no taken roll, in the wait): the next open here is let through to
+    // our own game's roll, not asked again - asking again would shut the chest for good wherever no answer could
+    // come. Cleared as players come together, to ask anew then.
+    private readonly HashSet<string> _rollGivenUp = new();
+    // The host's: the rolls claimed of it (by key of place and container: claimers in any place, its own included)
+    // and the roll taken for each (its contents and stamp) - the first roll said for a chest is its one roll,
+    // said to everyone; a roll said after stands answered with the taken one, never taken over it.
+    private readonly Dictionary<string, (int Slot, long At)> _rollClaims = new();
+    private readonly Dictionary<string, (string Json, long Stamp)> _rollCanonical = new();
     // (A window of a tab of the caravan's storage made for a moment - a sort asked of the host - while it stands:
     // its loading and saving are no one's holding of the storage, and say nothing of it.)
     private bool _transientStash;
@@ -171,6 +219,16 @@ public sealed class ChestSync
     private readonly Dictionary<string, (long Since, string Read, string? Word)> _settling = new();
     private readonly Dictionary<string, (long Seq, long At)> _unanswered = new();
     private readonly Dictionary<(long Seq, int Cell), Take> _asked = new();
+    // The fires to cook at, by key: their contents are the host's word, as a tab of the caravan's storage is
+    // (_fireKeys kept as their windows or their fires are seen - the fires of a place are all o_campfire_*).
+    private readonly HashSet<string> _fireKeys = new();
+    // What our cooks lately made at each fire's window (the cell, the item as it read, when): a put of ours refused
+    // by the host that is one of these is let go as the cook's making it was - not moved to our pockets, a second of
+    // what another game's cook already made. Kept as long as a race for an item is reckoned.
+    private readonly Dictionary<string, List<(int Cell, string Json, long At)>> _cookMade = new();
+    // When the host last said every fire's word anew, changed or no (the snapshots made straight for whatever
+    // saying a game missed) - said only while a cooking window is open here.
+    private long _fireSaidAllAt;
 
     public ChestSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
         Func<bool> containerMutex)
@@ -207,6 +265,12 @@ public sealed class ChestSync
             if (!menu.IsNone && Instance.Of(menu.Get("parent")) is { IsNone: false } fire && IsFire(fire))
                 Opened(fire, new OpenContainer(menu));
         });
+        // A fire's cooking window: the cook itself (its user event 4 - what the window holds taken, the dish made
+        // where it stood). What it did is said the same breath, not at the next look at the window: the host merges
+        // it and says the fire whole, and the sooner the word is out the smaller the breath another cook of the same
+        // thing can be made in against a stale window (CookDone).
+        context.OnCode("gml_Object_o_craftingFoodMenu_Other_14",
+            after: (menu, _) => CookDone(menu));
         // The caravan's storage: a tab of it loaded (opened, or another come up), and saved back (closed, or another
         // come up) - the game's one save and one load of them.
         context.OnCode("gml_Object_o_stash_inventory_Other_14", after: (window, _) => StashOpened(window));
@@ -274,9 +338,19 @@ public sealed class ChestSync
         _closed.Clear();
         _unanswered.Clear();
         _asked.Clear();
+        _fireKeys.Clear();
+        _cookMade.Clear();
+        _fireSaidAllAt = 0;
         _settling.Clear();
         _rollAsked.Clear();
         _rollOpen.Clear();
+        _rollGivenUp.Clear();
+        _rollClaimed.Clear();
+        _rollCapturePending.Clear();
+        _rollCaptureClosed.Clear();
+        _rollClaims.Clear();
+        _rollCanonical.Clear();
+        _openLooks.Clear();
         for (int i = 0; i < _tabLast.Length; i++)
             _tabLast[i] = "";
     }
@@ -303,6 +377,7 @@ public sealed class ChestSync
         // left goes; and what we closed while they were away is said again, for whoever missed it.)
         SendClosed();
         RollAskedTick();
+        SyncOpenLooks();
         string others = string.Join(",", here);
         bool fresh = place != _place || others != _others;
         if (fresh)
@@ -317,10 +392,20 @@ public sealed class ChestSync
                 _held.Clear();
                 _rollAsked.Clear();
                 _rollOpen.Clear();
+                _rollGivenUp.Clear();
+                _rollClaimed.Clear();
+                _rollCapturePending.Clear();
+                _rollCaptureClosed.Clear();
+                _openLooks.Clear();
+                _fireKeys.Clear();
+                _cookMade.Clear();
             }
             _place = place;
             _others = others;
             _sent.Clear();
+            // (Players come together anew: a roll given up on while they were apart may be answered now - ask anew
+            // at the next open, rather than rolling here for good.)
+            _rollGivenUp.Clear();
             foreach (var (key, users) in _inUse.ToList())
             {
                 users.RemoveWhere(slot => !here.Contains(slot));
@@ -342,17 +427,35 @@ public sealed class ChestSync
         {
             if (open.Window.IsNone || open.Container.IsNone || IsFire(open.Container) || !Shared(open.Container))
                 continue;
+            TryCaptureRoll(KeyOf(open.Container), open);
             Reconcile(KeyOf(open.Container), open);
         }
         if (StashOpen() is { } stash)
             Reconcile(stash.Key, stash.Window);
+        // (A fire's cooking window: its changes said as they are - to the host, or by it as the word whole - and,
+        // every 15 s while one is open, the host's word said anew, changed or no: a snapshot that missed a saying -
+        // away, joining, one lost on the way - is made straight again, as the storage's tabs are.)
+        bool sayFires = _session.Slot == 0 && Environment.TickCount64 - _fireSaidAllAt >= 15000;
+        if (sayFires)
+            _fireSaidAllAt = Environment.TickCount64;
         foreach (Instance menu in Instances.All(GameObjectId.o_craftingMenu))
         {
             if (menu.IsNone || Instance.Of(menu.Get("parent")) is not { IsNone: false } fire
                 || !IsFire(fire) || !Shared(fire))
                 continue;
-            Reconcile(KeyOf(fire), new OpenContainer(menu));
+            string fireKey = KeyOf(fire);
+            _fireKeys.Add(fireKey);
+            var fireOpen = new OpenContainer(menu);
+            Reconcile(fireKey, fireOpen);
+            if (sayFires)
+                SayFire(fireKey, FireWord(fire, fireOpen));
         }
+        // (And fires another player is cooking at, with no window of them open here: the host's word of them said
+        // anew too - the same snapshot made straight.)
+        if (sayFires)
+            foreach (string held in _inUse.Keys.Where(k => IsFireKey(k) && WindowOf(k).Window.IsNone).ToList())
+                if (FireAt(held) is { IsNone: false } heldFire)
+                    SayFire(held, FireWord(heldFire, null));
         // Containers shut here, on screen: what came for them while they were off screen, and the owner's say as it
         // first sees them (one it has opened - one it hasn't is as every game rolls it).
         foreach (Instance container in All())
@@ -360,6 +463,8 @@ public sealed class ChestSync
             if (IsOpen(container))
                 continue;
             string key = KeyOf(container);
+            if (_inUse.TryGetValue(key, out var holders) && holders.Count > 0 && IsAbstractChest(container))
+                _openLooks[key] = container.Persist();   // (another player has it open: its look is kept here)
             if (_unlock.Remove(key))
                 TryUnlock(container);
             if (_pending.TryGetValue(key, out var wait))
@@ -369,7 +474,7 @@ public sealed class ChestSync
                 {
                     _pending.Remove(key);
                     _held[key] = Math.Max(Held(key), wait.Stamp);
-                    if (_rollAsked.Remove(key))
+                    if (_rollAsked.Remove(key) || _rollGivenUp.Remove(key))
                         _rollOpen.Add(key);
                     applied++;
                     _context.Log($"Containers here: {key} took what was waiting for it ({Describe(wait.Json)})");
@@ -381,7 +486,9 @@ public sealed class ChestSync
                 }
                 continue;
             }
-            if (owner && _sent.Add(key) && (IsFire(container) || Containers.HasBeenOpened(container)) && ContentsOf(container) is { } contents)
+            // (A fire is not the place owner's word but the host's: it is said by the host, and taken from the host
+            // alone - a fire's contents never go out as the owner's catch-up word.)
+            if (owner && _sent.Add(key) && !IsFire(container) && Containers.HasBeenOpened(container) && ContentsOf(container) is { } contents)
             {
                 Send(ChestKind.Contents, key, contents, Session.Everyone, Held(key));
                 sent++;
@@ -407,6 +514,15 @@ public sealed class ChestSync
         if (_place == null || container.IsNone || !Shared(container))
             return;
         string key = KeyOf(container);
+        // (A dungeon chest's first open here - claimed by us, given up on, or let through because nobody was here
+        // to claim it with: what the window opened with is the roll to say to the host, taken below once the
+        // window reads whole - the host takes the first roll said for a chest as its one roll (AcceptRollResult).)
+        bool claimedRoll = _rollClaimed.Remove(key);
+        bool givenUpRoll = _rollGivenUp.Remove(key);
+        bool capture = (claimedRoll || givenUpRoll || !_held.ContainsKey(key))
+            && !IsFire(container) && StashTabOf(key) is not > 0 && Game.Global["floor_counter"].AsReal > 0;
+        if (capture)
+            _rollCapturePending.Add(key);
         SendPlain(ChestKind.Opened, key);
         _context.Log($"Containers here: {key} opened here" + (window == null ? "" : " (window in hand)"));
         OpenContainer open = window ?? Containers.Open().FirstOrDefault(o => o.Container.Equals(container));
@@ -420,8 +536,32 @@ public sealed class ChestSync
         _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         if (_pending.Remove(key, out var wait))
         {
-            _context.Log($"Containers here: {key} had news waiting from another game, taken as it opens");
-            TakeSnapshot(key, wait.Json, "another game");
+            // (A fire's waiting word is the host's version of its pot, taken into the window as the host's word is -
+            // and a client's window is settled on the host's word as it opens anyway; what came waiting is no
+            // worse than what the host says now.)
+            if (IsFire(container))
+                _context.Log($"Containers here: {key} had the host's word waiting, let go for the word asked now");
+            else
+            {
+                _context.Log($"Containers here: {key} had news waiting from another game, taken as it opens");
+                TakeSnapshot(key, wait.Json, "another game");
+            }
+        }
+        TryCaptureRoll(key, open);
+        // (A fire is the host's word, whatever any window holds: a client opening one asks the host for it - not
+        // those with a window open, whose snapshots are no say over it - and the host opening one says it whole.)
+        if (IsFire(container))
+        {
+            _fireKeys.Add(key);
+            if (_session.Slot != 0)
+            {
+                _settling[key] = (Environment.TickCount64, "", null);
+                _awaiting.Add(key);
+                SendPlain(ChestKind.WindowRequest, key, 0);
+            }
+            else
+                SayFire(key, FireWord(container, open));
+            return;
         }
         if (_inUse.TryGetValue(key, out var users) && users.Count > 0)
         {
@@ -429,6 +569,30 @@ public sealed class ChestSync
             foreach (int slot in users)
                 SendPlain(ChestKind.WindowRequest, key, slot);
         }
+    }
+
+    // A first open's roll to say to the host, once the window reads whole (every slot in it readable as saved -
+    // told short of that, the taken roll would lack what is still being made, for good): tried at the open and at
+    // every look at the window after, and at the close from what the close saved (Closed) if it shut first.
+    private void TryCaptureRoll(string key, OpenContainer open)
+    {
+        if (!_rollCapturePending.Contains(key))
+            return;
+        if (WindowItems(open).Count != open.Items().Count(i => i.Slot.Exists))
+            return;
+        _rollCapturePending.Remove(key);
+        CaptureRollResult(key, WindowJson(open));
+    }
+
+    // Our roll of a chest, to the host: taken there if it is the first said for it, answered with the taken one
+    // if not (AcceptRollResult - ours to do here at once, being the host: no packet of ours comes back to us).
+    private void CaptureRollResult(string key, string json)
+    {
+        _context.Log($"Containers here: {key} rolled here; its roll goes to the host ({Describe(json)})");
+        if (_session.Slot == 0)
+            AcceptRollResult(0, _place!, key, json);
+        else
+            Send(ChestKind.RollResult, key, json, 0);
     }
 
     // Before a container opens: if another player here has it open, it stays shut (the game's own code skipped), and
@@ -444,31 +608,61 @@ public sealed class ChestSync
     }
 
     // Before a container opens in a dungeon we share: if nobody has opened it yet - no one at it, no news of it held,
-    // the game itself never has - its first roll is the place owner's to make, not ours: the roll reads the floor
-    // counter (scr_loot_from_tables), which is each game's own, so our roll would be a loot of our own where one
-    // shared roll ought to be. The game's own open is skipped (no roll, no window) while the owner is asked
-    // (RollRequest); its word fills the container and it opens (RollOpenTick), or after a while it opens here and
-    // rolls as the game does alone. True skips the game's own code.
+    // the game itself never has - its first roll is one roll for everyone, claimed from the host (RollRequest) and
+    // made by whoever is granted it in their own game (RollGranted, then the game's own open - RollOpenTick):
+    // the roll reads the floor counter (scr_loot_from_tables), which is each game's own, so a roll of our own
+    // where one shared roll ought to be would be a loot of our own, and two first opens in one breath two loots
+    // where each game saw its own. The game's own open is skipped (no roll, no window) while the claim is out -
+    // granted, ours rolls here and says it to the host (CaptureRollResult); denied or still claimed by another, the
+    // taken roll fills the chest and it opens (RollOpenTick); never answered, it is given up on and opens here,
+    // its roll said to the host as any first open's is. True skips the game's own code.
     private bool RollBeforeOpen(Instance container)
     {
         if (_applying || _place == null || container.IsNone || !Shared(container) || IsFire(container)
-            || _ownership.Role != AreaRole.Follower || Game.Global["floor_counter"].AsReal <= 0)
+            || Game.Global["floor_counter"].AsReal <= 0)
             return false;
         string key = KeyOf(container);
+        long now = Environment.TickCount64;
+        if (_rollClaimed.TryGetValue(key, out long grantedAt) && now - grantedAt < RollWaitMs)
+            return false;                               // (the host granted us its roll: the game's own open rolls it)
+        _rollClaimed.Remove(key);
         if (_rollAsked.ContainsKey(key))
-            return true;                                // (the owner's word is on its way: it stays shut a moment)
+            return true;                                // (our claim is out: it stays shut a moment)
+        if (_rollGivenUp.Contains(key))
+            return false;                               // (given up on: it opens here, rolled as the game does alone)
         if (Containers.HasBeenOpened(container) || _held.ContainsKey(key) || _pending.ContainsKey(key)
             || _awaiting.Contains(key) || (_inUse.TryGetValue(key, out var users) && users.Count > 0))
             return false;                               // (its loot is known already, or someone's at it)
-        _rollAsked[key] = Environment.TickCount64;
-        SendPlain(ChestKind.RollRequest, key, _ownership.Owner);
-        Game.CallScript("scr_actionsLogAddMessage", default, "Its loot is being rolled by the one who runs this place...");
-        _context.Log($"Containers here: {key} - first open asks the place's owner to roll its loot");
+        if (!_session.Players.Any(p => p.Slot != _session.Slot && p.State?.Place == _place))
+            return false;                               // (nobody else here: the roll is ours alone, as ever)
+        if (_session.Slot == 0)
+        {
+            // (We are the host: our claim is ours to grant - or to refuse, another's claim standing, and wait for
+            // the roll it produces as any other asker waits.)
+            if (_rollCanonical.ContainsKey(RollKey(_place, key)))
+                return false;                           // (its one roll is taken: it opens as ever)
+            if (!ArbiterClaim(_place, key, 0))
+            {
+                _rollAsked[key] = now;
+                Game.CallScript("scr_actionsLogAddMessage", default, "Its loot is being rolled by the one who claimed it...");
+                _context.Log($"Containers here: {key} - first open waits for the claimed roll");
+                return true;
+            }
+            _rollClaimed[key] = now;
+            return false;                               // (granted, to ourselves: this click opens and rolls it)
+        }
+        _rollAsked[key] = now;
+        SendPlain(ChestKind.RollRequest, key, 0);
+        Game.CallScript("scr_actionsLogAddMessage", default, "Its loot is being rolled by the one who claimed it...");
+        _context.Log($"Containers here: {key} - first open claims its roll from the host");
         return true;
     }
 
-    // A roll we asked for that the owner never answered (it left, or doesn't run the place any more): given up on -
-    // the next click opens the container here, and the game rolls it as it does alone.
+    // A claim we asked for that the host never granted, and no taken roll came either (the claimant gone without
+    // its roll, or the host silent): given up on - opened here at once (RollOpenTick, through a click's own open,
+    // which the given-up word lets through), and rolled as the game does alone, its roll said to the host as any
+    // first open's is (taken there if no roll was taken yet). Given up on, it is not claimed again at the next
+    // click either: claiming again shut it for good wherever no answer could come.
     private void RollAskedTick()
     {
         if (_rollAsked.Count == 0)
@@ -477,79 +671,78 @@ public sealed class ChestSync
         foreach (string key in _rollAsked.Where(kv => now - kv.Value >= RollWaitMs).Select(kv => kv.Key).ToList())
         {
             _rollAsked.Remove(key);
-            _context.Log($"Containers here: {key} - the place's owner never said what it rolled; it opens here");
+            _rollGivenUp.Add(key);
+            _rollOpen.Add(key);
+            _context.Log($"Containers here: {key} - the host never answered its claim; it opens here");
         }
     }
 
-    // A follower's first open of one nobody has opened: our roll is the word. Rolled as the game rolls it (the seed
-    // of the container's place in the world, the loot script under it), the container counting as opened here from
-    // then on - its word goes to everyone as any opened one's - and the asker answered at once. One already at our
-    // hand (open here, or rolled) is said as it is.
-    private void RollAsked(RemotePlayer from, string key)
+    // The host's side of a claim (RollRequest): a taken roll is said at once; another's live claim stands (nothing
+    // said - its roll is broadcast to everyone when it lands, this asker included, and a claim gone stale is
+    // claimed anew from the asker's timeout); otherwise the claim is theirs until it goes stale. No container of
+    // ours is asked for any of it: claimed from wherever the asker stands, its chest likely off screen here.
+    private void RollClaimed(RemotePlayer from, string place, string key)
     {
-        Instance container = All().FirstOrDefault(c => KeyOf(c) == key);
-        if (container.IsNone)
+        if (_rollCanonical.TryGetValue(RollKey(place, key), out var taken))
         {
-            _context.Log($"Containers here: {key} - {from.Name} asked for its loot rolled, but there is none here");
+            Send(ChestKind.Contents, key, taken.Json, from.Slot, taken.Stamp, place);
             return;
         }
-        if (IsOpen(container))
+        if (ArbiterClaim(place, key, from.Slot))
+            SendPlain(ChestKind.RollGranted, key, from.Slot, place);
+    }
+
+    // The host grants a claim of a chest's roll to one hand at a time (fresh only: a claim stale without its roll
+    // said for it - its claimant gone - is free again, well before an asker's wait for it times out, so the roll
+    // its timeout opens with can still be taken here).
+    private bool ArbiterClaim(string place, string key, int slot)
+    {
+        string id = RollKey(place, key);
+        long now = Environment.TickCount64;
+        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != slot && now - live.At < RollWaitMs / 2)
+            return false;
+        _rollClaims[id] = (slot, now);
+        return true;
+    }
+
+    // A roll said to the host (RollResult): the first said for a chest is its one roll - taken, made ours here
+    // (in this place; off screen, kept for when it is next on), and said to everyone stamped as any close is. A
+    // roll said after, or by a hand the claim is not theirs, stands answered with the taken one (or nothing, the
+    // claim's roll still to come) - never taken over it, so two first opens in one breath land on one loot
+    // however their clicks crossed.
+    private void AcceptRollResult(int fromSlot, string place, string key, string json)
+    {
+        string id = RollKey(place, key);
+        long now = Environment.TickCount64;
+        if (_rollCanonical.TryGetValue(id, out var taken))
         {
-            OpenContainer open = WindowOf(key);
-            if (!open.Window.IsNone)
-            {
-                Send(ChestKind.Contents, key, WindowJson(open), from.Slot, NewStamp());
-                _context.Log($"Containers here: {key} answered to {from.Name} as our window of it stands");
-            }
+            Send(ChestKind.Contents, key, taken.Json, fromSlot, taken.Stamp, place);
+            _context.Log($"Containers here: {key} - {NameOfSlot(fromSlot)}'s roll came after the chest's was taken; the taken one said again");
             return;
         }
-        if (!Containers.HasBeenOpened(container))
+        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != fromSlot && now - live.At < RollWaitMs / 2)
         {
-            _applying = true;
-            try
-            {
-                // (A word for it waits here already - said by a game that rolled it before us: that word is the
-                // roll, taken now so it is what's answered.)
-                if (_pending.Remove(key, out var wait) && Apply(container, wait.Json))
-                    _held[key] = Math.Max(Held(key), wait.Stamp);
-                else if (DsList.From(container.Get("loot_list")) is not { Count: > 0 })
-                {
-                    RollLoot(container);
-                    if (Containers.ContentsJson(container) is { } rolled && Containers.SetContents(container, rolled))
-                        _context.Log($"Containers here: {key} rolled here, as {from.Name} asked");
-                    else
-                    {
-                        // (It wouldn't take its own rolled word - so it can't stand here as opened, and our next
-                        // open would roll it a second time over what's in it: the roll is taken back, and the asker
-                        // waits for a word like any other.)
-                        Game.CallBuiltin("ds_list_clear", container.Get("loot_list"));
-                        _context.Log($"Containers here: {key} - rolled here but it wouldn't take; not answered");
-                        return;
-                    }
-                }
-            }
-            finally { _applying = false; }
+            _context.Log($"Containers here: {key} - {NameOfSlot(fromSlot)}'s roll ignored: {NameOfSlot(live.Slot)} has the claim");
+            return;
         }
-        if (ContentsOf(container) is { } contents)
-        {
-            Send(ChestKind.Contents, key, contents, from.Slot, Held(key));
-            _context.Log($"Containers here: {key} answered to {from.Name} ({Describe(contents)})");
-        }
+        long stamp = NewStamp();
+        _rollCanonical[id] = (json, stamp);
+        _rollClaims.Remove(id);
+        _context.Log($"Containers here: {key} roll taken from {NameOfSlot(fromSlot)} ({Describe(json)})");
+        if (place == _place)
+            TakeContents(key, json, stamp, false, NameOfSlot(fromSlot), null);
+        Send(ChestKind.Contents, key, json, Session.Everyone, stamp, place);
     }
 
-    // The game's own first-open roll of a container (its user event 3's): the seed of its place in the world
-    // (scr_containerGenerateSeed), the loot script run under it, the game's random freed after.
-    private static void RollLoot(Instance container)
-    {
-        Game.CallBuiltin("random_set_seed",
-            Game.CallScript("scr_containerGenerateSeed", default, container.Get("grid_y"), container.Get("grid_x")));
-        Game.CallBuiltin("script_execute", container.Get("loot_script"), container.Get("loot_script_key"),
-            container.Get("loot_script_tier"));
-        Game.CallBuiltin("randomize");
-    }
+    // A place and a container in it, as one key of the host's claims and taken rolls (either place's containers
+    // may share a container's own key - an object and a position - so the place rides with it).
+    private static string RollKey(string place, string key) => place + "\n" + key;
 
-    // The word for a roll we asked for has filled the container: opened as the player's click meant to - the game's
-    // own open, which sees it opened and lays the rolled loot out - near them, and only once.
+    private string NameOfSlot(int slot)
+        => slot == 0 ? "the host" : _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? "slot " + slot;
+
+    // The roll claimed by us has been granted, or the taken roll has filled the container: opened as the player's
+    // click meant to - the game's own open, which lays the rolled (or taken) loot out - near them, and only once.
     private void RollOpenTick()
     {
         if (_rollOpen.Count == 0)
@@ -564,7 +757,11 @@ public sealed class ChestSync
                 || Math.Sqrt(Math.Pow(player.Get("x").AsReal - container.Get("x").AsReal, 2)
                     + Math.Pow(player.Get("y").AsReal - container.Get("y").AsReal, 2)) > RollOpenReach)
                 continue;                               // (far away now: the next click opens it, rolled already)
-            _context.Log($"Containers here: {key} opened, as the place's owner rolled it");
+            _context.Log(_rollGivenUp.Contains(key)
+                ? $"Containers here: {key} opened here, as the host never answered its claim"
+                : _rollClaimed.ContainsKey(key)
+                    ? $"Containers here: {key} opened here, as the host granted its roll"
+                    : $"Containers here: {key} opened, as the host took the roll");
             Game.CallBuiltinAs("event_user", container, container, 3);
         }
     }
@@ -636,7 +833,41 @@ public sealed class ChestSync
         if (_applying || _place == null || OurPlayer.State()?.Place != _place || !Shared(container))
             return;
         string key = KeyOf(container);
+        // A fire's window shut: the holding given up, plainly (the word carries no contents - a fire's contents are
+        // the host's, and a client's save of its window into the fire is no say over them). The host says the fire
+        // whole, as the close left it - the game saved the window back into the pot before this.
+        if (IsFire(container))
+        {
+            _fireKeys.Add(key);
+            _pending.Remove(key);
+            _baseline.Remove(key);
+            _rolled.Remove(key);
+            _takes.Remove(key);
+            _writer.Remove(key);
+            _awaiting.Remove(key);
+            _settling.Remove(key);
+            _cookMade.Remove(key);
+            SendPlain(ChestKind.Closed, key);
+            if (_session.Slot == 0)
+            {
+                if (ContentsOf(container) is { } word)
+                    SayFire(key, word);
+            }
+            else
+            {
+                // (The game saved our window into the pot as it closed - our own snapshot, no say over the host's.
+                // The host's word is asked for anew: the pot reads as the host has it again, not as our window
+                // left it.)
+                _awaiting.Add(key);
+                SendPlain(ChestKind.WindowRequest, key, 0);
+            }
+            return;
+        }
         long stamp = NewStamp();
+        // (A first open shut before its roll read whole to say: what the close saved is the roll, said below with
+        // the close itself (SendClosed).)
+        if (_rollCapturePending.Remove(key))
+            _rollCaptureClosed.Add(key);
         _pending.Remove(key);
         _baseline.Remove(key);
         _rolled.Remove(key);
@@ -668,23 +899,30 @@ public sealed class ChestSync
             _owed[key] = (contents, stamp);
             Send(ChestKind.Closed, key, contents, Session.Everyone, stamp);
             _context.Log($"Containers here: {key} closed, sent ({Describe(contents)})");
+            if (_rollCaptureClosed.Remove(key))
+                CaptureRollResult(key, contents);
         }
     }
 
-    // A fire lit or put out (by us): how it is now, to the others at once.
+    // A fire lit or put out (by us): the host's word is the fire, so the host says it whole, and a client says only
+    // the look and light it changed - to the host, which makes them and says the fire whole. Never the client's items.
     private void Lit(Instance fire)
     {
         if (_applying || _place == null || fire.IsNone || OurPlayer.State()?.Place != _place || !Shared(fire) || IsOpen(fire))
             return;
-        if (ContentsOf(fire) is { } contents)
+        string key = KeyOf(fire);
+        _fireKeys.Add(key);
+        bool lit = fire.Get("image_speed").AsReal != 0;
+        if (_session.Slot == 0)
         {
-            string key = KeyOf(fire);
-            long stamp = NewStamp();
-            _held[key] = Math.Max(Held(key), stamp);
-            Send(ChestKind.Contents, key, contents, Session.Everyone, stamp);
+            SayFire(key, FireWord(fire, null));
             // (For #28, a fire's light not reaching the others.)
-            _context.Log($"{key} {(fire.Get("image_speed").AsReal != 0 ? "lit" : "put out")}: sent");
+            _context.Log($"{key} {(lit ? "lit" : "put out")}: said");
+            return;
         }
+        var light = new JsonObject { ["look"] = PotLook(fire), ["lit"] = lit };
+        Send(ChestKind.Contents, key, light.ToJsonString(), 0, NewStamp());
+        _context.Log($"{key} {(lit ? "lit" : "put out")}: asked of the host");
     }
 
     // One of our open windows against what we last knew of it: what changed goes to the others. A cell emptied is
@@ -760,19 +998,30 @@ public sealed class ChestSync
         }
         if (ops.Count == 0)
             return;
-        if (StashTabOf(key) is not int tab)
-            Send(ChestKind.Window, key, ops.ToJsonString());
-        else if (_session.Slot == 0)
-            SayTab(tab, WindowJson(open));
-        else
+        if (IsFireKey(key) || StashTabOf(key) is not null)
         {
-            long seq = ++_seq;
-            ops.Add(new JsonObject { ["seq"] = seq });
-            _unanswered[key] = (seq, Environment.TickCount64);
-            foreach (var (cell, take) in taken)
-                _asked[(seq, cell)] = take;
-            Send(ChestKind.Window, key, ops.ToJsonString(), 0);
+            // The host's word is the whole (the fire's, the tab's): its own changes it says whole - a fire the moment
+            // it changed, so everyone's window and pot stand as it has them - and a client says only what it
+            // changed, to the host alone, which merges it and says the whole after.
+            if (_session.Slot == 0)
+            {
+                if (IsFireKey(key))
+                    SayFire(key, FireWord(open.Container, open));
+                else
+                    SayTab(StashTabOf(key)!.Value, WindowJson(open));
+            }
+            else
+            {
+                long seq = ++_seq;
+                ops.Add(new JsonObject { ["seq"] = seq });
+                _unanswered[key] = (seq, Environment.TickCount64);
+                foreach (var (cell, take) in taken)
+                    _asked[(seq, cell)] = take;
+                Send(ChestKind.Window, key, ops.ToJsonString(), 0);
+            }
         }
+        else
+            Send(ChestKind.Window, key, ops.ToJsonString());
     }
 
     // A client's tab just loaded: its start is noted afresh till every item in it can be read and two looks running
@@ -807,6 +1056,216 @@ public sealed class ChestSync
         _held[key] = Math.Max(Held(key), stamp);
         _owed[key] = (word, stamp);
         Send(ChestKind.Closed, key, word, Session.Everyone, stamp);
+    }
+
+    // A fire, whole, from the host to everyone - as the host has it: its cooking window's items while one is open
+    // there, else its pot (loot_list); its look (the pot there or not) and whether it's lit. Said after every change
+    // the host hears or makes, so every window and every pot stands as the host has it the moment it changed.
+    private void SayFire(string key, string word)
+    {
+        if (_place == null)
+            return;
+        long stamp = NewStamp();
+        _held[key] = Math.Max(Held(key), stamp);
+        _owed[key] = (word, stamp);
+        Send(ChestKind.Closed, key, word, Session.Everyone, stamp);
+    }
+
+    // A fire's word: its pot's contents (its cooking window's while one is open here, else its loot_list), its look
+    // (which of its sprites: 0 with the pot) and whether it's lit. The same shape ContentsOf gives a shut fire.
+    private static string FireWord(Instance fire, OpenContainer? open)
+    {
+        var items = new JsonArray();
+        if (open is { } window)
+        {
+            foreach (var (_, json, _) in WindowItems(window))
+                items.Add(JsonNode.Parse(json));
+        }
+        else if (Containers.ContentsJson(fire) is { } saved && JsonNode.Parse(saved) is JsonArray pot)
+        {
+            foreach (JsonNode? entry in pot)
+                items.Add(entry?.DeepClone());
+        }
+        return new JsonObject
+        {
+            ["items"] = items,
+            ["look"] = PotLook(fire),
+            ["lit"] = fire.Get("image_speed").AsReal != 0,
+        }.ToJsonString();
+    }
+
+    // A fire's pot (its loot_list), the list itself - what the host holds when no window of the fire is open.
+    private static DsList? FireList(Instance fire)
+        => DsList.From(fire.Get("loot_list")) is { Exists: true } pot ? pot : null;
+
+    // Whether a cell's item is what our cook lately made there - and done with, once matched: one refused put is
+    // one cook's making let go.
+    private bool CookMade(string key, int cell, string? json)
+    {
+        if (!_cookMade.TryGetValue(key, out var made))
+            return false;
+        long now = Environment.TickCount64;
+        made.RemoveAll(m => now - m.At >= RaceMs);
+        if (JsonNode.Parse(json ?? "null") is not JsonArray mine)
+            return false;
+        for (int i = 0; i < made.Count; i++)
+        {
+            if (made[i].Cell != cell || JsonNode.Parse(made[i].Json) is not JsonArray there || !SameItem(mine, there))
+                continue;
+            made.RemoveAt(i);
+            return true;
+        }
+        return false;
+    }
+
+    // A client's changes of a fire's cooking window, merged by the host: into its window of the fire where one is open,
+    // else into the fire's pot (its loot_list). The sender is answered first and the fire said whole after, so what it
+    // takes next already knows of them. A client's word of the fire whole is no say over the host's version - only
+    // these changes, cell by cell, and only as far as each agrees with what the host holds (a taking of a thing
+    // already gone is refused, a put with no room comes back).
+    private void MergeFireOps(string key, string json, RemotePlayer from)
+    {
+        if (_place == null || JsonNode.Parse(json) is not JsonArray ops)
+            return;
+        Instance fire = FireAt(key);
+        if (fire.IsNone)
+            return;
+        OpenContainer open = WindowOf(key);
+        var entries = new List<JsonArray>();
+        var slots = new Dictionary<JsonArray, Instance>(ReferenceEqualityComparer.Instance);
+        if (!open.Window.IsNone)
+        {
+            Reconcile(key, open);                       // (our own changes first: they were here before theirs)
+            foreach (var (_, item, slot) in WindowItems(open))
+                if (JsonNode.Parse(item) is JsonArray mine)
+                {
+                    entries.Add(mine);
+                    slots[mine] = slot;
+                }
+        }
+        else if (FireList(fire) is { } pot)
+        {
+            for (int i = 0; i < pot.Count; i++)
+                if (DsList.From(pot[i]) is { Exists: true } entry && entry.ToJsonNode() is JsonArray mine && mine.Count > 0)
+                    entries.Add(mine);
+        }
+        else
+            return;
+        StashMerge.Result result = StashMerge.Apply(entries, ops, strict: true);
+        // (A taking of theirs that's already gone: none of their batch happened - a cook's batch is one thing, and
+        // the dish it made is not put anywhere for the raw thing it did not take. The sender is told, and the fire
+        // said whole after: its window reads as the host has it, the dish gone, the raw thing back where it stood.)
+        if (result.Denied.Count > 0)
+        {
+            // ("y": the batch was refused whole - a put of it that a cook made is let go, not moved to the pockets,
+            // where a put refused for want of room is kept as ever.)
+            var refused = new JsonArray { new JsonObject { ["y"] = 1 } };
+            foreach (JsonObject op in ops.OfType<JsonObject>())
+            {
+                if (op["c"] is not { } saidCell || saidCell.GetValueKind() != JsonValueKind.Number)
+                    continue;
+                if (op["w"] is JsonArray was)
+                    refused.Add(new JsonObject { ["c"] = saidCell.DeepClone(), ["x"] = was.DeepClone() });
+                if (op["j"] is JsonArray put)
+                    refused.Add(new JsonObject { ["c"] = saidCell.DeepClone(), ["r"] = put.DeepClone() });
+            }
+            if (ops.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is { } refusedSeq)
+                refused.Add(new JsonObject { ["seq"] = refusedSeq.DeepClone() });
+            Send(ChestKind.Window, key, refused.ToJsonString(), from.Slot);
+            SayFire(key, FireWord(fire, open.Window.IsNone ? null : open));
+            _context.Log($"Containers here: {key} - {from.Name}'s changes refused whole ({result.Denied.Count} taking(s) already gone)");
+            return;
+        }
+        var answer = new JsonArray();
+        if (!open.Window.IsNone)
+        {
+            var kept = new HashSet<JsonArray>(result.Entries, ReferenceEqualityComparer.Instance);
+            var baseline = Base(key);
+            foreach (var (item, slot) in slots)
+                if (!kept.Contains(item))
+                {
+                    if (CellKey(slot) is int cell)
+                        baseline.Remove(cell);
+                    ItemDestroy(slot);
+                }
+            foreach (JsonArray item in result.Entries)
+            {
+                if (slots.ContainsKey(item))
+                    continue;
+                // (Moved from the cell they named: the game's own loader finds it room.)
+                int asked = result.Moved.TryGetValue(item, out int theirs) ? theirs : ItemCell(item) ?? -1;
+                var before = open.Items().Select(i => i.Slot).ToHashSet();
+                if (!LoadItem(open, item.ToJsonString(), result.Moved.ContainsKey(item) ? -1 : asked))
+                {
+                    answer.Add(new JsonObject { ["c"] = asked, ["r"] = item.DeepClone() });
+                    continue;
+                }
+                foreach (var (cell, read, slot) in WindowItems(open))
+                    if (!before.Contains(slot))
+                        baseline[cell] = (read, slot);
+            }
+        }
+        else if (FireList(fire) is { } pot && !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance))
+        {
+            var merged = new JsonArray();
+            foreach (var entry in result.Entries)
+                merged.Add(entry.DeepClone());
+            if (DsList.FromJson(merged.ToJsonString()) is not { } given)
+                return;
+            try
+            {
+                pot.AssignFrom(given);
+            }
+            finally { given.Destroy(); }
+            _context.Log($"{key} pot rewritten, meant: {Describe(merged.ToJsonString())}; reads: {Describe(ContentsOf(fire) ?? "null")}");
+        }
+        foreach (var (item, cell) in result.NoRoom)
+            answer.Add(new JsonObject { ["c"] = cell, ["r"] = item.DeepClone() });
+        if (ops.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is { } seq)
+            answer.Add(new JsonObject { ["seq"] = seq.DeepClone() });
+        Send(ChestKind.Window, key, answer.ToJsonString(), from.Slot);
+        SayFire(key, FireWord(fire, open.Window.IsNone ? null : open));
+        _context.Log($"Containers here: {key} - {from.Name}'s changes merged");
+    }
+
+    // A fire's word from the host taken here: a window of it open is made to stand as the word has it, cell for cell
+    // (TakeStashFromHost's way - what the word lacks is gone, what it has elsewhere is made there), and a shut fire
+    // takes it for its pot whole. A client's word of the fire is no say over the host's: only its look and light are
+    // heard, and only by the host, which makes them and says the fire whole (a client never hears another's).
+    private void ReceiveFireWord(string key, string json, RemotePlayer from)
+    {
+        if (JsonNode.Parse(json) is not JsonObject word)
+            return;
+        bool lightOnly = word["items"] is null;
+        if (from.Slot != 0)
+        {
+            if (_session.Slot == 0 && lightOnly)
+            {
+                Instance fire = FireAt(key);
+                if (!fire.IsNone)
+                {
+                    int look = word["look"]?.GetValue<int>() ?? -1;
+                    bool lit = word["lit"]?.GetValue<bool>() ?? false;
+                    SetFireLook(fire, look);
+                    SetFireLit(fire, lit);
+                    OpenContainer mine = WindowOf(key);
+                    SayFire(key, FireWord(fire, mine.Window.IsNone ? null : mine));
+                    _context.Log($"{key} {(lit ? "lit" : "put out")} as {from.Name} asked");
+                }
+            }
+            else
+                _context.Log($"Containers here: {key} - {from.Name}'s word of the fire is no say over the host's, dropped");
+            return;
+        }
+        if (lightOnly)
+            return;                                 // (the host never says a fire half)
+        string items = word["items"]!.ToJsonString();
+        if (WindowOf(key) is { Window.IsNone: false })
+            TakeStashFromHost(key, items, from.Slot);
+        else if (FireAt(key) is { IsNone: false } fire)
+            ApplyFire(fire, json);
+        else
+            Keep(key, json, NewStamp());
     }
 
     // A client's changes in its window of a tab not yet looked at, said now.
@@ -851,6 +1310,13 @@ public sealed class ChestSync
     {
         if (JsonNode.Parse(json) is not JsonArray ops)
             return;
+        // (A fire's contents are the host's word: a client's changes of them go to the host alone, merged there
+        // (MergeFireOps) - never straight into another game's window.)
+        if (IsFireKey(key))
+        {
+            _context.Log($"Containers here: {key} - {from.Name}'s {ops.Count} change(s) of a fire's came to a window, dropped");
+            return;
+        }
         OpenContainer open = WindowOf(key);
         if (open.Window.IsNone)
         {
@@ -883,6 +1349,20 @@ public sealed class ChestSync
                     writers.Remove(cell);
                     _context.Log($"Containers here: {key} cell {cell}: {taken.Name} gone, as {from.Name} took it");
                 }
+                // (What stands here reading as the cell's rolled word - the word the cell opened with, or one theirs
+                // made - is nobody's put of ours: ours to lose, as a window state's is. Theirs says the cell emptied;
+                // ours reads otherwise than theirs says it held - the same item, told by the two forms, whose look
+                // one game keeps in its data where the other's save leaves it out - and goes, rather than standing
+                // on against what theirs made of it next: a cooked thing left raw, a salted thing left plain.)
+                else if (was != null && SlotAt(open, cell) is { } stale && Rolled(key).TryGetValue(cell, out string? own)
+                    && own == SlotJson(stale.Slot))
+                {
+                    ItemDestroy(stale.Slot);
+                    baseline.Remove(cell);
+                    writers.Remove(cell);
+                    Rolled(key).Remove(cell);
+                    _context.Log($"Containers here: {key} cell {cell}: {stale.Name} was the cell's own word, gone as {from.Name} emptied it");
+                }
                 continue;
             }
             string saved = item.ToJsonString();
@@ -896,9 +1376,21 @@ public sealed class ChestSync
             {
                 if (WriterOf(key, cell) < from.Slot)
                     continue;                           // (our word of the cell is the earlier slot's: ours stands)
+                // (What stands here reading as the cell's rolled word is nobody's put of ours - not relocated for
+                // losing the cell, but lost, as a window state's is: gone, and theirs made - one copy, where making
+                // way would put a second of what theirs replaced in our pockets. A cook's word for the cell says the
+                // raw thing became what theirs holds; the raw thing here is the word, not a keeping of ours.)
+                if (Rolled(key).TryGetValue(cell, out string? word) && word == SlotJson(standing.Slot))
+                {
+                    ItemDestroy(standing.Slot);
+                    baseline.Remove(cell);
+                    writers.Remove(cell);
+                    Rolled(key).Remove(cell);
+                    _context.Log($"Containers here: {key} cell {cell}: {standing.Name} was the cell's own word, gone as {from.Name}'s stands");
+                }
                 // Ours makes way for theirs: another cell of this window, else the pockets, else the ground - it is
                 // not destroyed for losing the cell. As it moved, our next look at the window says where it went.
-                if (!Relocate(open, key, standing, from.Name, cell))
+                else if (!Relocate(open, key, standing, from.Name, cell))
                     continue;
             }
             if (LoadItem(open, saved, cell))
@@ -1006,6 +1498,34 @@ public sealed class ChestSync
         _context.Log($"{race.Name} was taken by {from.Name} the same moment - our copy couldn't be found to take back");
     }
 
+    // The cook at a fire's cooking window done (its user event 4): what it took and made is said at once, not at the
+    // next look at the window - the host merges it and says the fire whole the sooner, and the sooner the word is
+    // out, the smaller the breath another cook of the same thing can be made in against a stale window.
+    private void CookDone(Instance menu)
+    {
+        try
+        {
+            if (_applying || _place == null || menu.IsNone
+                || Instance.Of(menu.Get("parent")) is not { IsNone: false } fire || !IsFire(fire) || !Shared(fire))
+                return;
+            string key = KeyOf(fire);
+            _fireKeys.Add(key);
+            var open = new OpenContainer(menu);
+            var before = WindowItems(open).ToDictionary(i => i.Cell, i => i.Json);
+            Reconcile(key, open);
+            // (What the cook made, cell by cell, kept a moment: a refused put of one is let go, not pocketed.)
+            long at = Environment.TickCount64;
+            var made = _cookMade.TryGetValue(key, out var list) ? list : _cookMade[key] = new List<(int, string, long)>();
+            made.RemoveAll(m => at - m.At >= RaceMs);
+            foreach (var (cell, json, _) in WindowItems(open))
+                if (!before.TryGetValue(cell, out string? was) || was != json)
+                    made.Add((cell, json, at));
+        }
+        catch (Exception e)
+        {
+            _context.Log($"Containers here: the cook's saying stopped - {e.Message}");
+        }
+    }
     // What another game knows is in this container, made true in our open window as well - their window while they
     // have it open, or what they had as they closed it. What we took or put in while it was coming stays ours (what
     // we took, by the item it was; what we put in, by its cell having nothing as we last shared); the rest is as they
@@ -1338,6 +1858,7 @@ public sealed class ChestSync
             return;
         long seq = node.GetValue<long>();
         OpenContainer open = WindowOf(key);
+        bool refusedWhole = answer.OfType<JsonObject>().Any(o => o["y"] is not null);
         foreach (JsonObject op in answer.OfType<JsonObject>())
         {
             int cell = op["c"]?.GetValue<int>() ?? -1;
@@ -1356,14 +1877,26 @@ public sealed class ChestSync
                 && JsonNode.Parse(SlotJson(standing.Slot) ?? "null") is JsonArray mine && SameItem(mine, refused))
             {
                 Base(key).Remove(cell);
-                if (!Game.CallScript("scr_inventory_add", default, Inventory.Owner, standing.Slot).AsBool)
+                // (A fire's refused put that was a cook's making is let go - the cook it came from didn't happen
+                // as the host heard it, and the host's word has the fire as it stands; moved to our pockets it would
+                // be a second of what another game's cook already made. Any other refused put comes back to us -
+                // one refused for want of room as much a cook's dish as any, kept.)
+                if (refusedWhole && IsFireKey(key) && CookMade(key, cell, SlotJson(standing.Slot)))
                 {
-                    standing.Slot.Set("forced_drop", true);
-                    Game.CallBuiltinAs("event_user", standing.Slot, standing.Slot, 15);
+                    ItemDestroy(standing.Slot);
+                    _context.Log($"Containers here: {standing.Name} was our cook's making, refused by {key} - let go");
                 }
                 else
-                    Game.CallScript("scr_steal", standing.Slot);   // (as a taking of it would have run - see Relocate)
-                _context.Log($"{standing.Name} had no room in {key} - back with you");
+                {
+                    if (!Game.CallScript("scr_inventory_add", default, Inventory.Owner, standing.Slot).AsBool)
+                    {
+                        standing.Slot.Set("forced_drop", true);
+                        Game.CallBuiltinAs("event_user", standing.Slot, standing.Slot, 15);
+                    }
+                    else
+                        Game.CallScript("scr_steal", standing.Slot);   // (as a taking of it would have run - see Relocate)
+                    _context.Log($"{standing.Name} had no room in {key} - back with you");
+                }
             }
         }
         foreach (var asked in _asked.Keys.Where(k => k.Seq == seq).ToArray())
@@ -1422,6 +1955,19 @@ public sealed class ChestSync
     private void AnswerWindow(RemotePlayer to, string key)
     {
         OpenContainer open = WindowOf(key);
+        // (A fire's word is the host's alone: whoever asks of one, the host answers with the fire whole - its
+        // window's items while one is open there, else its pot, with its look and light.)
+        if (IsFireKey(key))
+        {
+            if (_session.Slot != 0)
+                return;
+            Instance fire = FireAt(key);
+            if (fire.IsNone)
+                return;
+            Send(ChestKind.WindowState, key, FireWord(fire, open.Window.IsNone ? null : open), to.Slot);
+            _context.Log($"Containers here: {key} answered to {to.Name} (the fire whole)");
+            return;
+        }
         string? json = null;
         if (!open.Window.IsNone)
             json = WindowJson(open);
@@ -1924,42 +2470,98 @@ public sealed class ChestSync
         finally { _applying = false; }
     }
 
-    // A fire as another game has it: its pot's contents, its look (the pot there or not), lit or out.
+    // A fire as the host has it: its pot's contents, its look (the pot there or not), lit or out.
     private bool ApplyFire(Instance fire, string json)
     {
         if (JsonNode.Parse(json) is not JsonObject state || state["items"] is not JsonArray items
             || !Containers.SetContents(fire, items.ToJsonString()))
         {
-            _context.Log($"Containers here: couldn't make {KeyOf(fire)} as the others have it");
+            _context.Log($"Containers here: couldn't make {KeyOf(fire)} as the host has it");
             return false;
         }
-        int look = state["look"]?.GetValue<int>() ?? -1;
-        using (GmArray? looks = fire.Get("sprite_array").AsArray)
-            if (looks != null && look >= 0 && look < looks.Length && fire.Get("sprite_index").AsReal != looks[look].AsReal)
-            {
-                fire["sprite_index"] = looks[look];
-                Game.CallScript("scr_set_hl", fire);
-            }
-        bool lit = state["lit"]?.GetValue<bool>() ?? false;
-        if (lit != (fire.Get("image_speed").AsReal != 0))
-        {
-            // (Its step does the rest: light, sound, smoke - as lighting it does.)
-            fire["image_speed"] = lit ? 0.8 : 0;
-            if (!lit)
-                fire["image_index"] = 0;
-            _context.Log($"{KeyOf(fire)} {(lit ? "lit" : "put out")} as the others have it" + (lit && !Instance.Of(fire.Get("light")).Exists ? " - but it has no light" : ""));
-        }
+        SetFireLook(fire, state["look"]?.GetValue<int>() ?? -1);
+        SetFireLit(fire, state["lit"]?.GetValue<bool>() ?? false);
         return true;
+    }
+
+    // A fire's look set: which of its sprites it has (0 with its pot, 1 without; -1, none).
+    private static void SetFireLook(Instance fire, int look)
+    {
+        if (fire.IsNone)
+            return;
+        using GmArray? looks = fire.Get("sprite_array").AsArray;
+        if (looks != null && look >= 0 && look < looks.Length && fire.Get("sprite_index").AsReal != looks[look].AsReal)
+        {
+            fire["sprite_index"] = looks[look];
+            Game.CallScript("scr_set_hl", fire);
+        }
+    }
+
+    // A fire lit or put out here: its step does the rest (light, sound, smoke) - as lighting it does.
+    private static void SetFireLit(Instance fire, bool lit)
+    {
+        if (fire.IsNone || lit == (fire.Get("image_speed").AsReal != 0))
+            return;
+        fire["image_speed"] = lit ? 0.8 : 0;
+        if (!lit)
+            fire["image_index"] = 0;
     }
 
     // ---- network ----
 
-    private void Send(ChestKind kind, string key, string json, int to = Session.Everyone, long stamp = 0)
-        => _session.Send(new ChestPacket(_place!, key, kind, stamp, JoinCompression.Compress(json)), to);
+    // (A place another than ours is the host's, speaking for a claimer's place: its packet rides under that place,
+    // where its players will take it.)
+    private void Send(ChestKind kind, string key, string json, int to = Session.Everyone, long stamp = 0, string? place = null)
+        => _session.Send(new ChestPacket(place ?? _place!, key, kind, stamp, JoinCompression.Compress(json)), to);
 
     // News with nothing in it to take: that one's open, or asking for what's in another's.
-    private void SendPlain(ChestKind kind, string key, int to = Session.Everyone)
-        => _session.Send(new ChestPacket(_place!, key, kind, 0, Array.Empty<byte>()), to);
+    private void SendPlain(ChestKind kind, string key, int to = Session.Everyone, string? place = null)
+        => _session.Send(new ChestPacket(place ?? _place!, key, kind, 0, Array.Empty<byte>()), to);
+
+    // Another player opened it: its instance here, kept for its look (below) - found on screen now, or next time
+    // the few-frames scan sees it (off screen here, it is not drawn and nothing asks of it yet).
+    private void CacheOpenLook(string key)
+    {
+        Instance container = All().FirstOrDefault(c => KeyOf(c) == key);
+        if (!container.IsNone && IsAbstractChest(container))
+            _openLooks[key] = container.Persist();
+    }
+
+    // A chest another player has open, as its game keeps it while a window of its stands: its kind's Step runs
+    // its sprite to its open frame (3) and holds it there while a window of its is up here, and runs it back
+    // through its closing frames to its shut frame (0) once shut - it reads only this game's windows, so a
+    // chest opened by another player reads shut here however long they look in it. Kept at its open frame here,
+    // every frame (its instance kept between scans, culled it is not drawn and is left): its opening frames run
+    // as the game starts them, and its closing needs nothing - let go as they shut it, its own Step runs it
+    // back to shut as theirs shut. Runs every frame, not every few: let to the few-frames scan, frames between
+    // would show its closing ones, the lid coming down and up again while they look in it.
+    private void SyncOpenLooks()
+    {
+        if (_openLooks.Count == 0)
+            return;
+        List<string>? done = null;
+        foreach (var (key, container) in _openLooks)
+        {
+            if (!_inUse.TryGetValue(key, out var holders) || holders.Count == 0)
+            {
+                (done ??= new List<string>()).Add(key);
+                continue;
+            }
+            if (container.IsNone || !container.Exists)
+                continue;                       // (culled or gone here: not drawn, nothing asks of it yet)
+            double frame = container.Get("image_index").AsReal;
+            if (frame >= 3)
+            {
+                container["image_index"] = 3;
+                container["image_speed"] = 0;
+            }
+            else if (frame == 0 && container.Get("image_speed").AsReal == 0)
+                container["image_speed"] = 0.5; // (its opening, as the game starts it)
+        }
+        if (done != null)
+            foreach (string key in done)
+                _openLooks.Remove(key);
+    }
 
     // Another player opened it: a lock it still has here goes (is_lock, as a picked or keyed lock leaves it - as
     // EntranceLocks does for buildings).
@@ -1977,7 +2579,10 @@ public sealed class ChestSync
 
     private void Receive(RemotePlayer from, ChestPacket packet)
     {
-        if (!Gm.InGame || Rooms.IsChanging || OurPlayer.State()?.Place != packet.Place)
+        // (A claim or a roll said to the host is the host's to take from any place its players are in - the
+        // claimer's place need not be ours; everything else is for the place we are in.)
+        bool arbiter = _session.Slot == 0 && packet.Kind is ChestKind.RollRequest or ChestKind.RollResult;
+        if (!Gm.InGame || Rooms.IsChanging || (!arbiter && OurPlayer.State()?.Place != packet.Place))
             return;
         // (A tab of the caravan's storage is said whole again and again - the host's word said anew whether it
         // changed or no - and its own ways log what's taken of it; the word's mere arrival is nothing to say.)
@@ -1985,13 +2590,15 @@ public sealed class ChestSync
             && StashTabOf(packet.Key) is not > 0)
             _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name}, stamp {packet.Stamp} (held {Held(packet.Key)})");
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
-        // has opened it, so the same. A roll ask says nothing of opening: no one has.)
-        if (packet.Kind != ChestKind.RollRequest)
+        // has opened it, so the same. A claim, a grant and a roll said say nothing of opening: no one has (the
+        // opening itself comes as Opened, or the taken roll as Contents).)
+        if (packet.Kind is not (ChestKind.RollRequest or ChestKind.RollGranted or ChestKind.RollResult))
             _unlock.Add(packet.Key);
         switch (packet.Kind)
         {
             case ChestKind.Opened:
                 Use(packet.Key).Add(from.Slot);
+                CacheOpenLook(packet.Key);
                 return;
             case ChestKind.WindowRequest:
                 AnswerWindow(from, packet.Key);
@@ -1999,12 +2606,23 @@ public sealed class ChestSync
             case ChestKind.SortRequest:
                 SortAsked(from, packet.Key);
                 return;
-            case ChestKind.RollRequest when _ownership.Role == AreaRole.Owner && _ownership.Place == _place:
-                RollAsked(from, packet.Key);
+            case ChestKind.RollRequest when _session.Slot == 0:
+                RollClaimed(from, packet.Place, packet.Key);
                 return;
             case ChestKind.RollRequest:
-                _context.Log($"Containers here: {packet.Key} - {from.Name}'s roll ask ignored: we don't run this place");
+                return;                                 // (a claim is the host's to take, nobody else's)
+            case ChestKind.RollGranted:
+                if (_rollAsked.Remove(packet.Key))
+                {
+                    _rollClaimed[packet.Key] = Environment.TickCount64;
+                    _rollOpen.Add(packet.Key);
+                }
                 return;
+            case ChestKind.RollResult when _session.Slot == 0:
+                AcceptRollResult(from.Slot, packet.Place, packet.Key, JoinCompression.Decompress(packet.Data));
+                return;
+            case ChestKind.RollResult:
+                return;                                 // (a roll said is the host's to take, nobody else's)
             case ChestKind.WindowState:
                 if (!_awaiting.Remove(packet.Key))
                 {
@@ -2014,12 +2632,22 @@ public sealed class ChestSync
                 string state = JoinCompression.Decompress(packet.Data);
                 if (StashTabOf(packet.Key) is int stashTab)
                     ReceiveStash(packet.Key, stashTab, packet.Stamp, state, from);
+                else if (IsFireKey(packet.Key))
+                    ReceiveFireWord(packet.Key, state, from);
                 else
                     TakeSnapshot(packet.Key, state, from.Name, from.Slot);
                 return;
             case ChestKind.Window:
-                // A tab of the caravan's storage: a client's changes are the host's to merge; the host's only
-                // word cell by cell is its answer to ours.
+                // A tab of the caravan's storage, or a fire: a client's changes are the host's to merge; the host's
+                // only word cell by cell is its answer to ours.
+                if (IsFireKey(packet.Key))
+                {
+                    if (_session.Slot == 0)
+                        MergeFireOps(packet.Key, JoinCompression.Decompress(packet.Data), from);
+                    else if (from.Slot == 0)
+                        StashAnswered(packet.Key, JoinCompression.Decompress(packet.Data));
+                    return;
+                }
                 if (StashTabOf(packet.Key) is int opsTab)
                 {
                     if (_session.Slot == 0)
@@ -2042,9 +2670,20 @@ public sealed class ChestSync
             // game's own keeping of an open one - and the word says what the tab holds, nothing of who holds it:
             // only a tab's word without contents is its holding given up. The containers' closing word always
             // carries what was in them, and is the closing.)
-            if ((packet.Data.Length == 0) == (StashTabOf(packet.Key) is > 0)
+            // (A fire's word, as a tab's, carries contents on every saying - the host's - and says nothing of who
+            // holds it: only a word without contents is its holding given up.)
+            if ((packet.Data.Length == 0) == (StashTabOf(packet.Key) is > 0 || IsFireKey(packet.Key))
                 && users.Remove(from.Slot) && users.Count == 0)
                 _inUse.Remove(packet.Key);
+        }
+        // A fire: the host's word is the fire - its pot's contents, its look, its light - and stands whatever the
+        // stamps say (a stamp is told by each game's own clock). A client's word of it is no say over the host's:
+        // what it did with its window open came before it, cell by cell, heard by the host alone (MergeFireOps).
+        if (IsFireKey(packet.Key))
+        {
+            if (packet.Data.Length > 0)
+                ReceiveFireWord(packet.Key, JoinCompression.Decompress(packet.Data), from);
+            return;
         }
         // A tab of the caravan's storage: the host's word of it is the tab, and stands whatever the stamps say (a
         // stamp is told by each game's own clock, and a client's stands newer by its clock alone). A client's word
@@ -2069,31 +2708,40 @@ public sealed class ChestSync
             return;
         }
         string json = JoinCompression.Decompress(packet.Data);
-        Instance found = All().FirstOrDefault(c => KeyOf(c) == packet.Key);
+        TakeContents(packet.Key, json, packet.Stamp, packet.Kind == ChestKind.Closed, from.Name, from.Slot);
+    }
+
+    // News of a container's contents made true here: now, if it is on screen and shut here; else when it is
+    // (kept). One open here takes a closer's state into its window instead (their closing is newer than what our
+    // window was rolled from); a taken roll said while ours is open is of their loot_list, older than our window,
+    // and only its stamp is taken. A chest whose taken roll this is opens in our hands (from _rollOpen).
+    private void TakeContents(string key, string json, long stamp, bool snapshotIfOpen, string who, int? fromSlot)
+    {
+        Instance found = All().FirstOrDefault(c => KeyOf(c) == key);
         if (found.IsNone)
         {
-            Keep(packet.Key, json, packet.Stamp);
+            Keep(key, json, stamp);
             return;
         }
         if (IsOpen(found) && !IsFire(found))
         {
-            if (packet.Kind == ChestKind.Closed)
+            if (snapshotIfOpen)
             {
-                _context.Log($"Containers here: {packet.Key} is open here - {from.Name}'s close taken into the window");
-                TakeSnapshot(packet.Key, json, from.Name, from.Slot);
+                _context.Log($"Containers here: {key} is open here - {who}'s close taken into the window");
+                TakeSnapshot(key, json, who, fromSlot);
             }
-            _held[packet.Key] = Math.Max(Held(packet.Key), packet.Stamp);
+            _held[key] = Math.Max(Held(key), stamp);
             return;
         }
         if (Apply(found, json))
         {
-            _held[packet.Key] = Math.Max(Held(packet.Key), packet.Stamp);
-            if (_rollAsked.Remove(packet.Key))
-                _rollOpen.Add(packet.Key);
-            _context.Log($"Containers here: {packet.Key} made as {from.Name} has it ({Describe(json)})");
+            _held[key] = Math.Max(Held(key), stamp);
+            if (_rollAsked.Remove(key) || _rollGivenUp.Remove(key))
+                _rollOpen.Add(key);
+            _context.Log($"Containers here: {key} made as {who} has it ({Describe(json)})");
         }
         else
-            Keep(packet.Key, json, packet.Stamp);
+            Keep(key, json, stamp);
     }
 
     // ---- the pieces ----
@@ -2103,10 +2751,31 @@ public sealed class ChestSync
         => Instances.All(GameObjectId.c_container).Concat(Instances.All(GameObjectId.c_abstract_chest))
             .Concat(Instances.All(GameObjectId.o_campfire_parent).Where(f => !f.Get("persistent").AsBool)).Where(Shared);
 
+    // A chest of the kind whose lid is its sprite's frames (open at 3, shut at 0 - its Step's own doing, above).
+    private static bool IsAbstractChest(Instance container)
+        => Gm.ObjectIsAncestor(container.Get("object_index").AsInt, (int)GameObjectId.c_abstract_chest);
+
     // A fire to cook at (its pot's contents its loot_list).
     private static bool IsFire(Instance container)
         => Gm.ObjectIsAncestor(container.Get("object_index").AsInt, (int)GameObjectId.o_campfire_parent)
             || container.Get("object_index").AsInt == (int)GameObjectId.o_campfire_parent;
+
+    // A key naming a fire to cook at: one of the fires seen here (by key, as their windows or the fires themselves
+    // are met), or an o_campfire_* by name - the fires are all of that family.
+    private bool IsFireKey(string key)
+        => _fireKeys.Contains(key) || key.StartsWith("o_campfire", StringComparison.Ordinal);
+
+    // A fire to cook at by its key - on screen if it's there, else among the culled too (a fire is a room's instance,
+    // however far off screen: its pot is still the room's to read). None if there's no such fire here.
+    private static Instance FireAt(string key)
+    {
+        Instance found = All().FirstOrDefault(c => KeyOf(c) == key);
+        if (!found.IsNone)
+            return found;
+        return Instances.All(GameObjectId.o_campfire_parent, includeCulled: true)
+            .Where(f => !f.Get("persistent").AsBool)
+            .FirstOrDefault(f => KeyOf(f) == key);
+    }
 
     // Open here: its window (a container's), or its cooking window (a fire's: its pot's contents are in it till it closes).
     private static bool IsOpen(Instance container)
@@ -2471,7 +3140,10 @@ internal static class StashMerge
         public Dictionary<JsonArray, int> Moved = new(ReferenceEqualityComparer.Instance); // added elsewhere: from
     }
 
-    public static Result Apply(IEnumerable<JsonArray> held, JsonArray ops)
+    // Strict: a cell said taken and put back is a change even where the put reads as what stands there already -
+    // for a sender whose window may be stale (a fire's cooking window, whose cook of a stack takes one where another
+    // game's cook of it already did): the stack moves by as much as they say it moved, never agreed away.
+    public static Result Apply(IEnumerable<JsonArray> held, JsonArray ops, bool strict = false)
     {
         var result = new Result { Entries = held.ToList() };
         var entries = result.Entries;
@@ -2494,6 +3166,10 @@ internal static class StashMerge
         foreach (var (cell, put) in filled.ToList())
         {
             if (left.TryGetValue(cell, out JsonArray? was) && SameKind(was, put) && Stack(was) != Stack(put))
+                continue;
+            // (Strict: what they said they took of this cell is a change to settle below, not agreement - the put
+            // reading as what stands here is the second game's window not yet knowing of the first's change.)
+            if (strict && left.ContainsKey(cell))
                 continue;
             if (entries.FirstOrDefault(e => Cell(e) == cell && Same(e, put)) is not { } there)
                 continue;

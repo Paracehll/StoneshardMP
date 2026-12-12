@@ -21,6 +21,10 @@ using StoneshardMP.Net;
 [assembly: HookScript(nameof(Scripts.scr_effect_update))]
 // (A knockback - o_knockback's, from an attack or a skill: ours when its owner is our player.)
 [assembly: HookScript(nameof(Scripts.scr_knockback))]
+// (A unit's own step - scr_turn, where the game's penalty attack on it leaving melee range is rolled: a unit of
+// ours that takes one is marked for the roster, so a follower replays its attack of opportunity only for a
+// unit's own step, never for a knockback's displacement.)
+[assembly: HookScript(nameof(Scripts.scr_turn))]
 // Damage dealt any way but an attack - a skill's or spell's (scr_skill_damage, scr_damage_with_calc), a summon's, a
 // throw's - all comes off a unit's health here: a follower's own, to one of the owner's units, goes to the owner.
 [assembly: HookScript(nameof(Scripts.scr_simple_damage))]
@@ -121,6 +125,9 @@ public sealed class CombatSync
     // Follower: inside the owner's unit's attack on us (ReceiveAttack) - what it does to itself is the owner's; and inside a
     // refresh of an effect (scr_effect_update), which makes one when it must - sent as the refresh, not again as made.
     private int _hostsAttack, _refreshing;
+    // Block_Power of our player and summons at the start of each replayed attack (for nested attacks/counterattacks).
+    // Key: instance id of player/summon, Value: stack of Block_Power values (one per nested replayed attack).
+    private readonly Dictionary<int, Stack<float>> _replayBlockPower = new();
     // Follower: our player's own action under way - its attack, or a knockback it owns (each pushed as whether it's ours:
     // they nest) - while what it does to the owner's units is ours to send.
     private readonly Stack<bool> _actions = new();
@@ -150,11 +157,6 @@ public sealed class CombatSync
     // to the owner's units, and why it isn't sent if it isn't, goes in the log - neither reached the host in a report
     // (#29), with nothing logged on either side.
     private int _tracing;
-    // Owner: units a follower's swap (Planar Exchange) just moved - their player's stand-in, told its old cell again (a
-    // stale state sent before the swap) before the swap's own state came, would move back onto it, and MakeWay pushes the
-    // swapped unit aside. Not for a moment, while the follower's fresh state has their stand-in where the swap put it.
-    private readonly Dictionary<Instance, long> _justSwapped = new();
-    private const long SwappedKeepMs = 1500;
     // Showing a health-change text we received (not one to send back).
     private bool _showingHealthChange;
     // Owner: the attack on a player's stand-in that a hook has just begun, paired with _attacks above (null otherwise).
@@ -202,12 +204,30 @@ public sealed class CombatSync
             return false;
         });
         Scripts.scr_knockback.After(context, _ => End());
+        // (A unit's own step done: marked for the roster on the owner (AreaUnits.Stepped) - what carries a
+        // follower's attack of opportunity for the move. A knockback takes no step - its displacement is
+        // scr_change_coordinat - and is marked by nothing, so it provokes none there.)
+        Scripts.scr_turn.After(context, call =>
+        {
+            if (call.Result.AsBool && Handles.Kept(call.Self) is { IsNone: false } unit)
+                _areaUnits.Stepped(unit);
+        });
         // (A thrown net landing - ours: the net it puts on its target is ours. The game makes the net the target's own
         // effect, so it's known by this.)
         context.OnCode("gml_Object_o_net_throw_Alarm_0",
             before: (net, _) =>
             {
                 Begin(!net.IsNone && IsOursDeep(net));
+                return false;
+            },
+            after: (_, _) => End());
+        // (A thrown net item landing - the same, from the other way the game throws one: the net out of our bag, as
+        // o_throwed_loot. It lands in the thrower's game alone - the others fly a copy of the item (LootSync), which
+        // runs nothing - so ours is the one that must reach the owner.)
+        context.OnCode("gml_Object_o_throwed_loot_Other_11",
+            before: (shell, _) =>
+            {
+                Begin(OurNetThrow(shell));
                 return false;
             },
             after: (_, _) => End());
@@ -326,6 +346,52 @@ public sealed class CombatSync
             _refreshing = Math.Max(0, _refreshing - 1);
             EffectRefreshed(call);
         });
+        // Handle block during replayed attacks (ReceiveAttack/ReceiveSummonAttack): when the owner's unit attacks
+        // us and we replay it locally (forced attack), our real character may block. The game's scr_attack_result_block
+        // should deduct Block_Power, but with forced: true it might not. We record Block_Power before the replayed
+        // attack and compare after block; if not deducted, we deduct it manually (standard block cost = 10).
+        Scripts.scr_attack_result_block.After(context, call =>
+        {
+            if (!_inSharedWorld() || !Gm.InGame || _hostsAttack == 0)
+                return;
+            Instance target = call.Self;
+            if (target.IsNone || !target.Exists)
+                return;
+            // Only care about our real character or our summons blocking during a replayed attack
+            bool isPlayer = OurPlayer.Instance is { IsNone: false } p && target.Equals(p);
+            bool isSummon = SummonSync.IsOurs(target);
+            if (!isPlayer && !isSummon)
+                return;
+            int targetId = target.Get("id").AsInt;
+            float currentPower = (float)target.Get("Block_Power").AsReal;
+            // Check if we recorded Block_Power before this replayed attack
+            if (_replayBlockPower.TryGetValue(targetId, out var stack) && stack.Count > 0)
+            {
+                float beforePower = stack.Peek();
+                if (currentPower >= beforePower)
+                {
+                    // Game didn't deduct Block_Power (or it increased, which shouldn't happen). Deduct standard block cost.
+                    const float BlockCost = 10f;
+                    float newPower = Math.Max(0, beforePower - BlockCost);
+                    target["Block_Power"] = newPower;
+                    // Update the stack top so subsequent blocks in the same attack use the new value as baseline
+                    stack.Pop();
+                    stack.Push(newPower);
+                    _context.Log($"Replayed attack blocked by {(isPlayer ? "player" : $"summon {targetId}")}: Block_Power not deducted by game, manually set {beforePower} -> {newPower}");
+                }
+                else
+                {
+                    // Game deducted Block_Power correctly. Update stack top to current value for potential subsequent blocks.
+                    stack.Pop();
+                    stack.Push(currentPower);
+                    _context.Log($"Replayed attack blocked by {(isPlayer ? "player" : $"summon {targetId}")}: Block_Power deducted {beforePower} -> {currentPower}");
+                }
+            }
+            else
+            {
+                _context.Log($"Replayed attack blocked by {(isPlayer ? "player" : $"summon {targetId}")}, Block_Power {currentPower} (no pre-attack record)");
+            }
+        });
         // (A stand-in is an ordinary enemy on its cell so the game's projectile and area lookups find it. Put the old
         // Unbreakable flag back for just its click events - the game's own early exits, including Shift-click
         // inspection, then run as they always did - and let PlayerManager clear it on the next step. Teamkill on, a
@@ -384,7 +450,6 @@ public sealed class CombatSync
         _actions.Clear();
         _ourActions = 0;
         _damages.Clear();
-        _justSwapped.Clear();
         _standInHits.Clear();
         _blows.Clear();
         _absorbed.Clear();
@@ -485,6 +550,13 @@ public sealed class CombatSync
             return null;
         return (int)slot.AsInt;
     }
+
+    // Whether a thrown item landing is one of our nets: our throw's shell, carrying the net item. The landing runs in
+    // the thrower's game alone - the others' copies just fly - so this is where a net out of our bag is known for ours.
+    private static bool OurNetThrow(Instance shell)
+        => !shell.IsNone && shell.Exists && IsOursDeep(shell)
+            && Instance.Of(shell.Get("loot_object")) is { IsNone: false, Exists: true } loot
+            && loot.Get("object_index").AsInt == (int)GameObjectId.o_loot_net;
 
     // A status effect of ours on another player's stand-in, as a packet to them (their game puts it on their real
     // character - or their summon). The effect by its object's name, the duration it got, its stage, as the unit
@@ -795,6 +867,8 @@ public sealed class CombatSync
             _context.Log($"The host's unit {attack.UnitId} attacked us, but {(unit.IsNone ? "we've no copy of it" : "we've no character")}");
             return;
         }
+        // Record Block_Power before the replayed attack, so we can detect if block deducted it correctly.
+        RecordReplayBlockPower(player);
         _hostsAttack++;
         try
         {
@@ -806,7 +880,11 @@ public sealed class CombatSync
             using (_sounds.ForwardReplay())
                 _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, player, forced: true));
         }
-        finally { _hostsAttack--; }
+        finally
+        {
+            _hostsAttack--;
+            ClearReplayBlockPower(player);
+        }
     }
 
     // Caster: one of the owner's units attacks our summon - our copy of it attacks the real summon, as it attacks us.
@@ -817,6 +895,8 @@ public sealed class CombatSync
         Instance unit = _areaUnits.LocalOf(attack.UnitId), summon = Instance.FromId((int)attack.SummonId);
         if (unit.IsNone || !summon.Exists || !SummonSync.IsOurs(summon))
             return;
+        // Record Block_Power before the replayed attack.
+        RecordReplayBlockPower(summon);
         _hostsAttack++;
         try
         {
@@ -825,7 +905,11 @@ public sealed class CombatSync
             using (_sounds.ForwardReplay())
                 _frameLog.ReplayWithoutLog(() => StoneForge.Combat.Attack(unit, summon, forced: true));
         }
-        finally { _hostsAttack--; }
+        finally
+        {
+            _hostsAttack--;
+            ClearReplayBlockPower(summon);
+        }
     }
 
     // One of the others hit us (or our summon) with a projectile, a spell or a thrown item - no attack was made, so
@@ -1031,6 +1115,7 @@ public sealed class CombatSync
         {
             SendPlayerEffect(call.Args[0], call.Args[1], call.Args.Length > 4 ? call.Args[4] : default, targetSlot,
                 Instance.Of(call.Args[2]), refresh: false);
+            NoNetDrop(call);
             return;
         }
         if ((_ourActions == 0 && !ourOwn) || Ours(call.Args[2]) is not var (copy, hostId))
@@ -1038,6 +1123,16 @@ public sealed class CombatSync
         string name = Gm.ObjectGetName(call.Args[0].AsInt);
         double stage = call.Args.Length > 4 && !call.Args[4].IsUndefined ? call.Args[4].AsReal : 1;
         SendEffect(copy, hostId, name, call.Args[1].AsReal, stage, refresh: false);
+        NoNetDrop(call);
+    }
+
+    // A net put on a stand-in or a copy isn't the real one: its end drops no net item. The game that has the real
+    // target drops it, and its loot reaches the rest of us (LootSync) - a drop here would be a second net.
+    private static void NoNetDrop(ScriptCall call)
+    {
+        if (call.Args.Length > 0 && Gm.ObjectGetName(call.Args[0].AsInt) == "o_db_net"
+            && Instance.Of(call.Result) is { IsNone: false, Exists: true } net)
+            net["netDropOnDestroy"] = false;
     }
 
     // Follower: scr_effect_update(effect, target, duration, stacks) refreshed an effect on one of the owner's units (or
@@ -1125,9 +1220,6 @@ public sealed class CombatSync
         Units.Move(unit, cell, grids, poly: false, snap: true);
         // (Moving off it cleared its cell in the collision grid - where the other one stands now.)
         Game.CallScript("scr_collision_add_enemy", grids.Controller, grids.Collisions, from.X, from.Y);
-        // (Its player's stand-in, told its old cell again - a stale state - would move back onto it, and MakeWay push it
-        // aside: not for a moment.)
-        _justSwapped[unit.Persist()] = Environment.TickCount64 + SwappedKeepMs;
         foreach (Instance moved in new[] { unit, other })
         {
             // (Our area's units: a player's stand-in has no AI to stop.)
@@ -1139,11 +1231,6 @@ public sealed class CombatSync
         }
         return true;
     }
-
-    // Owner: whether a unit was just put somewhere by a follower's swap (Planar Exchange) - PlayerManager's MakeWay
-    // leaves it, until the follower's fresh state has their stand-in where the swap put it.
-    public bool JustSwapped(Instance unit)
-        => _justSwapped.TryGetValue(unit.Persist(), out long until) && Environment.TickCount64 < until;
 
     // Owner: a follower's action put an effect on one of our units (in their game) - put on the real one as the game puts
     // one (with its immunities, the target's fortitude), from their stand-in: a new one, or a refresh.
@@ -1366,5 +1453,36 @@ public sealed class CombatSync
         }
         double gained = StoneForge.Player.GiveXp(StoneForge.Player.KillXp(unit), killed: unit);
         _context.Log($"Killed the host's unit {kill.UnitId}: {gained} XP");
+    }
+
+    // Record Block_Power of player or summon before a replayed attack, so we can verify/correct deduction on block.
+    private void RecordReplayBlockPower(Instance target)
+    {
+        if (target.IsNone || !target.Exists)
+            return;
+        int id = target.Get("id").AsInt;
+        float power = (float)target.Get("Block_Power").AsReal;
+        if (!_replayBlockPower.TryGetValue(id, out var stack))
+        {
+            stack = new Stack<float>();
+            _replayBlockPower[id] = stack;
+        }
+        stack.Push(power);
+        _context.Log($"Recorded Block_Power {power} for {(target.Equals(OurPlayer.Instance) ? "player" : $"summon {id}")} before replayed attack (depth {_hostsAttack + 1})");
+    }
+
+    // Clean up recorded Block_Power after a replayed attack ends (pop the stack).
+    // Called when _hostsAttack decrements to 0 or when nested attack ends.
+    private void ClearReplayBlockPower(Instance target)
+    {
+        if (target.IsNone || !target.Exists)
+            return;
+        int id = target.Get("id").AsInt;
+        if (_replayBlockPower.TryGetValue(id, out var stack) && stack.Count > 0)
+        {
+            stack.Pop();
+            if (stack.Count == 0)
+                _replayBlockPower.Remove(id);
+        }
     }
 }

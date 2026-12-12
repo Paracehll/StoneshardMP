@@ -96,6 +96,11 @@ public sealed class AreaUnits
     private const long CatchUpMs = 1500;
     private readonly Dictionary<Instance, (Cell Cell, long Until)> _movedByUs = new();
     private readonly Dictionary<Instance, long> _effectsByUs = new();
+    // Owner: units that stepped under their own power (scr_turn) since their entry was last built - carried as
+    // "stepped" on the next entry, so a follower replays its attack of opportunity only for a unit's own step.
+    // A displacement that took no step (a knockback, a pull, a teleport - scr_change_coordinat) provokes none,
+    // as in the game itself, where the penalty attack is rolled from scr_turn alone. Spent as each entry is built.
+    private readonly HashSet<Instance> _stepped = new();
     // Owner: what was last sent for each unit (its roster entry). Only what's changed since goes out again - the
     // every-few-frames cost of a roster (each read a call into the game, each entry a tree of nodes) was paid for
     // the whole place whether it had moved or not, and in a town full of townsfolk it had mostly not.
@@ -188,6 +193,7 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _stepped.Clear();
         _sentUnits.Clear();
         _needsFull.Clear();
         _followers.Clear();
@@ -224,6 +230,15 @@ public sealed class AreaUnits
     /// <summary>Follower: our own action put an effect on one of our copies (the owner's been told): its effects aren't
     /// matched to the roster's for a moment, while the owner's catch up.</summary>
     public void EffectsChanged(Instance unit) => _effectsByUs[unit.Persist()] = Environment.TickCount64 + CatchUpMs;
+
+    /// <summary>Owner: a unit stepped under its own power (scr_turn, where the game rolls its penalty attack) - its
+    /// next roster entry carries the step, and a follower replays its attack of opportunity for that move alone.</summary>
+    public void Stepped(Instance unit)
+    {
+        unit = unit.Persist();
+        if (_ownership.Role == AreaRole.Owner && _syncIds.ContainsKey(unit))
+            _stepped.Add(unit);
+    }
 
     /// <summary>Whether this unit is one of the owner's, from the latest roster (for the debug dump).</summary>
     public bool IsOwners(Instance unit) => _current.Contains(unit.Persist());
@@ -371,7 +386,10 @@ public sealed class AreaUnits
         else if (now == AreaRole.Follower && _ownership.Owner != wasOwner)
             ForgetBindings();
         if (now == AreaRole.Owner && was != AreaRole.Owner)
+        {
             _syncIds.Clear();
+            _stepped.Clear();
+        }
         if (now == AreaRole.Follower)
             AskForRoster();
     }
@@ -406,6 +424,7 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _stepped.Clear();
         _hasFull = false;
         _pendingDeltas.Clear();
         _passIsDelta = false;
@@ -432,6 +451,7 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _stepped.Clear();
         _sentUnits.Clear();
         _needsFull.Clear();
         _followers.Clear();
@@ -457,6 +477,7 @@ public sealed class AreaUnits
         {
             // (No one here to run the place for: what was sent is forgotten, and the next follower starts over.)
             _sentUnits.Clear();
+            _stepped.Clear();
             _needsFull.Clear();
             _followers.Clear();
             return;
@@ -499,6 +520,7 @@ public sealed class AreaUnits
         foreach (var (unit, entry) in _gone)
         {
             _sentUnits.Remove(unit);
+            _stepped.Remove(unit.Persist());
             if (entry["id"]?.GetValue<long>() is { } id)
                 _removedIds.Add(id);
         }
@@ -523,12 +545,14 @@ public sealed class AreaUnits
     // a working, walking town's folk change it many times a second, and it says nothing that lasts - the copies run
     // their own animation at the speed the entry carries, and every change that does last - a step, a wound, a state -
     // brings the frame along with it. Counted in, an at-ease town would never once read as unchanged and the changes
-    // would be a roster again (every few frames, the thing this was to stop).
+    // would be a roster again (every few frames, the thing this was to stop). The one-shot "stepped" mark is left
+    // out with the frame: it's spent on the entry built for the step that set it, and counted in, that entry's
+    // successor - same cell, mark gone - would go out as a change of its own.
     private static bool SameAsSent(JsonObject was, JsonObject now)
     {
         foreach (var (key, value) in was)
         {
-            if (key == "frame")
+            if (key == "frame" || key == "stepped")
                 continue;
             if (!JsonNode.DeepEquals(value, now[key]))
                 return false;
@@ -547,9 +571,12 @@ public sealed class AreaUnits
         var (x, y) = Units.CellOf(unit);
         if (!_syncIds.TryGetValue(unit, out long syncId))
             _syncIds[unit] = syncId = ++_nextSyncId;
+        // (Its own step since the last entry, if any - spent here: this entry is the move it describes, and a
+        // follower replays its attack of opportunity only for a move so marked.)
+        bool stepped = _stepped.Remove(unit.Persist());
         return new JsonObject
         {
-            ["id"] = syncId, ["obj"] = obj, ["x"] = x, ["y"] = y, ["hp"] = unit.Get("HP").ToJsonNode(),
+            ["id"] = syncId, ["obj"] = obj, ["x"] = x, ["y"] = y, ["stepped"] = stepped, ["hp"] = unit.Get("HP").ToJsonNode(),
             ["state"] = unit.Get("state").AsString, ["sleeping"] = unit.Get("is_sleeping").ToJsonNode(),
             ["neutral"] = unit.Get("is_neutral").ToJsonNode(), ["playerEnemy"] = unit.Get("is_player_enemy").ToJsonNode(), ["flip"] = unit.Get("image_xscale").AsReal < 0,
             ["sprite"] = unit.Get("sprite_index").ToJsonNode(), ["frame"] = unit.Get("image_index").ToJsonNode(),
@@ -704,14 +731,19 @@ public sealed class AreaUnits
         {
             if (!_poly.TryGetValue(unit, out bool poly))
                 _poly[unit] = poly = unit.Get("is_poly_cell").AsBool;
-            // Before the move lands: an owner's unit leaving our 8 surrounding cells triggers our attack of opportunity
-            // here. Its own movement code ran on the owner's game, whose adjacency check only sees the owner's player;
-            // this replay is the client's chance to roll and make the attack with its real weapon. A newly bound unit
-            // being put where the roster has it isn't a move made by the owner, so it triggers nothing.
+            // Before the move lands: an owner's unit leaving our 8 surrounding cells by its own step triggers our
+            // attack of opportunity here. Its own movement code ran on the owner's game, whose adjacency check
+            // only sees the owner's player; this replay is the client's chance to roll and make the attack with its
+            // real weapon. A newly bound unit being put where the roster has it isn't a move made by the owner, so
+            // it triggers nothing - and neither does a displacement that took no step on the owner's game (a
+            // knockback, a pull, a teleport: scr_change_coordinat, where the game's own penalty attack, rolled
+            // from scr_turn alone, never runs). The owner carries its own steps as "stepped" on the entry; an
+            // older owner's entries have no such word, and there every move counts, as it did.
             Instance me = OurPlayer.Instance;
             bool ownerMoved = last != null && (Int(last["x"]) != cell.X || Int(last["y"]) != cell.Y);
+            bool ownStep = u["stepped"]?.GetValue<bool>() != false;
             Cell from = Units.CellOf(unit), mine = Units.CellOf(me);
-            if (ownerMoved && !me.IsNone && me.Exists && from.IsNextTo(mine) && !cell.IsNextTo(mine))
+            if (ownerMoved && ownStep && !me.IsNone && me.Exists && from.IsNextTo(mine) && !cell.IsNextTo(mine))
                 Game.CallScript("scr_penalty_player_attack", unit);
             Units.Move(unit, cell, grids, poly);
             // (Onto one of our Determination marks: struck, as its turn would have had it.)
@@ -731,17 +763,22 @@ public sealed class AreaUnits
         _applied[unit] = u;
     }
 
-    // Owner: the effects on a unit that show (EffectKind), as [name, duration] pairs.
+    // Owner: the effects on a unit that ride the roster (RosterEffects), as [name, duration] pairs.
     private JsonArray EffectsOf(Instance unit)
     {
         var effects = new JsonArray();
-        foreach (var effect in ShownEffects(unit))
+        foreach (var effect in RosterEffects(unit))
             effects.Add(new JsonArray(effect.Name, effect.Duration));
         return effects;
     }
 
-    // The effects on a unit that show - not the game's invisible workings, which each game makes for its own units alike.
-    private static List<GameEffect> ShownEffects(Instance unit) => UnitEffects.On(unit).Where(effect => effect.Shown).ToList();
+    // The effects on a unit that ride the roster: the ones that show - not the game's invisible workings, which each
+    // game makes for its own units alike - and the net. The net (o_db_net) is a state (the net seen on the unit is an
+    // on-unit sprite it makes), and the game gives it the target rather than the thrower: left out, a follower's copy
+    // was taken for an effect of its own and quietly removed a moment after it went on, while the owner's still held
+    // the unit. In the roster, the copy is kept as long as the owner has it.
+    private static List<GameEffect> RosterEffects(Instance unit)
+        => UnitEffects.On(unit).Where(effect => effect.Shown || effect.Name == "o_db_net").ToList();
 
     // Owner: the turns left on a unit's skills (cd), as the game keeps them (map_skills -> skill -> KD) and the skill
     // icons read them (scr_get_value_Dmap). Zeroes are sent too: a cd the owner's finished with must be finished here.
@@ -779,7 +816,7 @@ public sealed class AreaUnits
     // enter stretched the copy's long statuses again, once a time.)
     private void MatchEffects(Instance unit, JsonArray hosts)
     {
-        var ours = ShownEffects(unit);
+        var ours = RosterEffects(unit);
         using (Clock.StatusLength.Hold())
         {
             foreach (JsonNode? entry in hosts)
@@ -803,6 +840,14 @@ public sealed class AreaUnits
                     made["duration"] = duration;
             }
         }
+        // (A net's drop of a net item when it ends is the owner's: a follower's copy drops none - the owner's item
+        // comes to us as loot. Set before any of them go below: a copy taken off here would drop one as well.)
+        foreach (var effect in UnitEffects.On(unit))
+            if (effect.Name == "o_db_net" && effect.Instance.Exists)
+            {
+                Instance net = effect.Instance;
+                net["netDropOnDestroy"] = false;
+            }
         // (Not one our own player put on it - a debuff of ours, a spell's mark: ours to keep, whatever the owner reports.
         // Taken off here, Wormhole's mark went with it a turn after it was cast - its Destroy clears the mark.)
         foreach (var effect in ours)

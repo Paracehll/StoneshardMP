@@ -89,6 +89,10 @@ namespace StoneshardMP.Features.Chests;
 // there was no room for), and says the tab whole to everyone. A client takes the host's word over its window and
 // list, but not while a change of its own is still unanswered: that word was made without it. The host never sends
 // cell changes of a tab, only the tab whole. A client's autosort on a tab asks the host to sort it (SortRequest).
+// The storage belongs to no place: a trader's window reaches it from a town while the camp, and the others, are
+// elsewhere. So its words go under a place of their own (StoragePlace), wherever each player is. And a client holds
+// a session with the host before it uses the storage: as a trade or a storage window comes up it asks for all four
+// tabs (WindowRequest), and till the host has answered every one no window of the storage stays open here.
 public sealed class ChestSync
 {
     // (Every this many frames. How long, in ms, a race for an item is reckoned in, how long a game answers
@@ -107,6 +111,11 @@ public sealed class ChestSync
     // How long a chest waits for the place's owner to roll its loot before opening it here after all, and how far
     // from the player a chest still opens itself when the roll it asked for arrives.
     private const int RollWaitMs = 4000;
+    // The place the storage's words go under (no player's: the storage is reached from anywhere), how long before a
+    // session's unanswered tabs are asked again, and how long a press on the camp's storage waits to open.
+    private const string StoragePlace = "caravan:storage";
+    private const int SessionRetryMs = 2000;
+    private const int OpenWaitMs = 5000;
     private const double RollOpenReach = 160;
 
     // The containers whose opening is their own user event 3: the two kinds (c_container - barrels, tombs, corpses...;
@@ -229,6 +238,20 @@ public sealed class ChestSync
     // When the host last said every fire's word anew, changed or no (the snapshots made straight for whatever
     // saying a game missed) - said only while a cooking window is open here.
     private long _fireSaidAllAt;
+    // A client's session on the storage: whether it's asked for, which tabs the host hasn't said yet, and when they
+    // were last asked. The camp's storage pressed before the session stood, to open as it does (and since when).
+    private bool _sessionOpen;
+    private readonly HashSet<int> _sessionWaiting = new();
+    private long _sessionAskedAt;
+    private Instance _openWhenReady;
+    private long _openWhenReadyAt;
+    // The storage's words that came while our room was changing, taken once it has; how many others were in the game
+    // when we last looked (someone new: the host says the tabs again); and the storage's own frame count.
+    private readonly List<(RemotePlayer From, ChestPacket Packet)> _deferred = new();
+    private bool _draining;
+    private bool _storageWasShared;
+    private int _storagePlayers;
+    private int _storageFrame;
 
     public ChestSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
         Func<bool> containerMutex)
@@ -290,7 +313,7 @@ public sealed class ChestSync
         // The caravan's storage asked for: another player looking in any of its tabs keeps it shut here, as the
         // containers are kept - the storage is one, whatever tab it's turned to.
         context.OnCode("gml_Object_o_caravan_stash_Other_10",
-            before: (stash, _) => _containerMutex() && StashInUseByAnother());
+            before: (stash, _) => (_containerMutex() && StashInUseByAnother()) || WaitForStorage(stash));
         // The autosort button's press (its user event 0 does the sorting): on a client in a shared world, a press on
         // the caravan storage's button asks the host to sort the tab and takes its word back - the client's own game
         // never sorts the shared tab (its own sorted word of it would be taken against the host's window, and made a
@@ -320,28 +343,32 @@ public sealed class ChestSync
 
     public void Clear()
     {
+        ClearPlace();
+        ClearStorage();
+    }
+
+    // What we kept of the place we were in. The storage's is no place's, and stays (ClearStorage).
+    private void ClearPlace()
+    {
         _place = null;
         _others = "";
         _sent.Clear();
         _pending.Clear();
-        _inUse.Clear();
+        DropPlaced(_inUse);
         _unlock.Clear();
-        _baseline.Clear();
-        _rolled.Clear();
-        _takes.Clear();
-        _writer.Clear();
-        _held.Clear();
-        _owed.Clear();
-        _awaiting.Clear();
-        _stashHeld.Clear();
-        _closedAt.Clear();
+        DropPlaced(_baseline);
+        DropPlaced(_rolled);
+        DropPlaced(_takes);
+        DropPlaced(_writer);
+        DropPlaced(_held);
+        DropPlaced(_owed);
+        _awaiting.RemoveWhere(key => StashTabOf(key) is null);
+        DropPlaced(_closedAt);
         _closed.Clear();
-        _unanswered.Clear();
-        _asked.Clear();
         _fireKeys.Clear();
         _cookMade.Clear();
         _fireSaidAllAt = 0;
-        _settling.Clear();
+        DropPlaced(_settling);
         _rollAsked.Clear();
         _rollOpen.Clear();
         _rollGivenUp.Clear();
@@ -351,9 +378,183 @@ public sealed class ChestSync
         _rollClaims.Clear();
         _rollCanonical.Clear();
         _openLooks.Clear();
+    }
+
+    // The caravan's storage's: gone only when we're no longer playing it with anyone.
+    private void ClearStorage()
+    {
+        foreach (string key in Enumerable.Range(1, StashTabs.Length).Select(StashKey))
+        {
+            _inUse.Remove(key);
+            _baseline.Remove(key);
+            _rolled.Remove(key);
+            _takes.Remove(key);
+            _writer.Remove(key);
+            _held.Remove(key);
+            _owed.Remove(key);
+            _awaiting.Remove(key);
+            _closedAt.Remove(key);
+            _settling.Remove(key);
+            _unanswered.Remove(key);
+        }
+        _stashHeld.Clear();
+        _asked.Clear();
+        _deferred.Clear();
+        EndSession();
+        _openWhenReady = default;
+        _storageWasShared = false;
+        _storagePlayers = 0;
         for (int i = 0; i < _tabLast.Length; i++)
             _tabLast[i] = "";
     }
+
+    private static void DropPlaced<T>(Dictionary<string, T> byKey)
+    {
+        foreach (string key in byKey.Keys.Where(k => StashTabOf(k) is null).ToArray())
+            byKey.Remove(key);
+    }
+
+    // ---- the storage, wherever its players are ----
+
+    // Whether the caravan's storage is being played with anyone - wherever they are, and we are.
+    private bool StorageShared
+        => _session.Connected && _inSharedWorld() && Gm.InGame && _session.Players.Count > 0;
+
+    // A client may use the storage: the host has said every tab since we asked. (The host always may.)
+    private bool StorageReady => _session.Slot == 0 || (_sessionOpen && _sessionWaiting.Count == 0);
+
+    private void TickStorage()
+    {
+        if (!StorageShared)
+        {
+            // (A loading screen between rooms is no leaving: nothing is forgotten for it.)
+            if (_storageWasShared && (!_session.Connected || !_inSharedWorld() || _session.Players.Count == 0))
+                ClearStorage();
+            return;
+        }
+        _storageWasShared = true;
+        if (Rooms.IsChanging)
+            return;
+        DrainDeferred();
+        if (_session.Players.Count != _storagePlayers)
+        {
+            _storagePlayers = _session.Players.Count;
+            _stashSaidAllAt = 0;                        // (someone's come or gone: the host says every tab anew)
+        }
+        TickSession();
+        if (++_storageFrame % Interval != 0)
+            return;
+        if (StorageReady && StashOpen() is { } stash)
+            Reconcile(stash.Key, stash.Window);
+        StashWatch();
+    }
+
+    // A client's session: begun as a trade or a storage window comes up (or the camp's storage is pressed), ended
+    // when none is left. Till it stands, a window of the storage is shut again - the game's own way (its user event
+    // 2, as CaravanSync shuts one) - so nothing is sold or stored out of a list the host hasn't spoken for.
+    private void TickSession()
+    {
+        if (_session.Slot == 0)
+            return;
+        long now = Environment.TickCount64;
+        if (!_openWhenReady.IsNone && (!_openWhenReady.Exists || now - _openWhenReadyAt >= OpenWaitMs))
+        {
+            Say("The host didn't answer: the caravan's storage stays shut.");
+            _openWhenReady = default;
+        }
+        List<Instance> windows = Instances.All(GameObjectId.o_stash_inventory);
+        bool wanted = !_openWhenReady.IsNone || windows.Count > 0 || Instances.All(GameObjectId.o_trade_inventory).Count > 0;
+        if (!wanted)
+        {
+            if (_sessionOpen)
+                EndSession();
+            return;
+        }
+        if (!_sessionOpen)
+            BeginSession();
+        else if (_sessionWaiting.Count > 0 && now - _sessionAskedAt >= SessionRetryMs)
+            AskTabs();
+        if (!StorageReady)
+        {
+            if (windows.Count == 0)
+                return;
+            foreach (Instance window in windows)
+                if (window.Exists)
+                    Game.CallBuiltinAs("event_user", window, window, 2);
+            Say("Waiting for the host's caravan storage...");
+            return;
+        }
+        if (_openWhenReady.IsNone)
+            return;
+        Instance stash = _openWhenReady;
+        _openWhenReady = default;
+        if (OurPlayer.Instance is { IsNone: false } player
+            && Math.Sqrt(Math.Pow(player.Get("x").AsReal - stash.Get("x").AsReal, 2)
+                + Math.Pow(player.Get("y").AsReal - stash.Get("y").AsReal, 2)) <= RollOpenReach)
+            Game.CallBuiltinAs("event_user", stash, stash, 0);
+    }
+
+    private void BeginSession()
+    {
+        _sessionOpen = true;
+        _sessionWaiting.Clear();
+        for (int n = 1; n <= StashTabs.Length; n++)
+        {
+            _sessionWaiting.Add(n);
+            // (Whatever we last knew: the host's word is taken over our list, alike or not.)
+            _tabLast[n - 1] = "";
+            _unanswered.Remove(StashKey(n));
+        }
+        AskTabs();
+        _context.Log("Caravan storage: session asked of the host");
+    }
+
+    private void AskTabs()
+    {
+        _sessionAskedAt = Environment.TickCount64;
+        foreach (int n in _sessionWaiting)
+        {
+            _awaiting.Add(StashKey(n));
+            SendPlain(ChestKind.WindowRequest, StashKey(n), 0);
+        }
+    }
+
+    private void EndSession()
+    {
+        _sessionOpen = false;
+        _sessionWaiting.Clear();
+    }
+
+    // The camp's storage pressed on a client before its session stands: not opened yet (the game's code skipped),
+    // asked of the host, and opened as the answer comes (TickSession).
+    private bool WaitForStorage(Instance stash)
+    {
+        if (_applying || stash.IsNone || !StorageShared || StorageReady)
+            return false;
+        _openWhenReady = stash.Persist();
+        _openWhenReadyAt = Environment.TickCount64;
+        if (!_sessionOpen)
+            BeginSession();
+        return true;
+    }
+
+    private void DrainDeferred()
+    {
+        if (_deferred.Count == 0)
+            return;
+        var waiting = _deferred.ToList();
+        _deferred.Clear();
+        _draining = true;
+        try
+        {
+            foreach (var (from, packet) in waiting)
+                Receive(from, packet);
+        }
+        finally { _draining = false; }
+    }
+
+    private static void Say(string message)
+        => Game.CallScript("scr_actionsLogAddMessage", default, message);
 
     public void Tick()
     {
@@ -363,6 +564,7 @@ public sealed class ChestSync
             holders.RemoveWhere(slot => slot != _session.Slot && _session.Players.All(p => p.Slot != slot));
         foreach (string key in _inUse.Where(u => u.Value.Count == 0).Select(u => u.Key).ToArray())
             _inUse.Remove(key);
+        TickStorage();
         string? place = OurPlayer.State()?.Place;
         var here = place == null
             ? new List<int>()
@@ -370,7 +572,7 @@ public sealed class ChestSync
         if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || place == null || here.Count == 0 || Rooms.IsChanging)
         {
             if (_place != null)
-                Clear();
+                ClearPlace();
             return;
         }
         // (A new place, or someone's come or gone: the owner sends its containers afresh; a window of someone who's
@@ -388,8 +590,8 @@ public sealed class ChestSync
                 _unlock.Clear();
                 // (What we closed or hold of the last place's containers is not this one's: a key is only an
                 // object and a position, and another place may well have the same.)
-                _owed.Clear();
-                _held.Clear();
+                DropPlaced(_owed);
+                DropPlaced(_held);
                 _rollAsked.Clear();
                 _rollOpen.Clear();
                 _rollGivenUp.Clear();
@@ -408,7 +610,8 @@ public sealed class ChestSync
             _rollGivenUp.Clear();
             foreach (var (key, users) in _inUse.ToList())
             {
-                users.RemoveWhere(slot => !here.Contains(slot));
+                if (StashTabOf(key) is null)
+                    users.RemoveWhere(slot => !here.Contains(slot));
                 if (users.Count == 0)
                     _inUse.Remove(key);
             }
@@ -430,8 +633,6 @@ public sealed class ChestSync
             TryCaptureRoll(KeyOf(open.Container), open);
             Reconcile(KeyOf(open.Container), open);
         }
-        if (StashOpen() is { } stash)
-            Reconcile(stash.Key, stash.Window);
         // (A fire's cooking window: its changes said as they are - to the host, or by it as the word whole - and,
         // every 15 s while one is open, the host's word said anew, changed or no: a snapshot that missed a saying -
         // away, joining, one lost on the way - is made straight again, as the storage's tabs are.)
@@ -495,7 +696,6 @@ public sealed class ChestSync
                 _context.Log($"Containers here: {key} sent as the place's owner has it ({Describe(contents)})");
             }
         }
-        StashWatch();
         RollOpenTick();
         if (fresh && sent > 0)
             _context.Log($"Containers here: sent {sent} opened one(s) to the others");
@@ -771,7 +971,7 @@ public sealed class ChestSync
     // it, and no second window of it stands anywhere while one does.
     private bool StashInUseByAnother()
     {
-        if (_place == null)
+        if (!StorageShared)
             return false;
         for (int n = 1; n <= StashTabs.Length; n++)
         {
@@ -791,7 +991,7 @@ public sealed class ChestSync
     // game skipped - a window never really open - gives up nothing: we said we held nothing.)
     private void StashShut(Instance window)
     {
-        if (_applying || _place == null || OurPlayer.State()?.Place != _place)
+        if (_applying || !StorageShared)
             return;
         foreach (int n in _stashHeld)
         {
@@ -817,7 +1017,7 @@ public sealed class ChestSync
 
     public void SyncStash(int n)
     {
-        if (_session.Slot == 0 || n < 1 || n > StashTabs.Length || _place == null || !_session.Connected)
+        if (_session.Slot == 0 || n < 1 || n > StashTabs.Length || !StorageShared)
             return;
         string key = StashKey(n);
         _awaiting.Add(key);
@@ -1271,8 +1471,8 @@ public sealed class ChestSync
     // A client's changes in its window of a tab not yet looked at, said now.
     private void FlushStash(Instance window)
     {
-        if (_applying || _transientStash || _place == null || _session.Slot == 0 || window.IsNone
-            || OurPlayer.State()?.Place != _place || StashTabOn(window) is not (int n and > 0))
+        if (_applying || _transientStash || !StorageShared || _session.Slot == 0 || !StorageReady || window.IsNone
+            || StashTabOn(window) is not (int n and > 0))
             return;
         Reconcile(StashKey(n), new OpenContainer(window));
     }
@@ -1765,7 +1965,7 @@ public sealed class ChestSync
     // list. The sender is answered first and the tab said whole after, so what it takes next already knows of them.
     private void ApplyStashOps(string key, int n, string json, RemotePlayer from)
     {
-        if (_place == null || JsonNode.Parse(json) is not JsonArray ops)
+        if (!StorageShared || JsonNode.Parse(json) is not JsonArray ops)
             return;
         OpenContainer open = WindowOf(key);
         DsList? list = StashList(n);
@@ -1869,6 +2069,13 @@ public sealed class ChestSync
                 {
                     ItemDestroy(take.Slot);
                     _context.Log($"{take.Name} was already gone from {key} - yours is taken off you");
+                }
+                else if (take.Slot.Exists && Instances.All(GameObjectId.o_trade_inventory)
+                    .Any(trader => trader.Equals(Instance.Of(take.Slot.Get("owner")))))
+                {
+                    // (Sold before the host's answer: the trader is not left a second of it. What was paid stays.)
+                    ItemDestroy(take.Slot);
+                    _context.Log($"{take.Name} was already gone from {key} - taken back from the trader; its price was paid");
                 }
                 else
                     _context.Log($"{take.Name} was already gone from {key} - ours has moved on, left alone");
@@ -2165,14 +2372,18 @@ public sealed class ChestSync
     // noted, and those with it open are asked what's in theirs (what they did since their last save never reached us).
     private void StashOpened(Instance window)
     {
-        if (_applying || _place == null || window.IsNone || OurPlayer.State()?.Place != _place
-            || StashTabOn(window) is not (int n and > 0))
+        if (_applying || !StorageShared || window.IsNone || StashTabOn(window) is not (int n and > 0))
             return;
         // (A window of the tab made for a moment - a sort asked of the host - loads and saves it without anyone
         // holding the storage: nothing of holding is said for it, and nothing asked of those at it.)
         if (_transientStash)
             return;
+        // (Not ours to use yet: no holding said, and the window is shut at the next tick - TickSession.)
+        if (!StorageReady)
+            return;
         string key = StashKey(n);
+        // (Which of the game's windows it is, and whether a trader's is up: the storage as a trade reaches it.)
+        _context.Log($"Caravan storage: window {Gm.ObjectGetName(window.Get("object_index").AsInt)}, trading: {Instances.All(GameObjectId.o_trade_inventory).Count > 0}");
         _context.Log($"{key} loaded: list has {Describe(TabJson(StashList(n)) ?? "null")}, window has {WindowItems(new OpenContainer(window)).Count}");
         SendPlain(ChestKind.Opened, key);
         // (Another tab come up: the tabs left behind are given up - the holding is of the storage, one window of
@@ -2233,7 +2444,7 @@ public sealed class ChestSync
     {
         // (_transientStash: the window made for a sort, in its going - its destruction is not a saving, and the
         // emptied word a dying window's save would say is not the tab; the sorted word was said a breath before.)
-        if (_applying || _transientStash || _place == null || window.IsNone || OurPlayer.State()?.Place != _place
+        if (_applying || _transientStash || !StorageShared || window.IsNone
             || StashTabOn(window) is not (int n and > 0) || TabJson(StashList(n)) is not { } json
             || json == _tabLast[n - 1])
             return;
@@ -2366,9 +2577,11 @@ public sealed class ChestSync
     {
         try
         {
-            if (_applying || _place == null || _session.Slot == 0 || !_inSharedWorld()
+            if (_applying || _session.Slot == 0 || !StorageShared
                 || StashTabOn(StashWindowOf(button)) is not (int n and > 0))
                 return false;
+            if (!StorageReady)
+                return true;
             FlushStash(StashWindowOf(button));
             string key = StashKey(n);
             _awaiting.Add(key);
@@ -2391,7 +2604,7 @@ public sealed class ChestSync
     {
         try
         {
-            if (_applying || _place == null || _session.Slot != 0 || !_inSharedWorld()
+            if (_applying || _session.Slot != 0 || !StorageShared
                 || StashTabOn(StashWindowOf(button)) is not (int n and > 0))
                 return true;
             Instance window = StashOpenOn(n);
@@ -2512,11 +2725,15 @@ public sealed class ChestSync
     // (A place another than ours is the host's, speaking for a claimer's place: its packet rides under that place,
     // where its players will take it.)
     private void Send(ChestKind kind, string key, string json, int to = Session.Everyone, long stamp = 0, string? place = null)
-        => _session.Send(new ChestPacket(place ?? _place!, key, kind, stamp, JoinCompression.Compress(json)), to);
+        => _session.Send(new ChestPacket(PlaceFor(key, place), key, kind, stamp, JoinCompression.Compress(json)), to);
+
+    // The place a word rides under: the storage's own for its tabs, else the one named, else ours.
+    private string PlaceFor(string key, string? place)
+        => StashTabOf(key) is not null ? StoragePlace : place ?? _place!;
 
     // News with nothing in it to take: that one's open, or asking for what's in another's.
     private void SendPlain(ChestKind kind, string key, int to = Session.Everyone, string? place = null)
-        => _session.Send(new ChestPacket(place ?? _place!, key, kind, 0, Array.Empty<byte>()), to);
+        => _session.Send(new ChestPacket(PlaceFor(key, place), key, kind, 0, Array.Empty<byte>()), to);
 
     // Another player opened it: its instance here, kept for its look (below) - found on screen now, or next time
     // the few-frames scan sees it (off screen here, it is not drawn and nothing asks of it yet).
@@ -2582,7 +2799,20 @@ public sealed class ChestSync
         // (A claim or a roll said to the host is the host's to take from any place its players are in - the
         // claimer's place need not be ours; everything else is for the place we are in.)
         bool arbiter = _session.Slot == 0 && packet.Kind is ChestKind.RollRequest or ChestKind.RollResult;
-        if (!Gm.InGame || Rooms.IsChanging || (!arbiter && OurPlayer.State()?.Place != packet.Place))
+        // (The storage's words are taken wherever we and their sender are. One that comes while our room changes
+        // waits, in the order it came: a client's change dropped here would be lost to the tab for good.)
+        bool storage = StashTabOf(packet.Key) is not null;
+        if (storage)
+        {
+            if (!_session.Connected || !_inSharedWorld())
+                return;
+            if (!Gm.InGame || Rooms.IsChanging || (!_draining && _deferred.Count > 0))
+            {
+                _deferred.Add((from, packet));
+                return;
+            }
+        }
+        else if (!Gm.InGame || Rooms.IsChanging || (!arbiter && OurPlayer.State()?.Place != packet.Place))
             return;
         // (A tab of the caravan's storage is said whole again and again - the host's word said anew whether it
         // changed or no - and its own ways log what's taken of it; the word's mere arrival is nothing to say.)
@@ -2592,7 +2822,7 @@ public sealed class ChestSync
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
         // has opened it, so the same. A claim, a grant and a roll said say nothing of opening: no one has (the
         // opening itself comes as Opened, or the taken roll as Contents).)
-        if (packet.Kind is not (ChestKind.RollRequest or ChestKind.RollGranted or ChestKind.RollResult))
+        if (!storage && packet.Kind is not (ChestKind.RollRequest or ChestKind.RollGranted or ChestKind.RollResult))
             _unlock.Add(packet.Key);
         switch (packet.Kind)
         {
@@ -2631,7 +2861,11 @@ public sealed class ChestSync
                 }
                 string state = JoinCompression.Decompress(packet.Data);
                 if (StashTabOf(packet.Key) is int stashTab)
+                {
                     ReceiveStash(packet.Key, stashTab, packet.Stamp, state, from);
+                    if (from.Slot == 0 && _sessionWaiting.Remove(stashTab) && _sessionWaiting.Count == 0)
+                        _context.Log("Caravan storage: session stands, every tab as the host has it");
+                }
                 else if (IsFireKey(packet.Key))
                     ReceiveFireWord(packet.Key, state, from);
                 else

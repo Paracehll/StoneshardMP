@@ -103,6 +103,7 @@ public static class PacketCodec
             SlotsPacket.PacketId => SlotsPacket.Read(ref reader),
             BreakablePacket.PacketId => BreakablePacket.Read(ref reader),
             TrapDiscoveredPacket.PacketId => TrapDiscoveredPacket.Read(ref reader),
+            SnakeTrapSprungPacket.PacketId => SnakeTrapSprungPacket.Read(ref reader),
             CorpsesPacket.PacketId => CorpsesPacket.Read(ref reader),
             PlaceablesPacket.PacketId => PlaceablesPacket.Read(ref reader),
             PlaceableChangePacket.PacketId => PlaceableChangePacket.Read(ref reader),

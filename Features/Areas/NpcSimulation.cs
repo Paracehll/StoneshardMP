@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Areas;
 
@@ -10,12 +11,15 @@ namespace StoneshardMP.Features.Areas;
 // folk live their whole lives whether anyone watches or not: every world turn walks each of them through its work,
 // its schedule and its sleep (scr_npc_work, o_village_standing's do_peasant_work), and a crowded settlement costs
 // that on every player's move. At 1.0 - the default - they all do, as the game always has. Lower, only that share
-// acts together: the ones nearest a player kept at it first, the rest stood down where they stand - their AI off and
-// out of the turn list, as a follower's copies are (AreaUnits) - until they're near a player again or the level
-// rises. Whoever runs the place (AreaOwnership: the owner, or whoever's alone there - a game of one too) runs it by
-// the rule; a follower's copies are the roster's word already, nothing to throttle there. Folk in a fight - hostile
-// to the players, or in one of the fight's own states ("attack", "npc combat": guards on raiders) - keeps its turns
-// whatever the level leaves of the budget.
+// acts together: the ones nearest a player kept at it first (a client's word of where they are counts even while
+// their stand-in is off our screen), the rest stood down where they stand - their AI off and out of the turn list,
+// as a follower's copies are (AreaUnits) - until they're near a player again or the level rises. Whoever runs the
+// place (AreaOwnership: the owner, or whoever's alone there - a game of one too) runs it by the rule; a follower's
+// copies are the roster's word already, nothing to throttle there. Folk in a fight - hostile to the players, or in
+// one of the fight's own states ("attack", "npc combat": guards on raiders) - keeps its turns whatever the level
+// leaves of the budget. Folk out of sight - on another floor of a building, flattened and hidden by
+// scr_invis_enable_npc - keeps its turns too, and off the budget: that turn is the one that counts its transfer
+// delay down and brings it back through a door, in or out, and a hidden folk does no work routine to speak of.
 public sealed class NpcSimulation
 {
     // (A look this often: who's nearest moves as folk and players walk, and the set follows - a step at a time.)
@@ -23,8 +27,8 @@ public sealed class NpcSimulation
 
     private readonly ModContext _context;
     private readonly AreaOwnership _ownership;
+    private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
-    private readonly Func<int> _playerObject;
     private readonly Func<double> _level;
     private int _frame;
     // The folk stood down here (their AI off, out of the turns): what a rise of the level gives back, and what the
@@ -45,13 +49,13 @@ public sealed class NpcSimulation
         GameObjectId.o_village_standing, GameObjectId.o_village_patroller, GameObjectId.o_village_roaming,
     };
 
-    public NpcSimulation(ModContext context, AreaOwnership ownership, Func<bool> inSharedWorld,
-        Func<int> playerObject, Func<double> level)
+    public NpcSimulation(ModContext context, AreaOwnership ownership, Session session, Func<bool> inSharedWorld,
+        Func<double> level)
     {
         _context = context;
         _ownership = ownership;
+        _session = session;
         _inSharedWorld = inSharedWorld;
-        _playerObject = playerObject;
         _level = level;
         // (Before each save, everyone we stood down stands back up: no save should keep a town's folk asleep at
         // their AI - a load would find them standing still for good, nothing of ours left to wake them. The next
@@ -104,7 +108,7 @@ public sealed class NpcSimulation
             }
             return;
         }
-        List<Instance> players = Here();
+        List<Cell> players = Here();
         if (players.Count == 0)
             return;
         List<Instance> folk = new();
@@ -119,11 +123,21 @@ public sealed class NpcSimulation
         }
 
         // The fight's own are never stood down - and count against the budget all the same: the share is of all
-        // the folk here, so a fight costs it, and the peace around it is what the level trims.
+        // the folk here, so a fight costs it, and the peace around it is what the level trims. Out of sight
+        // (Hidden) is never stood down either, but counts for nothing: at x 10000 it is the farthest from every
+        // player there is, so the level stood it down first and kept it there - and with its turns gone its
+        // transfer delay never counted down, so it could neither come in through a door nor go out one. The
+        // share is of the folk in sight here, then.
         List<Instance> pinned = new(), eligible = new();
+        int hidden = 0;
         foreach (Instance npc in folk)
-            (Fighting(npc) ? pinned : eligible).Add(npc);
-        int budget = Math.Max(0, (int)Math.Ceiling(folk.Count * level) - pinned.Count);
+        {
+            if (Hidden(npc))
+                hidden++;
+            else
+                (Fighting(npc) ? pinned : eligible).Add(npc);
+        }
+        int budget = Math.Max(0, (int)Math.Ceiling((folk.Count - hidden) * level) - pinned.Count);
         var stoodDown = new HashSet<Instance>();
         if (eligible.Count > budget)
             stoodDown.UnionWith(eligible
@@ -171,30 +185,28 @@ public sealed class NpcSimulation
         return back;
     }
 
-    // Our player and the other players in this place (their stand-ins - not a summon's): the folk keep at it by how
-    // near they are to these.
-    private List<Instance> Here()
+    // Our player and the other players in this place, by the cells their games say they're on - not their stand-ins:
+    // one off our screen is culled and stops stepping, so its place here would be stale, and a client walking the
+    // far side of town would count for nothing. The folk keep at it by how near they are to these.
+    private List<Cell> Here()
     {
-        var players = new List<Instance>();
-        if (OurPlayer.Instance is { IsNone: false } ours && ours.Exists)
-            players.Add(ours);
-        foreach (Instance unit in Instances.All(_playerObject()))
-            if (unit.Exists && unit.Get("mp_summon").IsUndefined && !unit.Get("mp_slot").IsUndefined)
-                players.Add(unit);
+        var players = new List<Cell>();
+        if (OurPlayer.State() is not { } ours)
+            return players;
+        players.Add(ours.Cell);
+        foreach (RemotePlayer player in _session.Players)
+            if (player.State is { } state && state.Place == ours.Place)
+                players.Add(state.Cell);
         return players;
     }
 
     // The cells to the nearest player here (the greater of the two axes, as the game counts distance).
-    private static int NearestPlayer(Instance npc, List<Instance> players)
+    private static int NearestPlayer(Instance npc, List<Cell> players)
     {
-        int x = (int)Math.Floor(npc.Get("x").AsReal / 26), y = (int)Math.Floor(npc.Get("y").AsReal / 26);
+        Cell cell = Units.CellOf(npc);
         int nearest = int.MaxValue;
-        foreach (Instance player in players)
-        {
-            int dx = Math.Abs(x - (int)Math.Floor(player.Get("x").AsReal / 26));
-            int dy = Math.Abs(y - (int)Math.Floor(player.Get("y").AsReal / 26));
-            nearest = Math.Min(nearest, Math.Max(dx, dy));
-        }
+        foreach (Cell player in players)
+            nearest = Math.Min(nearest, cell.DistanceTo(player));
         return nearest;
     }
 
@@ -206,6 +218,17 @@ public sealed class NpcSimulation
             return true;
         GmValue state = npc.Get("state");
         return !state.IsUndefined && state.AsString is "attack" or "npc combat" or "flee";
+    }
+
+    // Whether this one is out of sight - on another floor of a building (scr_invis_enable_npc flattens it, stands
+    // it in "transition" and moves it to x 10000): its turn there is only the coming and going - the transfer
+    // delay counted down, then scr_invis_disable_npc bringing it back through a door of its floor.
+    private static bool Hidden(Instance npc)
+    {
+        if (npc.Get("image_yscale") is { IsUndefined: false } yscale && yscale.AsReal == 0)
+            return true;
+        GmValue state = npc.Get("state");
+        return !state.IsUndefined && state.AsString == "transition";
     }
 
     // Whether an object is one of the settlement's folk (FolkObjects, or a child of one): read once each.

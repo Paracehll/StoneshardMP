@@ -3,7 +3,7 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
-## Unreleased
+## 0.7.1
 
 - **StoneshardMP now needs StoneForge 1.0.** StoneForge 1.0 passes a door's change and a save's details as a single
   event object, so 0.7.0 doesn't load on it. This version uses them, and says it needs StoneForge 1.0 or later, so an

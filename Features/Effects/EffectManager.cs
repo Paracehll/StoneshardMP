@@ -66,6 +66,26 @@ public sealed class EffectManager
         // game whose skill it is alone, under no family the roots above reach - so it was never seen elsewhere. (Its
         // sound goes from SoundSync, hooked to the same alarm.)
         "o_search_effect",
+        // The ancient troll's fight: the cracked ground its shockwave leaves (o_shockwave_tile - under no family
+        // above), where its thrown rock will land (o_troll_rock_aoe_inducator), the shards of that rock's landing
+        // (o_boulder_toss_part), and its roar (o_deafening_roar). The thrown rock itself is a shell, streamed above;
+        // the shadow its Draw lays under it is streamed as an extra draw (ExtraDraws). Made in the game whose troll
+        // acts alone - a follower's copy has its AI off - so nothing is drawn twice.
+        "o_shockwave_tile", "o_troll_rock_aoe_inducator", "o_boulder_toss_part", "o_deafening_roar",
+    };
+
+    // A pass of an object's Draw besides its sprite - a shadow laid under it first. Streamed as an echo of its own,
+    // with a part number keeping its wire id apart from the sprite's. Scale and alpha are factors of the source's,
+    // and AngleFactor says whether it turns with it (0: a shadow stays flat).
+    private readonly record struct ExtraDraw(string ObjectName, int Part, double X, double Y, double ScaleX,
+        double ScaleY, double AngleFactor, double AlphaFactor, int Blend, int DepthOffset);
+    private static readonly ExtraDraw[] ExtraDraws =
+    {
+        // o_troll_rock's shadow: its sprite again, half as tall, 13 px below, black at 0.3 of its alpha.
+        new("o_troll_rock", 1, 0, 13, 1, 0.5, 0, 0.3, 0, 1),
+        // o_particles_physical's (the shards of the rock's landing among them): 1 px down and right, black at 0.45
+        // of their alpha, turning with them.
+        new("o_boulder_toss_part", 1, 1, 1, 1, 1, 1, 0.45, 0, 1),
     };
 
     private readonly ModContext _context;
@@ -79,8 +99,9 @@ public sealed class EffectManager
     // (sender slot, sender's instance ID) -> the sprites we lay along a beam, its start first and its end last.
     private readonly Dictionary<(int Slot, int Id), List<Instance>> _beams = new();
     // The game's own instance id isn't readable as a variable here (it comes back 0 for every instance), so each one
-    // streamed gets a number of ours, kept for as long as it lives.
-    private readonly Dictionary<Instance, int> _wireIds = new();
+    // streamed gets a number of ours, kept for as long as it lives - one per part, an object drawn in more than one
+    // pass (its sprite, a shadow) having a number for each.
+    private readonly Dictionary<(Instance Source, int Part), int> _wireIds = new();
     private int _lastWireId;
     private int _pruneFrame;
     // The burnt debris a blast threw out, and whether a spell is making it (only then is that debris ours): the same
@@ -92,9 +113,9 @@ public sealed class EffectManager
     // (sender slot, id) -> the mark we show for it.
     private readonly Dictionary<(int Slot, int Id), Instance> _decalEchoes = new();
 
-    private int WireIdOf(Instance source)
+    private int WireIdOf(Instance source, int part = 0)
     {
-        Instance key = source.Persist();
+        var key = (source.Persist(), part);
         if (_wireIds.TryGetValue(key, out int known))
             return known;
         int id = ++_lastWireId;
@@ -218,7 +239,10 @@ public sealed class EffectManager
                     continue;
                 // (Only what was sent counts as sent: an object that drew nothing this frame ends on the others.)
                 if (Send(source))
+                {
                     current.Add(WireIdOf(source));
+                    SendExtras(source, current);
+                }
             }
         }
         foreach (Instance source in _ours.ToList())
@@ -266,7 +290,7 @@ public sealed class EffectManager
         if (++_pruneFrame >= 300)
         {
             _pruneFrame = 0;
-            foreach (Instance gone in _wireIds.Keys.Where(key => key.IsGone).ToList())
+            foreach (var gone in _wireIds.Keys.Where(key => key.Source.IsGone).ToList())
                 _wireIds.Remove(gone);
         }
     }
@@ -338,6 +362,35 @@ public sealed class EffectManager
             (float)source["image_alpha"].AsReal, source["image_blend"].AsInt, light), delivery: DeliveryMethod.ReliableUnordered);
         if (Diagnostics)
             _context.Log($"effect sent: {Describe(source)}");
+        return true;
+    }
+
+    // The extra passes this object's Draw makes (ExtraDraws), streamed after its sprite.
+    private void SendExtras(Instance source, HashSet<int> current)
+    {
+        int obj = source["object_index"].AsInt;
+        foreach (ExtraDraw extra in ExtraDraws)
+        {
+            if (Gm.AssetGetIndex(extra.ObjectName) != obj)
+                continue;
+            if (SendExtra(source, extra))
+                current.Add(WireIdOf(source, extra.Part));
+        }
+    }
+
+    private bool SendExtra(Instance source, ExtraDraw extra)
+    {
+        int sprite = source["sprite_index"].AsInt;
+        if (!Draw.SpriteExists(sprite))
+            return false;
+        _session.Send(new EffectPacket(WireIdOf(source, extra.Part), sprite,
+            (float)(source["x"].AsReal + extra.X), (float)(source["y"].AsReal + extra.Y),
+            source["depth"].AsInt + extra.DepthOffset,
+            (float)(source["image_xscale"].AsReal * extra.ScaleX),
+            (float)(source["image_yscale"].AsReal * extra.ScaleY),
+            (float)(source["image_angle"].AsReal * extra.AngleFactor), (float)source["image_index"].AsReal,
+            (float)(source["image_alpha"].AsReal * extra.AlphaFactor), extra.Blend, false),
+            delivery: DeliveryMethod.ReliableUnordered);
         return true;
     }
 

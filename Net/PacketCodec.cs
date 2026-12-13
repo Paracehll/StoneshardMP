@@ -93,6 +93,7 @@ public static class PacketCodec
             UnitKilledPacket.PacketId => UnitKilledPacket.Read(ref reader),
             UnitMovedPacket.PacketId => UnitMovedPacket.Read(ref reader),
             UnitEffectPacket.PacketId => UnitEffectPacket.Read(ref reader),
+            UnitEffectRemovedPacket.PacketId => UnitEffectRemovedPacket.Read(ref reader),
             TurnStatusPacket.PacketId => TurnStatusPacket.Read(ref reader),
             RoundPacket.PacketId => RoundPacket.Read(ref reader),
             DoorPacket.PacketId => DoorPacket.Read(ref reader),

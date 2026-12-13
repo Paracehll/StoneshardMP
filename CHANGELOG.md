@@ -12,6 +12,43 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: worn armour (or other equippable gear) dragged to the ground vanished instead of dropping.** Equipping
+  can leave a dead nested entry in an item's data (a map or list marked in it but destroyed), and everything that
+  clones or JSON-walks that data dies at it: the game's own drop clone came back undefined and the drop aborted
+  (the item gone from the equipment panel, nowhere on the ground), ground loot with one was never synced (the
+  owner's passes waited forever for data that reads whole; a follower's drop never sent), and at the next pickup
+  attempt it was taken away as broken - so a worn piece dropped where players were together disappeared on every
+  screen. Dead entries are taken out of the data now (the entry's already lost in the game either way) before a
+  drop clones it, before ground loot goes out, and before a broken pickup is given up on - what still won't read
+  whole is logged once instead of waiting silently. The drop window also opens on the drop event itself (user
+  event 15 on inventory items - Other_25; ItemRetention's watch on it was hung on Other_15, user event 5,
+  equipping), so forced drops that never reach the "dropped" log line count as the player's own too.
+- **Fixed: the ancient troll's 3x1 body was only its middle cell to the game on a follower, so its side cells found
+  nothing when clicked, and its shockwave was drawn a cell short on each side.** A big unit is written into every cell
+  of its body in the position grid by the game's own movement code, but only as it moves: a copy bound where it
+  already stood never moved, and the room's troll stands where it spawned until it walks. The cells are filled for
+  it as it's made and bound now (only the cells its own poly fill marked, and none another unit stands on), and its
+  body - whether it's big, and its cells - rides the roster as the owner has it.
+- **Fixed: the ancient troll could trigger an attack of opportunity in a follower's replay.** Its
+  `havePenaltyAttack` is false - the troll takes no attack of opportunity, and provokes none when it moves - but a
+  copy's was its own to have, and the replay rolled the attack without asking. The flag rides the roster now, and
+  is checked before the replay rolls one.
+- **Fixed: a client's melee strike couldn't interrupt the ancient troll's regeneration.** The strike lands on the
+  follower's copy of the troll: the copy's regeneration ends (the +200% Damage Taken it leaves is forwarded to the
+  owner like any effect), but the owner's real one stayed - its locks held, its healing going - and the roster put
+  the copy back. The end is sent to the owner now (`UnitEffectRemovedPacket`), where the real regeneration comes
+  off with its own Destroy event. Protocol 5004, so every player needs this version.
+
+- **Fixed: the ancient troll's fight was missing half its look on the other players' games - the cracked ground
+  its shockwave leaves, the shadow under its thrown rock, where that rock will land, the shards of its landing,
+  and its roar.** The effect stream knew the thrown rock only as a shell: its sprite went, but the shadow its own
+  Draw lays under it first - the same sprite again, flattened and black - was a second draw a single streamed
+  sprite can't show. The cracked tiles the shockwave leaves (`o_shockwave_tile`), the rock's landing marker
+  (`o_troll_rock_aoe_inducator`), the landing shards (`o_boulder_toss_part`) and the roar (`o_deafening_roar`)
+  stood under no streamed family at all. An object's extra draws now stream as echoes of their own - a part
+  number keeps each one's id apart from the sprite's, so each ends with it - and those objects join the streamed
+  ones.
+
 - **Fixed: town folk on another floor of a building were never simulated below 1.0, so they could neither come in
   nor go out.** Out of sight, scr_invis_enable_npc flattens a folk at x 10000 - the farthest from every player
   there is - so the "NPC simulation" level stood it down first and kept it there: AI off and out of the turns, the

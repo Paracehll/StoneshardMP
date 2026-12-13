@@ -3,6 +3,13 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **StoneshardMP now needs StoneForge 1.0.** StoneForge 1.0 passes a door's change and a save's details as a single
+  event object, so 0.7.0 doesn't load on it. This version uses them, and says it needs StoneForge 1.0 or later, so an
+  older StoneForge reports that instead of a compile error.
+- Nothing sent between games changed: 0.7.1 and 0.7.0 players can still play together.
+
 ## 0.7.0
 
 - **Fixed: a crash when a second player entered Mannshire** ("Unable to find any instance for object index '-4'", in

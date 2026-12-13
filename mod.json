@@ -4,7 +4,7 @@
   "version": "0.7.0",
   "author": "StoneForgeTeam",
   "description": "Co-op multiplayer for Stoneshard: up to 8 players in one world, over LiteNetLib.",
-  "stoneforge": "latest",
+  "stoneforge": "1.0.0",
   "trusted": true,
   "contributors": [ "76561198039768949" ],
   "github": "StoneForgeTeam/StoneshardMP"

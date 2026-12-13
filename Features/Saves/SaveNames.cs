@@ -17,10 +17,10 @@ public sealed class SaveNames
     public SaveNames(ModContext context, Session session, Func<string> playerName)
     {
         // A save's character folder info - ours, or a client's (never written).
-        SaveSlots.OnInfoSaving(context, (_, info) =>
+        SaveSlots.OnInfoSaving(context, e =>
         {
             if (session.Mode != Session.SessionMode.Client)
-                SavePlayers(info, playerName(), session.Mode == Session.SessionMode.Host);
+                SavePlayers(e.Info, playerName(), session.Mode == Session.SessionMode.Host);
         });
         // A multiplayer world shows who plays in it instead of the character's name; any other folder keeps the game's.
         SaveSlots.SetTitle(context, slot => slot.Info?[PlayersKey] is { Kind: GmKind.String } players ? players.AsString : null);

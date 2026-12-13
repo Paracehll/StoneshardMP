@@ -37,7 +37,7 @@ public sealed class DoorSync
         _session = session;
         _inSharedWorld = inSharedWorld;
         session.On<DoorPacket>(Receive);
-        StoneForge.Doors.OnChanged(context, Changed);
+        StoneForge.Doors.OnChanged(context, e => Changed(e.Door, e.Opening));
     }
 
     public void Clear()

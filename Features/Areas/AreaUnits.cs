@@ -172,6 +172,56 @@ public sealed class AreaUnits
             if (removed > 0)
                 _context.Log($"A floor's end: {removed} unit(s) here removed quietly ({string.Join(", ", names)}{(removed > 8 ? ", ..." : "")})");
         });
+        // The ancient troll is three cells wide ([x][center][x]: placelist [0,0], [-1,0], [1,0]) and its shockwave's
+        // area is laid from the middle one: cast to the left or right, it starts on the troll's own side cell. The
+        // cast makes its tiles where the area's zones are (o_shockwave_birth's user event 0), so they're moved out first.
+        context.OnCode("gml_Object_o_shockwave_birth_Other_10", before: (self, _) =>
+        {
+            StartShockwavePastBody(self);
+            return false;
+        });
+        // A big unit is in every cell of its footprint from the moment it's made - the game fills the position grid
+        // for it on a move only, and the ancient troll stands where it spawned until it walks (its side cells read
+        // empty otherwise: clicks there find nothing, and its skill areas are drawn a cell short on each side).
+        context.OnCode("gml_Object_o_ancientTroll_Create_0", after: (self, _) => PolyCells.Occupy(self));
+        // Its death clears the collision grid's cells but not the position grid's - only the cells x, xx and
+        // xprevious: the footprint we filled would be left naming a destroyed instance.
+        context.OnCode("gml_Object_o_ancientTroll_Destroy_0", before: (self, _) =>
+        {
+            if (!self.IsNone && self.Exists)
+                Game.CallScript("scr_enemy_poly_cell_posgrid_clear", self, self.Get("grid_x").AsInt, self.Get("grid_y").AsInt);
+            return false;
+        });
+    }
+
+    // A sideways shockwave of the ancient troll's starts two cells from its middle - [here][x][c][x][here] - with its
+    // whole area moved out together, so it reaches as many cells as before. One up, down or diagonal stays as it is, as
+    // does one that already starts clear of the body.
+    private static void StartShockwavePastBody(Instance birth)
+    {
+        if (birth.IsNone || !birth.Exists || Instance.Of(birth.Get("owner")) is not { IsNone: false } caster
+            || !caster.Exists || caster.Get("object_index").AsInt != (int)GameObjectId.o_ancientTroll)
+            return;
+        Instance troll = caster.Persist();
+        Cell center = Units.CellOf(troll);
+        var zones = new List<(Instance Zone, Cell Offset)>();
+        foreach (Instance zone in Instances.All(GameObjectId.o_skill_aoe_zone))
+            if (zone.Exists && Instance.Of(zone.Get("main_owner")) is { IsNone: false } owner && owner.Persist().Equals(troll))
+                zones.Add((zone, Cell.At(zone.Get("x").AsReal, zone.Get("y").AsReal) - center));
+        if (zones.Count == 0)
+            return;
+        // (Sideways: every zone on one side of the middle, and as many rows above the troll's as below.)
+        int side = Math.Sign(zones[0].Offset.X);
+        if (side == 0 || zones.Any(z => Math.Sign(z.Offset.X) != side) || zones.Sum(z => z.Offset.Y) != 0)
+            return;
+        int shift = 2 - zones.Min(z => Math.Abs(z.Offset.X));
+        if (shift <= 0)
+            return;
+        foreach (var (zone, _) in zones)
+        {
+            Instance moved = zone;
+            moved["x"] = zone.Get("x").AsReal + side * shift * Cell.Size;
+        }
     }
 
     public void Clear()
@@ -579,6 +629,12 @@ public sealed class AreaUnits
             ["id"] = syncId, ["obj"] = obj, ["x"] = x, ["y"] = y, ["stepped"] = stepped, ["hp"] = unit.Get("HP").ToJsonNode(),
             ["state"] = unit.Get("state").AsString, ["sleeping"] = unit.Get("is_sleeping").ToJsonNode(),
             ["neutral"] = unit.Get("is_neutral").ToJsonNode(), ["playerEnemy"] = unit.Get("is_player_enemy").ToJsonNode(), ["flip"] = unit.Get("image_xscale").AsReal < 0,
+            // (Whether a move of it provokes an attack of opportunity - the ancient troll's doesn't: false - kept as
+            // the owner has it, so a copy never rolls one it shouldn't.)
+            ["penaltyAttack"] = unit.Get("havePenaltyAttack").AsBool,
+            // (A big one's body: its object's cells, as the owner has them - the copy's own Create makes the same,
+            // but the footprint the position grid and the skill areas go by must be the owner's.)
+            ["poly"] = unit.Get("is_poly_cell").AsBool, ["placelist"] = unit.Get("placelist").ToJsonNode(),
             ["sprite"] = unit.Get("sprite_index").ToJsonNode(), ["frame"] = unit.Get("image_index").ToJsonNode(),
             ["speed"] = unit.Get("image_speed").ToJsonNode(), ["angle"] = unit.Get("image_angle").ToJsonNode(),
             ["alpha"] = unit.Get("image_alpha").ToJsonNode(), ["look"] = look,
@@ -727,10 +783,15 @@ public sealed class AreaUnits
         // where it was here; the owner moves it off ours - PlayerManager - and its next roster puts it there.)
         if (!hold && OurPlayer.State()?.Cell == cell)
             hold = true;
+        bool poly = false;
+        if (!_poly.TryGetValue(unit, out poly))
+            _poly[unit] = poly = unit.Get("is_poly_cell").AsBool;
+        // (Its body changed: the footprint the entries name isn't the last one's.)
+        bool bodyChanged = last == null || !JsonNode.DeepEquals(last["poly"], u["poly"])
+            || !JsonNode.DeepEquals(last["placelist"], u["placelist"]);
+        bool didMove = false;
         if (!hold && Units.CellOf(unit) != cell)
         {
-            if (!_poly.TryGetValue(unit, out bool poly))
-                _poly[unit] = poly = unit.Get("is_poly_cell").AsBool;
             // Before the move lands: an owner's unit leaving our 8 surrounding cells by its own step triggers our
             // attack of opportunity here. Its own movement code ran on the owner's game, whose adjacency check
             // only sees the owner's player; this replay is the client's chance to roll and make the attack with its
@@ -738,17 +799,24 @@ public sealed class AreaUnits
             // it triggers nothing - and neither does a displacement that took no step on the owner's game (a
             // knockback, a pull, a teleport: scr_change_coordinat, where the game's own penalty attack, rolled
             // from scr_turn alone, never runs). The owner carries its own steps as "stepped" on the entry; an
-            // older owner's entries have no such word, and there every move counts, as it did.
+            // older owner's entries have no such word, and there every move counts, as it did. A unit the game
+            // gives no penalty attack (the ancient troll: havePenaltyAttack false) provokes none, as on the owner.
             Instance me = OurPlayer.Instance;
             bool ownerMoved = last != null && (Int(last["x"]) != cell.X || Int(last["y"]) != cell.Y);
             bool ownStep = u["stepped"]?.GetValue<bool>() != false;
             Cell from = Units.CellOf(unit), mine = Units.CellOf(me);
-            if (ownerMoved && ownStep && !me.IsNone && me.Exists && from.IsNextTo(mine) && !cell.IsNextTo(mine))
+            if (ownerMoved && ownStep && !me.IsNone && me.Exists && from.IsNextTo(mine) && !cell.IsNextTo(mine)
+                && unit.Get("havePenaltyAttack").AsBool)
                 Game.CallScript("scr_penalty_player_attack", unit);
             Units.Move(unit, cell, grids, poly);
             // (Onto one of our Determination marks: struck, as its turn would have had it.)
             Combat.MarkStrikes.Arrived(unit, cell);
+            didMove = true;
         }
+        // (A big one's whole footprint in the position grid: what its first placement may have missed - the game
+        // fills it on a move only, and a copy bound where it already stands never moves.)
+        if (poly && (didMove || bodyChanged))
+            PolyCells.Occupy(unit);
         // Its effects as the owner has them - when they've changed there, or once ours have been left alone long enough
         // for the owner to have what we did.
         bool effectsDue = last == null || !JsonNode.DeepEquals(last["fx"], u["fx"]);
@@ -1150,6 +1218,15 @@ public sealed class AreaUnits
             unit["image_yscale"] = Number(yscale);
         if (Changed("hidden") && u["hidden"] is { } hidden && !unit.Get("isHidden").IsUndefined)
             Game.CallScript("scr_unitRenderHiddenUpdate", default, unit, GmValue.FromJsonNode(hidden).AsBool);
+        if (Changed("penaltyAttack") && u["penaltyAttack"] is { } penaltyAttack)
+            unit["havePenaltyAttack"] = GmValue.FromJsonNode(penaltyAttack);
+        if (Changed("poly") && u["poly"]?.GetValue<bool>() is bool isPoly && unit.Get("is_poly_cell").AsBool != isPoly)
+        {
+            unit["is_poly_cell"] = isPoly;
+            _poly.Remove(unit);
+        }
+        if (Changed("placelist") && u["placelist"] is JsonArray offsets)
+            unit["placelist"] = GmValue.FromJsonNode(offsets);
         if (Changed("ind"))
             SetIndicator(unit, u["ind"] as JsonObject);
     }

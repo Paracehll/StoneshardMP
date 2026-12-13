@@ -4,6 +4,8 @@
        a trusted mod (mod.json "trusted": true): it's compiled against the whole of .NET and its own DLLs in lib\,
        which the game loads with it. Nothing built here is loaded; bin and obj are ignored. -->
   <PropertyGroup>
+    <!-- Uses StoneForge's experimental APIs (SF0001): they can change in a minor release. -->
+    <NoWarn>$(NoWarn);SF0001</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
     <!-- (No implicit usings: the game compiles exactly the .cs files, usings and all.) -->
     <ImplicitUsings>disable</ImplicitUsings>

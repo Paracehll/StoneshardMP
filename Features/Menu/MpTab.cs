@@ -261,6 +261,10 @@ public sealed class MpTab : UIScrollArea
             {
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
                 { MaxLength = text.MaxLength });
+                // (Applied as it's typed, as the sliders' and toggles' changes are - only on Enter before
+                // this, and the menu can take that press before this page's frame sees it: the value never
+                // landed, and reopening the page showed the setting as it was.)
+                control.TextChanged += value => text.Value = value;
                 control.Submitted += value => text.Value = value;
                 row = control.Parent;
                 break;
@@ -272,12 +276,19 @@ public sealed class MpTab : UIScrollArea
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth,
                     number.Value.ToString(CultureInfo.InvariantCulture))
                 { MaxLength = 12, Accepts = number.Min < 0 ? (Func<char, bool>)(c => char.IsDigit(c) || c == '-') : char.IsDigit });
+                // (Applied as it's typed, for the same reason as the text settings above: a number that reads
+                // as it stands is the value (the setting clamps it to its range); what doesn't yet - empty, a
+                // lone minus - leaves it till it does. Enter then just puts the clamped value in the box.)
+                control.TextChanged += value =>
+                {
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+                        number.Value = parsed;
+                };
                 control.Submitted += value =>
                 {
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
                         number.Value = parsed;
-                    else
-                        control.Text = number.Value.ToString(CultureInfo.InvariantCulture);
+                    control.Text = number.Value.ToString(CultureInfo.InvariantCulture);
                 };
                 row = control.Parent;
                 break;

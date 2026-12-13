@@ -20,7 +20,7 @@ namespace StoneshardMP.Features.Loot;
 // - A follower takes it: twins from the same save are bound, the rest made from the owner's data, anything else
 //   removed. Its own pickups go to the owner, which removes them too. Its own drops go to the owner, which makes
 //   them; they come back in its changes, and the follower's own copy becomes the one synced item. Its own drops are
-//   what it drops by itself, the ammo its arrows leave by their target, and the items it throws.
+//   what it drops by itself, the ammo its arrows leave by their target or by the unit one struck, and the items it throws.
 // - Throws are shared: loot goes out the moment it appears, with its throw if it's in the air, and the other game flies
 //   its copy along the same arc to the same tile (GroundItem.Flight / Fly).
 // Ground items come from StoneForge's GroundItems, off-screen (culled) ones too; the tables are by instance id.
@@ -124,6 +124,16 @@ public sealed class LootSync
         {
             if (self.Exists && IsPlayer(self.Get("owner")))
                 _shots.Add((self.Get("target_x").AsReal, self.Get("target_y").AsReal, Environment.TickCount64 + DropWindowMs));
+            return false;
+        });
+        // One of our arrows hitting a unit (o_arrow's user event 0): the ammo the hit leaves on the ground there - a sling
+        // stone its roll spared, an arrow a shield knocked down - drops by the struck unit with scr_loot_drop, far from
+        // us: our drop all the same. (The landing above never runs for a shot that hit, so without this a follower's game
+        // removed what the hit dropped as loot the owner doesn't have, and a hit hardly ever left its ammo behind.)
+        context.OnCode("gml_Object_o_arrow_Other_10", before: (self, _) =>
+        {
+            if (self.Exists && IsPlayer(self.Get("owner")))
+                _shots.Add((self.Get("x").AsReal, self.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
             return false;
         });
         // Our player butchering a corpse (o_flaying's user event 0: its meat, hides, extra loot and - Jorgrim's Gore and
@@ -785,8 +795,8 @@ public sealed class LootSync
     //   item (FollowerAdd). One the owner doesn't bring back within a few seconds (it didn't take it) is removed: the
     //   owner's list decides what lies here.
     // A drop is decided once, when we first see the loot: it must turn up next to our player while dropWindow is open
-    // (our player just dropped something: the game's "dropped" log line), or by where one of our arrows just landed (an
-    // arrow drops its ammo by its target), or have flown there in one of our own throws (an o_physical_shell of ours
+    // (our player just dropped something: the game's "dropped" log line), or by where one of our arrows just landed or
+    // hit (an arrow drops its ammo by its target, or by the unit it struck), or have flown there in one of our own throws (an o_physical_shell of ours
     // carrying it: marked our drop while it's still in the air). Any other unbound loot isn't ours to add - the game
     // swapping an item for a new one (food changing), loot made here that the owner makes too - and is removed: the
     // owner's list decides what lies here (reporting those made the owner create copies endlessly). Except while settling

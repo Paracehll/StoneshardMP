@@ -50,6 +50,8 @@ public sealed class MpTab : UIScrollArea
         ("Party", new[] {
             // "showNames",
             "partyFrames",
+            "showPlayerStatusEffects",
+            "showPlayerSkillCooldowns",
             "showClock",
             "partyOffsetX",
             "partyOffsetY",
@@ -73,6 +75,7 @@ public sealed class MpTab : UIScrollArea
         ("Player", new[] {
             "hoverPlayerColor",
             "attackPlayerColor",
+            "showPlayerSkills",
             "showOtherPlayersLogs",
         }), (""),
         

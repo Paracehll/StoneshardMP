@@ -74,6 +74,24 @@ public sealed class MpSettings
     // colour above is: white by default.
     public ColorSetting HoverPlayerColor { get; }
 
+    // What the inspection card (Explore) shows of another player's skills (PlayerSkillShow, in their order):
+    // nothing; their active skills with cooldowns; or all their skills, actives and passives - the skills everyone
+    // has (Craft, campfire, butchering, trap search...) left out either way. A local look, like the nameplates':
+    // it changes only our screen (what we send is always all of ours). All is the default - the card's showing
+    // skills at all is the newer half of it. (ChoiceSetting saves by the option's text, so a language change
+    // gives way to the default again.)
+    public ChoiceSetting ShowPlayerSkills { get; }
+
+    // Whether the party frames show other players' status effect icons (PartyFrame draws them from their Party
+    // packets): a local look like the nameplates' - turning it off hides the icons here only; their effects are
+    // still sent and received (and still say who's out cold), just not drawn on the frames.
+    public ToggleSetting ShowPlayerStatusEffects { get; }
+
+    // Whether the party frames show, under a player's status effect icons, the skills of theirs still on
+    // cooldown (PartyFrame draws the icons the inspection card makes for them; only cooling ones show).
+    // A local look like the other two: off, and no icon instances are made for the frames at all.
+    public ToggleSetting ShowPlayerSkillCooldowns { get; }
+
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
@@ -192,6 +210,11 @@ public sealed class MpSettings
             defaultIndex: 0, texts.Get("teamkill.tooltip")));
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
         HoverPlayerColor = new ColorSetting(settings.Number("hoverPlayerColor", texts.Get("hoverPlayerColor"), 0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("hoverPlayerColor.tooltip")));
+        ShowPlayerSkills = settings.Choice("showPlayerSkills", texts.Get("showPlayerSkills"),
+            new[] { texts.Get("showPlayerSkills.none"), texts.Get("showPlayerSkills.actives"), texts.Get("showPlayerSkills.all") },
+            defaultIndex: 2, texts.Get("showPlayerSkills.tooltip"));
+        ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
+        ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
@@ -237,6 +260,9 @@ public sealed class MpSettings
         _byKey["teamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["hoverPlayerColor"] = HoverPlayerColor;
+        _byKey["showPlayerSkills"] = ShowPlayerSkills;
+        _byKey["showPlayerStatusEffects"] = ShowPlayerStatusEffects;
+        _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;

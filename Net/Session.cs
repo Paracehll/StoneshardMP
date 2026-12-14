@@ -20,7 +20,7 @@ namespace StoneshardMP.Net;
 public sealed class Session : INetEventListener
 {
     // What's sent between games: raise it whenever that changes, so mismatched games refuse each other.
-    public const ushort Protocol = 5004;
+    public const ushort Protocol = 5006;
     public const byte Everyone = 255;
     public const int MaxPlayers = 8;
     // (The connection request's key: only StoneshardMP games answer each other.)
@@ -143,6 +143,20 @@ public sealed class Session : INetEventListener
         var reason = new NetDataWriter();
         reason.Put(PacketCodec.Encode(new RejectedPacket(T("session.kicked"))));
         peer.Disconnect(reason);
+        return true;
+    }
+
+    /// <summary>Forgets a player here only (a manual clear, from their party frame): gone from the players, and
+    /// PlayerLeft raised as for one who's left - their stand-in and what's kept of theirs here go with it - but no
+    /// connection is touched: the host still has them, what they send from here on finds no player to land on and is
+    /// dropped, and them rejoining (or a new player taking the slot) brings a player back. False if they're not
+    /// one of ours to forget.</summary>
+    public bool ForgetPlayer(int slot)
+    {
+        if (!_players.Remove(slot, out var player))
+            return false;
+        PlayerLeft?.Invoke(player);
+        Changed?.Invoke();
         return true;
     }
 

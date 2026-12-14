@@ -57,6 +57,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
     private AmbushSync _ambush = null!;
+    private CutsceneTriggerSync _cutsceneTriggers = null!;
     private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
@@ -146,9 +147,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             () => ColorSetting.GameColour(settings.NameplateColor.Value),
             () => settings.NameplateAlpha.Value,
             () => settings.NameplateOffsetX.Value,
-            () => settings.NameplateOffsetY.Value);
+            () => settings.NameplateOffsetY.Value,
+            () => (PlayerSkillShow)settings.ShowPlayerSkills.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
-        _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
+        _party = new PartyFrames(context, _session, _players, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
         _follow = new Follow(context, _session, _players);
         // "Swap" on it: trade places with them, as the game's own swap with a character in the way does.
@@ -159,6 +161,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
         // The wilds' road ambush: one fight, the place owner's - a follower's trigger asks rather than spawns.
         _ambush = new AmbushSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
+        // A story battle's cutscene trigger: the first player in is force-moved by it, later ones walk in freely.
+        _cutsceneTriggers = new CutsceneTriggerSync(context, _session, _ownership, () => _join.InSharedWorld);
         // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
         // or hear but someone else does gets the game's own "?" over it (or shows plainly, "Shared intel" full),
         // and another player out of our vision always has one (Vision\SenseSync).
@@ -323,6 +327,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             {
                 ("units", () => _areaUnits.DevSummary),
                 ("ambushes", () => _ambush.DevSummary),
+                ("cutscene triggers", () => _cutsceneTriggers.DevSummary),
                 ("viper traps", () => _snakeTrap.DevSummary),
                 ("placeables", () => _placeables.DevSummary),
                 ("ground effects", () => _groundEffects.DevSummary),
@@ -374,6 +379,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _entrances.Clear();
         _traps.Clear();
         _snakeTrap.Clear();
+        _cutsceneTriggers.Clear();
         _placedTraps.Clear();
         _corpses.Clear();
         _placeables.Clear();
@@ -438,6 +444,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "entrances", _entrances.Tick);
             Profiler.Measure(_context, "traps", _traps.Tick);
             Profiler.Measure(_context, "viper traps", _snakeTrap.Tick);
+            Profiler.Measure(_context, "cutscene triggers", _cutsceneTriggers.Tick);
             Profiler.Measure(_context, "placed traps", _placedTraps.Tick);
             Profiler.Measure(_context, "corpses", _corpses.Tick);
             Profiler.Measure(_context, "placeables", _placeables.Tick);

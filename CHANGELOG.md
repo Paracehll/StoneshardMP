@@ -12,6 +12,46 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **New setting: "Show player skill cooldowns" (on by default).** Under a party frame's status effects, a row
+  now shows that player's skills still on cooldown, only cooling ones: the skill frame, the skill's sprite
+  greyed and the turns left over it, at the status effects' half size and in their very columns (the same
+  drawing math, a row on). Hovering one shows the game's own skill hover (o_hoverSkill, made from the icon as
+  on the card - title, type, cooldown, attributes and the coloured description all the game's), anchored at
+  the icon by the live offset between the game's GUI places and the mod's. The icons carry no overlay, and
+  their turns-left number draws at 0.7 of the status icons' text. The icon instances themselves stay
+  invisible off-screen. The status effect icons get the same native hover (the game's o_hoverBuff, as a
+  c_abstract_states makes on hover): its owner a plain c_abstract_states instance of ours. The effect's
+  description travels resolved - the sending game parses it over the real effect's data map, so its numbers and
+  the turns left are the player's own - with its type and colour and that data map itself (what the effect does,
+  its attribute modifiers like XP gain +5% listed as the hover's attributes), in the party packet's last field
+  (JSON, its "|" escaped); without any word of it, the raw text from the game's own map, placeholders taken out.
+- **New setting: "Show player status effects" (on by default).** The party frames' status effect icons can now be
+  turned off (the MP settings tab's Party section). Their effects are still sent and received - and still say
+  who's out cold - only your frames stop drawing the icons.
+- **New setting: "Show player skills" (none / active skills / all skills).** What the inspection card shows of
+  another player is now a local choice (the MP settings tab's Player section, default all): nothing - not even
+  the stand-in record's own skills; only their active skills with cooldowns; or actives and passives together.
+  The skills everyone has (Craft, campfire, butchering, trap search, torch strike, cauterize wounds, and the
+  Sudden Attacks and Halt passives) are left out either way.
+- **Inspecting another player (right-click → Explore, or Shift-click) now shows their skills.** The card read the
+  stand-in's own Alda-record skills (Taking Aim, Headshot, Power Kick, Will to Survive) and nothing of the player's.
+  A player's actives on their fast panel now travel with the turns left on each one's cooldown, and their open
+  passives by object name; the stand-in carries them as an enemy carries theirs - the actives in its
+  `skill_active_set`/`map_skills` (made with the game's own `scr_create_skill_map`, the cooldown in the same entry
+  the card's icons read, so a count still goes down under an open card), the passives made with
+  `scr_create_skill_passive` in its `pass_skill` list, open. Nothing is taken off a unit whose card is open (its
+  icons hold the maps and the passive instances), and a stand-in taken out now shuts its card first, as a removed
+  enemy copy does. Panel skills with no icon object (Set Campfire, the butchering Flaying) are left out - the card
+  makes each active's icon by name and stops on a missing one ("object <undefined> isn't interactive").
+  Protocol 5006, so every player needs this version.
+- **Fixed: a story battle's cutscene trigger force-moved every player who walked into it, in turn.** The trigger
+  (o_cutscene_start_trigger - the manticore's cave, the troll's tower, the corrupted church) stands in every
+  game, and each game's fired on its own player: stopped, walked to the cutscene's place and teleported there,
+  the intro replaying for each. Only the first player in is moved now - their game's event runs as the game
+  lets it - and every later one's is skipped, the trigger spent as the game's own firing leaves it: they walk
+  in under their own power while the battle the first one started is already under way (CutsceneTriggerSync,
+  the place owner's ledger of firings told to everyone there, and told again when somebody arrives there).
+  Protocol 5005, so every player needs this version.
 - **Fixed: an arrow or sling stone that hit a unit almost never left its ammo behind - the hit's drop vanished on a
   follower's screen.** The game spares a shot's ammo by a roll (50, less on a crit): a sling stone that makes it drops
   where it struck, an arrow a shield knocked down drops there too, and an arrow that makes it lodges in the struck unit
@@ -101,6 +141,13 @@ releases them: the release workflow titles that section with the version, sets i
   very turns that count its transfer delay down and bring it back through a door (scr_invis_disable_npc). A folk
   out of sight keeps its turns at every level now, on top of the share the level allows - its turn there does no
   work routine, only the coming and going.
+- **A party frame clears its player on a right-click.** Right-clicking a frame opens a menu with Delete (a click off
+  it or Escape shuts it): a player with no word from them - no state at all, or none for as long as their frame greys
+  out "no word" - is cleared from the game, a kick for everyone when we're the host and a forgetting here on a
+  client's screen when not (their stand-in and what's kept of theirs goes, as when they leave; the host's game still
+  has them, and rejoining brings them back). The host's own frame is never cleared that way on a client - every packet
+  in the game comes from them. A player who is in the world gets only their instance here taken out, made again from
+  their next state.
 - **Changed: a dungeon chest's first roll is made by the player who opens it, and taken by the host as the one
   roll.** The place's owner made the roll until now, in a window of its own - with everything opening a window
   here does to its game (its inventory, its walk, its camera) however far away the chest, and an ask that went

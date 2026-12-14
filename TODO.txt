@@ -1,0 +1,86 @@
+Feat (改善遊玩體驗)
+(Done) 與其他玩家交換位置 -> 右鍵選單 Swap，沿用遊戲內 scr_change_coordinat 交換位置的程式
+(Done) 添加遊戲內設置(Setting->Mods->Multiplayer(新增此項目))，提供動態設定
+(Done) 可以對其他玩家使用特定技能/魔法，例如維度錯換、蟲洞 -> CombatSync: 法術移動對方的替身時送 PlayerTeleportedPacket，對方遊戲以 scr_change_coordinat 移動其真實角色（狀態同步自動擴散給其他人）；配合 allowTeamkill 設定（關閉時不造成傷害/異常，開啟時傷害與異常經 PlayerHitPacket/PlayerEffectPacket 同步）
+(Done) player intercept projectiles 設定(預設開) -> 開: 拋射物可鎖定彈道上的玩家(如 Vanilla)；關: TargetingSync 過濾 scr_projectile_scan_tiles 中的玩家，彈道無視玩家、miss 偏移也不轉嫁，刻意瞄準其所在格子仍有效(scr_projectile_target 的 fallback 回傳瞄準目標)
+(Done) Server 端有效 -> ServerSettings: host 透過 HostSettingsPacket 廣播設定(變更時與玩家加入時)，所有遊戲依 host 的值運作；tooltip 加 [Server Side]/[伺服端] 前綴(port、maxPlayers 亦標註)
+(Done) npc 在對話時，其他玩家走動，導致 npc 離開原有格子 => npc 在對話時保持不動
+(Done) 探查音效未同步
+(Done) 馬車(或車隊)移動時，client 也會播放動畫
+(Done) 可以檢視其他玩家的詳細資料(沿用檢視自身資料的功能，但是顯示該名玩家的: 屬性、數值...)、主動技能/被動技能的冷卻等等
+
+- npc 複製
+- host 回報 contract 完成後，client 再回報會出現沒接 contract 就去清地牢的對話選項
+
+
+
+
+Fix (輕微影響遊玩)
+(Done) 遊戲內 log 不完全 -> 改進成同個 Game Frame 共享 log (Share Frame Logging) 的機制
+(Done) 音效沒有同步，例如玩家喊叫、技能音效(瞄準拉弓、投石...) -> SoundSync: 我方玩家/召喚物的音效(喊叫、scr_audio_play_at 的技能音效、瞄準拉弓 loop)廣播後在其他玩家的立場角色處播放
+(Done) client 發射的火球擊中物體時沒有渲染傷害數字
+(Done) 探查(Examine Surroundings)的音效與掃描特效沒有同步(雙向) -> o_trap_search 的 Alarm_0 只在施放者遊戲執行：音效 snd_skill_search 是遊戲用 audio_play_sound 播的(非 scr_audio_play_at，SoundSync 原本聽不到)，改掛 Alarm_0 送 SoundPacket 在其他玩家處以施放者位置播放；掃描特效 o_search_effect 不在任何串流根下，加入 EffectManager Roots 統一串流(誰施放誰的遊戲送，雙向)
+(Done) 不同玩家可以同時打開一個容器，並對物品進行操作(須注意網路競態)
+(Done) 視野遮蔽會完全隱藏其他玩家->改為遮蔽時顯示(?)圖示
+(Done) 客机不能回睡觉的神智和斗志 => 修改 sleep sync
+(Done) 玩家間共享情報，三種程度: 無(當前)、部分(可以看到其他玩家偵查到的敵人，並繪製為問號(技能 Pathfinder 的同種問號))
+(Done) client 訂房，host 無法睡覺
+(Done) client 訂房後，host 無法睡覺
+(Done) sleep sync 可以在所有地方觸發，可以由 client 執行，同步效果由睡覺者決定
+(Done) npc 已經下班，但是 client 仍然可以進行交易(但是沒任何庫存) => 改為同步 npc 狀態
+(Done) 特定 npc 多個玩家無法重複觸發對話，使用白名單機制 (例如 Osbrook Sergeant->Starting Gear)
+(Done) 野外死了装备很快消失 => 新增設定項: 玩家裝備/丟下的物品，獨立標記刪除回合 (可設定 n 回合，-1 不會被清除) => 以 group 為單位優化
+(Done) 可以手動清除 null player (透過 party frame)
+
+- [需驗證] 情境斗志一个人挨打全队一起掉
+- [需驗證] 只能蓋一種種族(host)的祈禱台
+- 讀檔後 client 保持在存檔時的位置
+- 偷回合
+
+
+Error (嚴重影響遊玩)
+(Done) 修復: 過地圖時玩家重疊並報錯 -> 先檢查是否有物體(玩家) -> 新進來的玩家推擠開
+(Done) 技能自動尋找目標找到其他玩家(例如遠程技能(Ranged Weapons)->Distracting Shot中有對最近的敵人射擊的效果，但實際上會鎖定到其他玩家) -> TargetingSync: 自動尋敵/彈道掃描(scr_projectile_scan_tiles 等)一律排除玩家；手動瞄準玩家仍有效，命中依 allowTeamkill 決定是否造成傷害/異常
+(Done) client 撿起地上物品報錯(ds_map_find_value_ext / scr_inv_atr "Data structure with index does not exist") -> 根因: mod 以 GroundItems.Create 從 JSON 建立物品後摧毀暫存 save map, 但 save-set 腳本只淺層複製 item data, 內部巢狀結構(袋子 lootList、武器屬性清單...)仍屬於 save map 而被連帶摧毀; 撿拾時遊戲未加防護地把該 data 複製進物品欄並讀取而崩潰。同樣問題也在送出物品時(item.ToJson 的 save map 摧毀會帶走原物品的巢狀結構)。修法: LootSync.Create/ItemJson 先切斷 save map 對 dataMap 的持有(逐鍵刪除後再摧毀), 物品的資料完全自有
+(Done) 自動模式下 一天時間倍率並沒有依照玩家數量 scale
+(Done) 同時與商人對話，報錯崩潰 => 強制關閉後打開者即可
+(Done) 修復: host 打開容器，client 之前放入的物品被複製一次
+(Done) 曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
+(Done) host 在坐(付費)馬車時，client 沒有一起移動 -> 使周圍的玩家一起旅行
+(Done) client 無法觸發藉機攻擊
+(Done) host 端的 npc 有時候會沒有正確生成，但是出入建築刷新後就正常了 (目前只發生在布林)
+(Done) 自動索敵還是會鎖到玩家
+(Done) 移動物品欄內的贓物導致犯罪(偷東西)
+(Done) 古代巨魔的捶地的裂地效果、投石的陰影沒有同步到 client
+(Done) 古代巨魔應該是 3x1 的大型單位，應該要有地塊占有
+(Done) 古代巨魔不應該觸發藉機攻擊
+(Done) 古代巨魔的捶地技能 offset 錯誤: 向左/右 應該延伸一格，示意如下 ([x] 為單位本身的地塊占有)
+(Done) client 近戰無法打斷古代巨魔的回覆技能
+(Done) 修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死 => 流血、燃燒、中毒等dot會強制進入戰鬥階段 -> TurnReasons.Dots + 「異常狀態強制進入回合」設定(預設開，host 規則)：凡有玩家帶著會按回合扣血的狀態(bleed/fire/poison/acid 家族或 data 帶 Pure_Damage_Self)即強制回合階段
+(Done) 血肉魔像有概率非主机击杀不会死，会留1%血一直`自爆`
+
+
+- [需驗證] 有時會出現幽靈物品(讀檔後正常)
+- [需驗證] 反擊+暴擊+擊殺敵人時，報錯並崩潰
+- [需驗證] client 嘗試 swap 時報錯並崩潰
+- [需驗證] 因不明原因，土匪被召喚到車隊導致車隊 npc 全部死亡
+
+- 光源不同步
+- client 在 host 讀檔後無法進入劇情戰鬥(例如髒酒苦澀)
+
+
+
+
+```
+稍微玩了玩发现好几个bug：
+1.血肉魔像有概率非主机击杀不会死，会留1%血一直自爆
+2.曼郡有两个以上的人有大概率后进入的人游戏报错，而且有的时候先进入的也报错
+3.一起行动的时候有概率回合数飞速渡过
+4.修院流血debuff因为快速渡过回合的buff会疯狂流血，能直接把人留死
+5.烟雾弹和毒烟会导致一片区域视野丢失（除了触发烟雾和毒气的人
+6.情境斗志一个人挨打全队一起掉
+7.人质出本如果有另外一个玩家出本会直接消失
+8.客机不能回睡觉的神智和斗志
+9.队友的光源只能照自己，其他人看不见 => 視野同步
+10.野外死了装备很快消失
+```

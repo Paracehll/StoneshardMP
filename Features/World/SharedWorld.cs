@@ -140,9 +140,15 @@ internal static class SharedWorld
         // We're standing in it: our live copy is the current one.
         if (Locations.Here is var (location, room) && location == state.Location && room.AsString == state.Room.AsString)
             return "";
-        // (Its containers' and corpses' items made ours: ItemLists.)
+        // (Its containers' and corpses' items kept as items, never as this game's numbers for them: ItemLists.) The state
+        // is kept as the JSON text the game decodes when the room loads - and the game's decoder makes each item array a
+        // list of its own, marked, while a bare number stays a number. Ours would mean nothing there: another game's
+        // numbers, or our own gone with the room that held them, and the campfire's pot (its loot_list) is loaded as
+        // what it saved - its items checked and the dead numbers taken out, the wild campfire's contents disappearing
+        // across leaving the place and coming back. Portable keeps them as items (and takes in an older state still
+        // held by numbers: what's alive here made an item, what's dead left out).
         if (state.EntitiesJson is { } entities)
-            state = state with { EntitiesJson = ItemLists.Local(entities) };
+            state = state with { EntitiesJson = ItemLists.Portable(entities) };
         return Locations.Store(state) ? $"location {what}: stored" : $"location {what}: its state didn't read back - kept ours";
     }
 

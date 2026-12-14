@@ -27,6 +27,10 @@ namespace StoneshardMP.Features.Combat;
 // - Spells, skills, summons and throws (scr_simple_damage, where every such hit ends): our own doing on another player's
 //   stand-in is sent the same way, as CombatSync sends such damage to the owner's units. Only ours: a bleed or poison
 //   ticking, fire underfoot - not our doing - is the player's own game's concern, not sent.
+// - A block on a stand-in, whoever dealt the blow (the place's units' arrows and stones included, as CombatSync sends
+//   their hits): the stand-in's block recovery was spent here, so how much it spent goes to their player
+//   (PlayerBlockPacket) and their real character spends the same. Without it the damage of a blocked shot arrived (or,
+//   the block taking it all, nothing did) with their Block_Power untouched.
 // - Targeting: the stand-in's is_player_enemy is set (Player.cs, PlayerManager.Step), so the game's click-to-attack
 //   picks it as a target rather than ignoring it.
 public sealed class FriendlyFire
@@ -38,6 +42,15 @@ public sealed class FriendlyFire
     // (A spell's, skill's, summon's or throw's damage being dealt to a stand-in: its health before, so the damage is the
     // difference after.)
     private readonly Stack<(Instance Target, int Slot, double Health)?> _damages = new();
+    // (A block on a stand-in under way, its recovery before: nested blocks (a counterattack's) stack like attacks do.)
+    private sealed class BlockFrame
+    {
+        public required int Slot { get; init; }
+        public required Instance Target { get; init; }
+        public float RecoveryBefore { get; set; }
+    }
+
+    private readonly Stack<BlockFrame?> _blocks = new();
     // (A weapon attack's hit (scr_attack_result_hit) applies its damage through scr_simple_damage too; while one is
     // running, scr_simple_damage's forwarding is skipped - Combat.OnAttack sends that hit. Spells, which don't run an
     // attack hit, still forward here.)
@@ -75,18 +88,21 @@ public sealed class FriendlyFire
             return false;
         });
         Scripts.scr_attack_result_hit.After(context, _ => _attacking--);
-        // A stand-in blocked (scr_attack_result_block runs on the target): its Block_Power was spent here - send the new
-        // value to the player whose character it is, so their block power is spent too.
+        // A stand-in blocked here (scr_attack_result_block's first argument is the target - its Self is the attacker,
+        // as Combat.OnAttack reads it): its Block_RecoveryStatus was spent here, whatever dealt the blow - one of the
+        // place's units' arrow, sling stone or throw, or another player's shot or swing. The damage goes to their game
+        // as a hit (CombatSync's StandInHitPacket, ForwardAttack's PlayerHitPacket) - or nowhere, when the block took
+        // it all - but the block power spent stayed here, on the stand-in, whose next step puts their profile's
+        // Block_Power back: send how much recovery the block spent, so their real character spends the same.
+        Scripts.scr_attack_result_block.Before(context, call =>
+        {
+            _blocks.Push(BlockStarted(call));
+            return false;
+        });
         Scripts.scr_attack_result_block.After(context, call =>
         {
-            if (!_inSharedWorld() || !Gm.InGame)
-                return;
-            int? slot = StandInSlot(call.Self);
-            if (slot is not { } hit)
-                return;
-            float power = (float)call.Self.Get("Block_Power").AsReal;
-            _session.Send(new PlayerBlockPacket(power), hit);
-            _context.Log($"Friendly fire: {NameOf(hit)} blocked, Block_Power {power}");
+            if (_blocks.Count > 0 && _blocks.Pop() is { } block)
+                BlockFinished(block);
         });
         session.On<PlayerHitPacket>(ReceiveHit);
         session.On<PlayerBlockPacket>(ReceiveBlock);
@@ -204,6 +220,39 @@ public sealed class FriendlyFire
         return (target, hit, target.Get("HP").AsReal);
     }
 
+    // A block on a player's stand-in starting: whose it is, and its Block_RecoveryStatus before the block spends it.
+    // (A summon's stand-in: none - its stats aren't its caster's profile, as its hits aren't worked out against them.)
+    private BlockFrame? BlockStarted(ScriptCall call)
+    {
+        if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 1)
+            return null;
+        Instance target = Instance.Of(call.Args[0]);
+        if (StandInSlot(target) is not { } slot)
+            return null;
+        return new BlockFrame
+        {
+            Slot = slot,
+            Target = target.Persist(),
+            RecoveryBefore = (float)target.Get("Block_RecoveryStatus").AsReal,
+        };
+    }
+
+    // The block done: what it took off the stand-in's recovery goes to its player, to spend there too. (A block inside
+    // this one already sent what it spent: taken out of this one's, so the same recovery isn't sent - and spent - twice.)
+    private void BlockFinished(BlockFrame block)
+    {
+        Instance target = block.Target;
+        if (!target.Exists)
+            return;
+        float spent = block.RecoveryBefore - (float)target.Get("Block_RecoveryStatus").AsReal;
+        if (spent <= 0)
+            return;
+        if (_blocks.Count > 0 && _blocks.Peek() is { } parent && parent.Target.Equals(target))
+            parent.RecoveryBefore -= spent;
+        _session.Send(new PlayerBlockPacket(spent), block.Slot);
+        _context.Log($"{NameOf(block.Slot)} blocked here, block recovery spent {spent:0.00}");
+    }
+
     // A player's stand-in (not a summon's): the player object, marked mp_slot and not mp_summon. None otherwise.
     private int? StandInSlot(Instance unit)
     {
@@ -236,16 +285,26 @@ public sealed class FriendlyFire
         _context.Log($"{from.Name} hit us for {hit.Damage} (friendly fire)");
     }
 
-    // Another player's attack was blocked by our stand-in (in their game): our real character spent the same Block_Power.
+    // Our stand-in blocked in another game (an arrow, a sling stone, a throw or a swing there): that game sends how
+    // much block recovery the block spent - spend the same here, as the game spends it in scr_damage_calculation (the
+    // recovery down by that much, Block_Power from it: setting Block_Power alone would be put back from the recovery
+    // at the next turn).
     private void ReceiveBlock(RemotePlayer from, PlayerBlockPacket block)
     {
-        if (!_inSharedWorld() || !Gm.InGame)
+        if (!_inSharedWorld() || !Gm.InGame || block.BlockSpent <= 0)
             return;
         Instance player = OurPlayer.Instance;
         if (player.IsNone || !player.Exists)
             return;
-        player["Block_Power"] = block.BlockPower;
-        _context.Log($"{from.Name} made us block, Block_Power {block.BlockPower}");
+        double max = player.Get("Block_PowerMax").AsReal;
+        double recovery = player.Get("Block_RecoveryStatus") is { IsUndefined: false } current
+            ? current.AsReal
+            : max > 0 ? player.Get("Block_Power").AsReal / max : 0;
+        recovery = Math.Clamp(recovery - block.BlockSpent, 0, 1);
+        player["Block_RecoveryStatus"] = recovery;
+        if (max > 0)
+            player["Block_Power"] = Math.Round(max * recovery);
+        _context.Log($"{from.Name} made us block, block recovery spent {block.BlockSpent:0.00} (Block_Power {player.Get("Block_Power").AsReal})");
     }
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? $"player {slot}";

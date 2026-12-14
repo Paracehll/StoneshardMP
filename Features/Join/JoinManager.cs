@@ -828,6 +828,14 @@ public sealed class JoinManager
                     _reloading = false;
                     // (Its black went with the room change that loaded the host's world.)
                     _blackedOut = false;
+                    // The sight around where we landed is o_fogrender's to recompute (its user event 2), and the game's
+                    // room-entry ways of running that - the darkness effect's making in scr_unit_light_update, the
+                    // fogrender's own alarm - can all be missed here: darkness arrived on our character with the world
+                    // (ours or the host's stand-in's, by the effect sync) before our first light update, and a landed
+                    // player stands waiting for their turn, no turn's break yet. The game's own deferred actualize
+                    // (global.__light_actualize, o_controller's end step: scr_light_actualize) redoes the lot once -
+                    // the light grid, our attributes and the fog of sight.
+                    Game.Global["__light_actualize"] = true;
                     _nextRefresh = DateTime.UtcNow + RefreshEvery;
                     Status = Texts.Get("world.inWorld", HostName);
                 }

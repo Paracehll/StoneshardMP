@@ -143,6 +143,8 @@ public sealed class ChestSync
     private readonly Func<bool> _inSharedWorld;
     private readonly Func<bool> _containerMutex;
     private int _frame;
+    // When the pockets' grid was last put right (RepairPockets).
+    private long _pocketsRepairedAt;
     // The place we're keeping, and who else was there; containers the owner has sent since (owner) - every one it has
     // seen; who has which open (by key: the slots); what we believe each of our open windows holds (by key: cell ->
     // its item as saved, and its slot as we saw it); what we've taken from them lately (by key: cell -> the taking);
@@ -282,12 +284,19 @@ public sealed class ChestSync
             before: (fire, _) => _containerMutex() && !fire.IsNone && fire.Get("is_fire").AsBool && InUseByAnother(fire));
         // A fire's cooking window: its pot's contents loaded into it (ours open), saved back as it closes (ours
         // closed). Lit or put out: at once. Many may cook at one fire; the window's not the game's container window,
-        // so it comes here in hand.
-        context.OnCode("gml_Object_o_craftingFoodMenu_Other_11", after: (menu, _) =>
-        {
-            if (!menu.IsNone && Instance.Of(menu.Get("parent")) is { IsNone: false } fire && IsFire(fire))
-                Opened(fire, new OpenContainer(menu));
-        });
+        // so it comes here in hand. Before it reads the pot: the pot shown on the fire first (ShowPot) - the game sets
+        // have_pot from which look the fire has, and a client's fire can have its saved pot without the look of it.
+        context.OnCode("gml_Object_o_craftingFoodMenu_Other_11",
+            before: (menu, _) =>
+            {
+                ShowPot(menu);
+                return false;
+            },
+            after: (menu, _) =>
+            {
+                if (!menu.IsNone && Instance.Of(menu.Get("parent")) is { IsNone: false } fire && IsFire(fire))
+                    Opened(fire, new OpenContainer(menu));
+            });
         // A fire's cooking window: the cook itself (its user event 4 - what the window holds taken, the dish made
         // where it stood). What it did is said the same breath, not at the next look at the window: the host merges
         // it and says the fire whole, and the sooner the word is out the smaller the breath another cook of the same
@@ -565,6 +574,7 @@ public sealed class ChestSync
         foreach (string key in _inUse.Where(u => u.Value.Count == 0).Select(u => u.Key).ToArray())
             _inUse.Remove(key);
         TickStorage();
+        RepairPockets();
         string? place = OurPlayer.State()?.Place;
         var here = place == null
             ? new List<int>()
@@ -619,6 +629,19 @@ public sealed class ChestSync
                 Send(ChestKind.Closed, key, owed.Json, Session.Everyone, owed.Stamp);
             if (_owed.Count > 0)
                 _context.Log($"Containers here: {_owed.Count} close(s) of ours said again as players came together");
+            // (And every fire of the place, whole, as players come together: a client's fires are the host's word,
+            // and one coming into the place has only what its own saved state gave it - a pot saved empty, or
+            // numbers of another game's lists that the load takes out - till the host happens to open the fire.
+            // Said from the start, every pot stands as the host has it, and cooking needs no host's hand first.)
+            if (_session.Slot == 0 && here.Count > 0)
+                foreach (Instance fire in Instances.All(GameObjectId.o_campfire_parent)
+                    .Where(f => !f.Get("persistent").AsBool).Where(Shared).ToList())
+                {
+                    string fireKey = KeyOf(fire);
+                    _fireKeys.Add(fireKey);
+                    OpenContainer fireWindow = WindowOf(fireKey);
+                    SayFire(fireKey, FireWord(fire, fireWindow.Window.IsNone ? null : fireWindow));
+                }
         }
         else if (++_frame % Interval != 0)
             return;
@@ -1567,7 +1590,7 @@ public sealed class ChestSync
                 // one game keeps in its data where the other's save leaves it out - and goes, rather than standing
                 // on against what theirs made of it next: a cooked thing left raw, a salted thing left plain.)
                 else if (was != null && SlotAt(open, cell) is { } stale && Rolled(key).TryGetValue(cell, out string? own)
-                    && own == SlotJson(stale.Slot))
+                    && own != null && SlotJson(stale.Slot) is { } staleJson && SameItemForm(own, staleJson))
                 {
                     ItemDestroy(stale.Slot);
                     baseline.Remove(cell);
@@ -1597,7 +1620,8 @@ public sealed class ChestSync
                 // losing the cell, but lost, as a window state's is: gone, and theirs made - one copy, where making
                 // way would put a second of what theirs replaced in our pockets. A cook's word for the cell says the
                 // raw thing became what theirs holds; the raw thing here is the word, not a keeping of ours.)
-                if (Rolled(key).TryGetValue(standingCell, out string? word) && word == SlotJson(standing.Slot))
+                if (Rolled(key).TryGetValue(standingCell, out string? word) && word != null
+                    && SlotJson(standing.Slot) is { } standingJson && SameItemForm(word, standingJson))
                 {
                     ItemDestroy(standing.Slot);
                     baseline.Remove(standingCell);
@@ -1840,7 +1864,7 @@ public sealed class ChestSync
                 var mineNow = now.FirstOrDefault(n => n.Cell == cell);
                 phantom = mineNow.Json != null
                     && _rolled.TryGetValue(key, out var rolled) && rolled.TryGetValue(cell, out string? was)
-                    && was == mineNow.Json;
+                    && was != null && SameItemForm(was, mineNow.Json);
                 if (phantom)
                 {
                     ItemDestroy(ours.Slot);
@@ -1977,6 +2001,17 @@ public sealed class ChestSync
                 _tabLast[n - 1] = TabJson(list) ?? json;
             }
             finally { given.Destroy(); }
+        }
+        // (A fire's window took the host's word: the pot it brought is shown as the game shows one it opened with -
+        // the fire's look and the menu's have_pot, set by the game from the pot the fire had then, before the word
+        // made it stand here.)
+        if (IsFireKey(key) && FireAt(key) is { IsNone: false } shown)
+        {
+            bool pot = HasPot(open);
+            if (pot)
+                SetFireLook(shown, 0);
+            if (open.Window.Exists && !open.Window.Get("is_static_pot").AsBool)
+                open.Window.Set("have_pot", pot);
         }
         RepairCells(key, open);
     }
@@ -2164,6 +2199,77 @@ public sealed class ChestSync
     // reads alike across the two forms).
     private static bool SameItem(JsonArray a, JsonArray b)
         => NameOf(a) == NameOf(b) && ChargeOf(a) == ChargeOf(b) && StackOf(a) == StackOf(b);
+
+    // Two tellings of one item in the two forms (see SameItem), with the same data aside from the look in
+    // the data (i_index) and the name every save leaves out (Name), told or not told. The
+    // look is the one telling that moves under an item nobody touched: the game's Step re-derives it from
+    // the item's duration tier at every frame, against the index shift the container's own loader never
+    // restores, so a piece of equipment loaded from a loot list reads otherwise a few frames after the
+    // window opened than it read as it opened - by nobody's hand of ours, and still the cell's rolled word.
+    // A thing of another kind's data, or the same kind changed (a cook's, a repair's), reads otherwise
+    // here too, so what stands is no word of the cell's to lose on this alone.
+    private static bool SameItemForm(string a, string b)
+    {
+        if (a == b)
+            return true;
+        try
+        {
+            if (JsonNode.Parse(a) is not JsonArray x || JsonNode.Parse(b) is not JsonArray y || !SameItem(x, y))
+                return false;
+            JsonObject? dx = x.Count > 1 ? x[1] as JsonObject : null;
+            JsonObject? dy = y.Count > 1 ? y[1] as JsonObject : null;
+            if (dx is null || dy is null)
+                return dx is null && dy is null;
+            foreach (var (k, v) in dx)
+            {
+                if (k is "i_index" or "Name")
+                    continue;
+                if (!dy.TryGetPropertyValue(k, out JsonNode? w) || !JsonSame(v, w))
+                    return false;
+            }
+            foreach (var (k, _) in dy)
+            {
+                if (k is "i_index" or "Name")
+                    continue;
+                if (!dx.ContainsKey(k))
+                    return false;
+            }
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // Two tellings of one value: the same kind, a number by its value (the two forms write a whole number
+    // now as 1, now as 1.0), an object by its keys whatever their telling order.
+    private static bool JsonSame(JsonNode? a, JsonNode? b)
+    {
+        if (a is null || b is null)
+            return a is null && b is null;
+        if (a is JsonObject oa && b is JsonObject ob)
+        {
+            if (oa.Count != ob.Count)
+                return false;
+            foreach (var (k, v) in oa)
+                if (!ob.TryGetPropertyValue(k, out JsonNode? w) || !JsonSame(v, w))
+                    return false;
+            return true;
+        }
+        if (a is JsonArray aa && b is JsonArray ab)
+        {
+            if (aa.Count != ab.Count)
+                return false;
+            for (int i = 0; i < aa.Count; i++)
+                if (!JsonSame(aa[i], ab[i]))
+                    return false;
+            return true;
+        }
+        if (a.GetValueKind() == JsonValueKind.Number && b.GetValueKind() == JsonValueKind.Number)
+            return a.GetValue<double>() == b.GetValue<double>();
+        return a.GetValueKind() == b.GetValueKind() && a.ToJsonString() == b.ToJsonString();
+    }
 
     // The first cell of a window that stands empty (none: -1) - where a word's placeless thing goes. Empty
     // means no thing anchored there and no bigger thing's covered cells over it: a covered cell asked for
@@ -2715,6 +2821,13 @@ public sealed class ChestSync
             _context.Log($"Containers here: couldn't make {KeyOf(fire)} as the host has it");
             return false;
         }
+        // (The items the game's loading made are lists of ours, held in the pot by their numbers - not owned by
+        // it. Marked as the game's own save of a pot marks them, so the pot keeps them as the items they are when
+        // it's written into a save, and a room change doesn't leave it holding numbers of nothing.)
+        if (FireList(fire) is { } pot)
+            for (int i = 0; i < pot.Count; i++)
+                if (!pot.IsList(i) && !pot.IsMap(i) && DsList.From(pot[i]) is { Exists: true })
+                    Game.CallBuiltin("ds_list_mark_as_list", pot.Id, i);
         SetFireLook(fire, state["look"]?.GetValue<int>() ?? -1);
         SetFireLit(fire, state["lit"]?.GetValue<bool>() ?? false);
         return true;
@@ -2742,6 +2855,40 @@ public sealed class ChestSync
         if (!lit)
             fire["image_index"] = 0;
     }
+
+    // The pot a fire's dish of it holds shown before its cooking menu reads it: the menu sets have_pot from which
+    // of the fire's looks it has (o_craftingFoodMenu's user event 1), and the fire's own alarm that does that runs
+    // at its creation - before a saved pot is loaded into it, in a room coming back. A client's fire is the host's
+    // by word alone, so nothing else would ever put the look right: the pot in the pot list, the fire drawn without
+    // it, and no dish cooked with it till the host happens to open the fire.
+    private static void ShowPot(Instance menu)
+    {
+        if (menu.IsNone || Instance.Of(menu.Get("parent")) is not { IsNone: false } fire || !IsFire(fire))
+            return;
+        if (PotLook(fire) != 0 && HasPot(fire))
+            SetFireLook(fire, 0);
+    }
+
+    // Whether a fire's pot holds a pot - the items a cooking window loads, o_inv_pot and its kinds (as the game's
+    // own alarm asks it).
+    private static bool HasPot(Instance fire)
+    {
+        if (FireList(fire) is not { } pot)
+            return false;
+        for (int i = 0; i < pot.Count; i++)
+            if (DsList.From(pot[i]) is { Exists: true } item && item.Count > 0)
+                if (item[0] is { Kind: GmKind.String } name
+                    && (name.AsString == "o_inv_pot" || name.AsString.StartsWith("o_inv_pot_", StringComparison.Ordinal)))
+                    return true;
+        return false;
+    }
+
+    // Whether a window's items hold a pot (the saved item's own name, as the game's alarm reads it).
+    private static bool HasPot(OpenContainer open)
+        => WindowItems(open).Any(item =>
+            JsonNode.Parse(item.Json) is JsonArray entry && entry.Count > 0
+            && entry[0] is JsonValue value && value.TryGetValue(out string name)
+            && (name == "o_inv_pot" || name.StartsWith("o_inv_pot_", StringComparison.Ordinal)));
 
     // ---- network ----
 
@@ -3287,6 +3434,83 @@ public sealed class ChestSync
         }
         if (repaired > 0)
             _context.Log($"Containers here: {key} - {repaired} cell(s) read as gone or empty under what stands there, put right");
+    }
+
+    // The pockets' main grid, said again from the items standing in it, as RepairCells does a container
+    // window: a cell of the grid can be left reading as a thing that's gone - occupied, showing empty,
+    // nothing put in, moved or taken from it - when an item is picked up out of the pockets at a measure
+    // other than the one it was laid there at (its cells untold at the smaller measure), or taken off the
+    // player by a word from another game (Revert, a refused put's answer) with its cells untold no better.
+    // Left alone it stands: the empty cell takes nothing, however often it is asked. Only the grid itself
+    // is put right - the equipment slots beside it are not its cells, and a worn thing's cell is an
+    // equipment slot's, not the grid's to clear under it. Throttled: the look is a few times a second,
+    // and a cell put right here is right until the next move makes another.
+    private void RepairPockets()
+    {
+        if (!Gm.InGame || Rooms.IsChanging)
+            return;
+        long now = Environment.TickCount64;
+        if (now - _pocketsRepairedAt < 100)
+            return;
+        _pocketsRepairedAt = now;
+        Instance owner = Inventory.Owner;
+        if (owner.IsNone)
+            return;
+        Instance main = Instance.Of(owner.Get("cellsContainer"));
+        if (main.IsNone || DsList.From(main.Get("guiChildrenList")) is not { } cells)
+            return;
+        var standing = new List<(double Id, int Column, int Row, int Wide, int Tall)>();
+        foreach (InventoryItem item in Inventory.Items())
+        {
+            Instance slot = item.Slot;
+            if (!slot.Exists || slot.Get("select").AsBool || CellKey(slot) is null)
+                continue;
+            Instance anchor = Instance.Of(slot.Get("guiParent"));
+            if (anchor.IsNone || !Instance.Of(anchor.Get("guiParent")).Equals(main)
+                || slot.Get("id") is not { Kind: GmKind.Real } own)
+                continue;
+            int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
+            standing.Add((own.AsReal, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
+                wide < 1 ? 1 : wide, tall < 1 ? 1 : tall));
+        }
+        int repaired = 0;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            GmValue found = cells[i];
+            if (found.Kind != GmKind.Real || found.AsReal < 0)
+                continue;
+            Instance cell = Instance.Of(found);
+            if (cell.IsNone || !cell.Exists || cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+                continue;
+            int column = cell.Get("column").AsInt, row = cell.Get("row").AsInt;
+            double? covering = null;
+            foreach (var (id, atColumn, atRow, wide, tall) in standing)
+            {
+                if (column < atColumn || column >= atColumn + wide || row < atRow || row >= atRow + tall)
+                    continue;
+                if (id == mark.AsReal)
+                {
+                    covering = id;
+                    break;                              // (the thing it already says stands here: kept)
+                }
+                covering ??= id;
+            }
+            if (covering is { } over)
+            {
+                if (mark.AsReal != over)
+                {
+                    cell["itemID"] = over;
+                    repaired++;
+                }
+            }
+            else if (mark.AsReal != -4)
+            {
+                cell["itemID"] = -4;
+                repaired++;
+            }
+        }
+        if (repaired > 0)
+            _context.Log($"Containers here: {repaired} pockets cell(s) read as gone or empty under what stands there, put right");
     }
 
     // Where an item lies in the window (or the pockets) that holds it, as the game addresses its cells: its cell's

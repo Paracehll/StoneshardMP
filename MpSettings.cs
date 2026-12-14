@@ -109,6 +109,11 @@ public sealed class MpSettings
     // hurried somewhere - and the host's word (ServerSettings): the session's phases are everyone's.
     public ToggleSetting DotForcesTurns { get; }
 
+    // How long (in seconds) a player in a shared round may go without acting before the round's owner skips
+    // them (TurnRounds), so nobody holds a round up for good; 30, the default it always was. -1 never skips
+    // anyone - the round waits however long the player takes. The host's word (ServerSettings).
+    public NumberSetting TurnTimeout { get; }
+
     // How much of what players sense is shared (SenseSync), the host's word (ServerSettings): none; or partial - the
     // game's own "?" over an enemy only another player sees or hears. (ChoiceSetting saves by the option's text, so a
     // language change gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial.)
@@ -218,6 +223,7 @@ public sealed class MpSettings
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
+        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 30, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
         // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
@@ -266,6 +272,7 @@ public sealed class MpSettings
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
+        _byKey["turnTimeout"] = TurnTimeout;
         _byKey["dayLength"] = DayLength;
         _byKey["statusLength"] = StatusLength;
         _byKey["turnMultiplier"] = TurnMultiplier;

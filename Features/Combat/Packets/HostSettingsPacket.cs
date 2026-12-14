@@ -13,13 +13,15 @@ namespace StoneshardMP.Features.Combat;
 // length", "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
 // players in the world now - or 1 manual, the lengths as they stand), how much of what players sense is
 // shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), whether a bed only
-// takes the host's sleep ("Only the host can sleep"), and how much of a settlement's folk is simulated at
-// once ("NPC simulation": 0.1-1.0, 1.0 all of them - the game's own way). All are the server's to
+// takes the host's sleep ("Only the host can sleep"), how much of a settlement's folk is simulated at
+// once ("NPC simulation": 0.1-1.0, 1.0 all of them - the game's own way), and how long (in seconds) a
+// player in a shared round may go without acting before they're skipped (-1: never; "Turn timeout").
+// All are the server's to
 // set, so every game runs them as the host has them; the host sends this when a setting changes and to each
 // player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(int AllowTeamkill,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
-    int TurnMultiplier, int SharedIntel, bool HostOnlySleep, float NpcSimulation) : IPacket
+    int TurnMultiplier, int SharedIntel, bool HostOnlySleep, float NpcSimulation, int TurnTimeout) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -37,6 +39,7 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         writer.Write(SharedIntel);
         writer.Write(HostOnlySleep);
         writer.Write(NpcSimulation);
+        writer.Write(TurnTimeout);
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
@@ -49,5 +52,6 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         TurnMultiplier: reader.ReadInt32(),
         SharedIntel: reader.ReadInt32(),
         HostOnlySleep: reader.ReadBoolean(),
-        NpcSimulation: reader.ReadSingle());
+        NpcSimulation: reader.ReadSingle(),
+        TurnTimeout: reader.ReadInt32());
 }

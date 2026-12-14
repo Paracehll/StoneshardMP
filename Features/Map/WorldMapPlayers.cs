@@ -305,9 +305,13 @@ public sealed class WorldMapPlayers
     {
         if (!_settings.ShowNames.Value || (NameplateMode)_settings.NameplateEnabled.Value != NameplateMode.Always)
             return;
-        string plate = mark.Get("mp_name").AsString;
-        if (plate.Length == 0)
+        // Its name, if it has one yet: a mark is drawn before any name is put on it (our own, before we've a map
+        // cell to say), and AsString of an undefined value is the word "undefined" - no name to draw. The plate
+        // stays hidden till one is (each mark's is set as its cell is arranged).
+        GmValue named = mark.Get("mp_name");
+        if (named.Kind != GmKind.String || named.AsString.Length == 0)
             return;
+        string plate = named.AsString;
         double size = _settings.NameplateSize.Value;
         double x = mark.Get("x").AsReal + _settings.NameplateOffsetX.Value;
         double y = mark.Get("y").AsReal - 12 + _settings.NameplateOffsetY.Value;

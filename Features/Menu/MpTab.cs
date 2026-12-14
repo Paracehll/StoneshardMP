@@ -34,6 +34,7 @@ public sealed class MpTab : UIScrollArea
             // world
             "npcSimulation",
             // turn
+            "turnTimeout",
             "itemRetention",
             "turnMultiplier",
             "dayLength",

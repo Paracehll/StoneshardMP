@@ -70,6 +70,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
+    private ShrineSync _shrines = null!;
     private CartRide _cartRide = null!;
     private LuteSync _lute = null!;
     private SoundSync _sounds = null!;
@@ -126,13 +127,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
-        // "Status effects force turns", the two lengths and their mode (automatic by the players now, or manual),
+        // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
         // how much of what players sense is shared, and whether only the host may sleep, are the server's to set,
         // and every game runs them as the host has them - the host's word put into the settings themselves as
         // it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.ContainerMutex, settings.ItemRetention,
-            settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
+            settings.DotForcesTurns, settings.TurnTimeout, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
             settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
@@ -188,7 +189,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // fire, or - the host's "Status effects force turns" - worn by a status effect that burns turns), with their
         // turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot),
-            () => _serverRules.DotForcesTurns);
+            () => _serverRules.DotForcesTurns, () => _serverRules.TurnTimeout);
         // Looking at a unit or another player is not an action: Explore still opens while another player has the turn.
         new InspectInRound(context, _rounds, _players);
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
@@ -213,6 +214,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
+        // draws its own race's in the camp (a client asks the host for them).
+        _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along. A coachman's paid ride: the players around its
         // rider ride along in the dark, and come out where it arrives.
         new CartTravel(context, _session, () => _join.InSharedWorld);
@@ -394,6 +398,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _summons.Clear();
         _sounds.Clear();
         _caravan.Clear();
+        _shrines.Clear();
         _cartRide.Clear();
         _merchants.Clear();
         _npcData.Clear();
@@ -456,6 +461,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "recipes", _recipes.Tick);
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
+            Profiler.Measure(_context, "shrines", _shrines.Tick);
             Profiler.Measure(_context, "cart ride", _cartRide.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
             Profiler.Measure(_context, "sounds", _sounds.Tick);

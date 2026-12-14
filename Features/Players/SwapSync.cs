@@ -72,10 +72,13 @@ public sealed class SwapSync
             || CanSwap(slot) is not { } swap)
             return;
         var (me, mine, theirs) = swap;
-        // (The game's o_context_button, case "Swap": onto the cell they're on, then the turn where turns are counted.)
+        // (The game's o_context_button, case "Swap": onto the cell they're on, then the turn where turns are counted -
+        // run as our player: scr_global_turn starts by asking scr_is_cutscene, which reads the running instance's
+        // object_index, and with none the game stops. The game's own swap runs it from the menu's button, an
+        // instance all the same.)
         Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
         if (Game.Global["floor_counter"].AsInt > 0)
-            Game.CallScript("scr_allturn", default);
+            Game.CallScript("scr_allturn", me);
         _session.Send(new SwapPacket(OurPlayer.Place ?? "", (short)mine.X, (short)mine.Y), slot);
         _context.Log($"Swapped places with {NameOf(slot)}");
     }

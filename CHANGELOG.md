@@ -12,6 +12,37 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: swapping places with another player crashed the game.** The swap moved us onto their cell, then
+  ran the world turn it costs as no instance at all (`Game.CallScript("scr_allturn", default)`). A turn
+  begins by asking whether a cutscene is on (`scr_is_cutscene`), and that reads the running instance's
+  `object_index` - with none, the game stops (an access violation, on a dungeon floor where turns are
+  counted). It now runs as our player, as the game's own swap runs it from its menu button, and as
+  StoneForge's own turn passing does (SwapSync).
+- **New setting: "Turn timeout" (30 s by default; -1 never skips).** How long a player in a shared round may
+  go without acting before the round's owner skips them, so nobody holds a round up for good - the 30 s that
+  was always built in, now the host's to set (ServerSettings, on the MP tab's Server section) and carried in
+  the host's rules packet like the other rules. At -1 nobody is ever skipped: the round waits however long
+  the player takes. Protocol 5008, so every player needs this version.
+- **Fixed: what an unexpected disconnect left behind is swept up.** A player leaving removes their
+  stand-in at once - its view, its sprites, and every copy of the unit out of the world's grids,
+  turns and effects - but a removal that couldn't finish left it for good: the game busy with a room
+  change, a game call that threw halfway, or a player already dropped from the session before the
+  mod heard they'd left. Over a session of crashes and reconnects those piled up as stand-ins with
+  no player behind them. Now, every couple of seconds, a stand-in whose slot has no player left (a
+  duplicate stranded off screen, or one made without its slot set, included) is taken out as a
+  leaving player's is, and a view of a player no longer in the session goes with it. A summon's
+  stand-in is its own sync's, untouched.
+- **New: the caravan's prayer altars are shared, and each player sees their own race's.** The camp's three shrines -
+  the human's praying spot, the elf's meditation spot, the dwarf's offering spot - are built by the caravan's
+  upgrades, and the camp drew only the first one open, human before dwarf before elf: an elf at a camp with a human
+  shrine had no elf's altar to pray at. The host now keeps which of the three are built as three bits, sends them as
+  they change, and answers a client that asks for them; each game builds the camp with its own race's altar when that
+  one is built, and with the game's own choice otherwise (ShrineSync). Protocol 5007, so every player needs this
+  version.
+
+- **Fixed: a world map player marker's nameplate could read "undefined".** A mark is drawn before any name is put
+  on it (our own player mark, before we've a map cell to say) - and an undefined name read as text is the word
+  "undefined". The plate now draws only a real name, and stays hidden till the mark has one.
 - **New setting: "Show player skill cooldowns" (on by default).** Under a party frame's status effects, a row
   now shows that player's skills still on cooldown, only cooling ones: the skill frame, the skill's sprite
   greyed and the turns left over it, at the status effects' half size and in their very columns (the same

@@ -12,6 +12,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: enemies let out by a follower's own game stood there alone** - a deathstinger hive's hornets (its
+  copy's defenders) showed on the client that let them out, and nowhere else: the owner's hive never had
+  them, and no change ever took the client's away (only a full roster's tidy does). A unit our game lets out
+  on a copy is now told to the place's owner, which makes it there as the game makes its own; its roster
+  binds ours to it (AreaUnits). Protocol 5012, so every player needs this version.
+- **Fixed: after loading a save, a client's area music could stay the dungeon's** - the music controller
+  (re-made by the load, or carried over from the game before it) kept the last area's place type and its
+  music still playing into the open (the same missed room-entry update as the light actualize on landing).
+  On landing the controller is asked its room-start update again, with the stop an area change asks for, so
+  the area put in is the one heard (JoinManager).
 - **Fixed: moving a thing in a client's own windows (a backpack, a bag) could leave ghost cells where it had
   stood - occupied, nothing put in, moved or taken from them, and the sort would not clear them.** A thing
   picked up at a measure other than the one it was laid there at (its look settling after it was put in, as a

@@ -17,7 +17,9 @@ namespace StoneshardMP.Features.Areas;
 // follower that has no roster to go on asks for the whole of it (UnitsResyncPacket), and gets the full roster
 // (AreaUnitsPacket) once; from then on only the changes travel. Each of the owner's units a follower binds to its
 // twin here or makes, kept as the owner has it (cell, health, state, animation, the effects and skill cooldowns on
-// it), its own AI off, and anything the owner doesn't have removed. A copy has no turns of its own to tick a
+// it), its own AI off, and anything the owner doesn't have removed. A unit our own game lets out on a copy (a
+// hive's defenders, hatched, summoned by a death) the owner hasn't got is told to it (SpawnUnitPacket), which
+// makes it there as the game makes its own - left alone it stood here only, fought by nobody else. A copy has no turns of its own to tick a
 // cooldown down, so the icon over a skill would show the count it was made with, or one that never went down. What
 // a follower's own actions do to its copies - a knockback, a stun - goes to the owner (CombatSync), which does it to
 // the real ones: until the roster has caught up with it (Moved, EffectsChanged - a moment), the copy isn't put back
@@ -96,6 +98,9 @@ public sealed class AreaUnits
     private const long CatchUpMs = 1500;
     private readonly Dictionary<Instance, (Cell Cell, long Until)> _movedByUs = new();
     private readonly Dictionary<Instance, long> _effectsByUs = new();
+    // Follower: the units here at the last look - one made since (our own logic on a copy letting one out) isn't
+    // the owner's, and is told to it (LocalSpawns) rather than standing here alone.
+    private readonly HashSet<Instance> _localUnits = new();
     // Owner: units that stepped under their own power (scr_turn) since their entry was last built - carried as
     // "stepped" on the next entry, so a follower replays its attack of opportunity only for a unit's own step.
     // A displacement that took no step (a knockback, a pull, a teleport - scr_change_coordinat) provokes none,
@@ -134,6 +139,7 @@ public sealed class AreaUnits
         session.On<AreaUnitsPacket>(Receive);
         session.On<AreaUnitsDeltaPacket>(ReceiveDelta);
         session.On<UnitsResyncPacket>(ReceiveResync);
+        session.On<SpawnUnitPacket>(ReceiveSpawn);
         ownership.Changed += RoleChanged;
         // A room's end, before the game tears its instances down: the units we stream - ours (the owner's) and the
         // copies (a follower's) - removed quietly, their Destroy events skipped. The destruction's cascade ran the
@@ -247,6 +253,7 @@ public sealed class AreaUnits
         _sentUnits.Clear();
         _needsFull.Clear();
         _followers.Clear();
+        _localUnits.Clear();
         _seen.Clear();
         _changed.Clear();
         _removedIds.Clear();
@@ -340,6 +347,8 @@ public sealed class AreaUnits
             // before it knew it runs this place, or our place's word may have been stale when its roster came.
             // The owner sends only changes now - without the ask again, we'd wait for ever.)
             AskForRoster();
+        if (_ownership.Role == AreaRole.Follower && _session.Connected && Gm.InGame && _frame % 6 == 0)
+            LocalSpawns();
         if (!_session.Connected || !Gm.InGame || _ownership.Role != AreaRole.Owner || _ownership.Place is not { } place
             || _frame % 6 != 0)
             return;
@@ -396,6 +405,57 @@ public sealed class AreaUnits
         if (_ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place)
             return;
         _needsFull.Add(sender.Slot);
+    }
+
+    // Follower: a unit our own game let out since the last look - a copy's passive skill (a hive's defenders),
+    // an egg hatching, a death's making - that the owner hasn't got: told to the owner, which makes it there
+    // as the game makes its own (ReceiveSpawn); its roster then binds ours to it, and it stands in every game
+    // as one unit. Only once a full roster is in (till then what stands here is the room's own making, twin to
+    // the owner's, not a spawn to tell of), and never a copy (bound, or ever bound), a summon or a camp person.
+    private void LocalSpawns()
+    {
+        var current = Instances.All(GameObjectId.o_enemy).Select(u => u.Persist()).ToHashSet();
+        var fresh = current.Where(u => !_localUnits.Contains(u)).ToList();
+        _localUnits.Clear();
+        _localUnits.UnionWith(current);
+        if (!_hasFull || _roster != null || _waiting != null || _ownership.Place is not { } place
+            || OurPlayer.State()?.Place != place)
+            return;
+        int playerObject = _playerObject();
+        int sent = 0;
+        foreach (Instance unit in fresh)
+        {
+            if (!unit.Exists || _bound.Values.Contains(unit) || _everBound.Contains(unit))
+                continue;
+            int obj = ObjectOf(unit);
+            if (obj == playerObject || SummonSync.IsOurs(unit) || SummonSync.IsPlayers(unit) || IsCampPerson(unit))
+                continue;
+            var cell = Units.CellOf(unit);
+            _session.Send(new SpawnUnitPacket(place, Gm.ObjectGetName(obj), cell.X, cell.Y), _ownership.Owner);
+            sent++;
+        }
+        if (sent > 0)
+            _context.Log($"Units here our game let out alone: {sent} told to the place's owner to make");
+    }
+
+    // Owner: a follower's game let a unit out alone - made here as the game makes its own, at the cell it told:
+    // the roster sends it as any unit of ours, and the follower's binds to it there. Already here (the place's
+    // own logic reached it first): left, its roster binds the follower's twin.
+    private void ReceiveSpawn(RemotePlayer sender, SpawnUnitPacket packet)
+    {
+        if (_ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place || !_ownership.Others.Contains(sender.Slot)
+            || !Gm.InstanceExists(GameObjectId.o_player) || Rooms.IsChanging)
+            return;
+        int obj = Gm.AssetGetIndex(packet.Object);
+        if (obj < 0 || !Game.CallBuiltin("object_exists", obj).AsBool
+            || (obj != (int)GameObjectId.o_enemy && !Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_enemy)))
+            return;
+        var cell = new Cell(packet.CellX, packet.CellY);
+        if (Instances.All(GameObjectId.o_enemy).Any(u => ObjectOf(u) == obj && Units.CellOf(u) == cell))
+            return;
+        Instance made = Instance.Of(Game.CallScript("scr_enemy_create", default, cell.X * 26 + 13.0, cell.Y * 26 + 13.0, obj, true, true));
+        if (!made.IsNone && made.Exists)
+            _context.Log($"A unit made as another game had it: {packet.Object} at {cell.X},{cell.Y} - its roster will bind theirs to it");
     }
 
     // Follower: the owner is asked for its whole roster. The changes only go on a roster - without one behind
@@ -474,6 +534,7 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _localUnits.Clear();
         _stepped.Clear();
         _hasFull = false;
         _pendingDeltas.Clear();
@@ -501,6 +562,7 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _localUnits.Clear();
         _stepped.Clear();
         _sentUnits.Clear();
         _needsFull.Clear();

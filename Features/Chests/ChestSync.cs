@@ -48,17 +48,23 @@ namespace StoneshardMP.Features.Chests;
 // - One just opening it that another has open asks for what's in theirs (WindowRequest) and takes it as it comes
 //   (WindowState): what was done to it since it last closed never reached the newcomer, whose window was rolled from
 //   the container as its loot_list had it.
-// - One roll of a dungeon chest's loot: the roll reads the floor counter (scr_loot_from_tables), which is each
-//   game's own, so two games' first rolls of one chest disagree - each player carrying their own roll away is the
-//   loot in two. Whoever first opens one nobody has opened claims the roll from the host (RollRequest) and, granted
-//   (RollGranted), rolls it in their own game as the game opens it, saying what the window opened with back to the
-//   host (RollResult); the host takes the first roll said for it - the claim gone stale, a roll said by another
-//   hand is answered with the taken one - as the one roll of the chest, made its own and said to everyone
-//   (Contents). A second first open in the same breath never rolls: stopped where it stands, it opens only on the
-//   taken roll, so no two games ever look in on different loots - and no game of another's has to make the roll (a
-//   window of its own here, with all that opening one here does). One the host never grants or takes is given up
-//   on and opens here after a moment, its roll said to the host as any open's is, for the host to take if none was
-//   taken yet. (In areas the roll comes from the tile's containersSeed - the same in every game - and opens as ever.)
+// - One roll of a loot container's first opening, in the wilds and in dungeons alike: the roll is each game's own
+//   either way (a dungeon's reads the floor counter, which is each game's own; an area's reads the tile's
+//   containersSeed, which is not the same word in every game once a tile has respawned, or has not travelled to
+//   the game standing on it), so two games' first rolls of one chest disagree - each player carrying their own
+//   roll away is the loot in two. Whoever first opens one nobody has opened claims the roll from the host
+//   (RollRequest) and, granted (RollGranted), rolls it in their own game as the game opens it, saying what the
+//   window opened with back to the host (RollResult); the host takes the first roll said for it - the claim gone
+//   stale, a roll said by another hand is answered with the taken one - as the one roll of the chest, made its
+//   own and said to everyone (Contents): the first opener's roll is the one loot. A second first open in the same
+//   breath never rolls: stopped where it stands, it opens only on the taken roll; a later first open claims it
+//   anew and is answered with it (the host's own first open makes the taken roll its container's first, rather
+//   than rolling a second loot beside it); and a window opened in the same breath, still standing exactly as it
+//   rolled, takes the taken roll into it in place of its own. So no two games ever look in on different loots -
+//   and no game of another's has to make the roll (a window of its own here, with all that opening one here does).
+//   One the host never grants or takes is given up on and opens here after a moment, its roll said to the host as
+//   any open's is, for the host to take if none was taken yet. An opener with no other player in the session rolls
+//   alone, as ever - its roll still goes to the host, for whoever comes to the chest after.
 // - A chest's kind keeps its open look while another player has it open (its open frame held, its opening and
 //   closing frames run as the game's own Step runs them - which reads only whether a window of its stands here,
 //   so without this ours reads shut however long they look in it).
@@ -173,7 +179,7 @@ public sealed class ChestSync
     private readonly Dictionary<string, long> _held = new();
     private readonly Dictionary<string, (string Json, long Stamp)> _owed = new();
     private readonly HashSet<string> _awaiting = new();
-    // A dungeon chest whose roll we claimed from the host (a first open of one nobody has opened), and when we
+    // A loot container whose roll we claimed from the host (a first open of one nobody has opened), and when we
     // asked: our game's open is skipped while we wait - for the grant, or for the taken roll another's claim
     // produced - no roll of ours, no window. Granted, we roll it in our own game and say what the window opened
     // with to the host (RollResult, at the open - a claim's capture, pending till the window reads whole, or
@@ -273,8 +279,9 @@ public sealed class ChestSync
         Containers.OnOpened(context, open => Opened(open.Container, open));
         Containers.OnClosed(context, Closed);
         // Opening a container (its user event 3: its loot rolled the first time, its window made): not one another
-        // player has open (the mutex lock, the host's word), and in a dungeon not one nobody has opened - that
-        // first roll is the place owner's to make (RollBeforeOpen). The containers whose opening is their own user
+        // player has open (the mutex lock, the host's word), and not one nobody has opened - that first roll is
+        // one roll for everyone, claimed from the host and made by whoever is granted it (RollBeforeOpen). The
+        // containers whose opening is their own user
         // event 3: the two kinds (c_container - barrels, tombs, corpses...; c_abstract_chest - chests), and those
         // of theirs with their own that doesn't call their kind's (their own loot).
         foreach (string obj in OpenEvents)
@@ -630,6 +637,22 @@ public sealed class ChestSync
                 Send(ChestKind.Closed, key, owed.Json, Session.Everyone, owed.Stamp);
             if (_owed.Count > 0)
                 _context.Log($"Containers here: {_owed.Count} close(s) of ours said again as players came together");
+            // (And the taken rolls of this place the host took while it was elsewhere - a first open made by a
+            // player in a place we had not come to: made ours here as we come to it - shut, or open and still as
+            // it rolled - so the place's save keeps the one loot, and our own first open of the chest lays it
+            // out. Only where nothing newer is held: a close since stands over the roll, as everywhere.)
+            if (_session.Slot == 0)
+            {
+                string prefix = RollKey(_place, "");
+                foreach (var (id, taken) in _rollCanonical)
+                {
+                    if (!id.StartsWith(prefix, StringComparison.Ordinal))
+                        continue;
+                    string key = id[prefix.Length..];
+                    if (taken.Stamp > Held(key))
+                        TakeContents(key, taken.Json, taken.Stamp, false, "the taken roll", 0);
+                }
+            }
             // (And every fire of the place, whole, as players come together: a client's fires are the host's word,
             // and one coming into the place has only what its own saved state gave it - a pot saved empty, or
             // numbers of another game's lists that the load takes out - till the host happens to open the fire.
@@ -738,13 +761,14 @@ public sealed class ChestSync
         if (_place == null || container.IsNone || !Shared(container))
             return;
         string key = KeyOf(container);
-        // (A dungeon chest's first open here - claimed by us, given up on, or let through because nobody was here
-        // to claim it with: what the window opened with is the roll to say to the host, taken below once the
-        // window reads whole - the host takes the first roll said for a chest as its one roll (AcceptRollResult).)
+        // (A loot container's first open here - claimed by us, given up on, or let through with no other player in
+        // the session to claim it with: what the window opened with is the roll to say to the host, taken below
+        // once the window reads whole - the host takes the first roll said for a container as its one roll
+        // (AcceptRollResult), whenever and by whoever it was said, so every later open lays out that loot.)
         bool claimedRoll = _rollClaimed.Remove(key);
         bool givenUpRoll = _rollGivenUp.Remove(key);
         bool capture = (claimedRoll || givenUpRoll || !_held.ContainsKey(key))
-            && !IsFire(container) && StashTabOf(key) is not > 0 && Game.Global["floor_counter"].AsReal > 0;
+            && !IsFire(container) && StashTabOf(key) is not > 0;
         if (capture)
             _rollCapturePending.Add(key);
         SendPlain(ChestKind.Opened, key);
@@ -831,10 +855,11 @@ public sealed class ChestSync
         return true;
     }
 
-    // Before a container opens in a dungeon we share: if nobody has opened it yet - no one at it, no news of it held,
+    // Before a container opens in a place we share: if nobody has opened it yet - no one at it, no news of it held,
     // the game itself never has - its first roll is one roll for everyone, claimed from the host (RollRequest) and
     // made by whoever is granted it in their own game (RollGranted, then the game's own open - RollOpenTick):
-    // the roll reads the floor counter (scr_loot_from_tables), which is each game's own, so a roll of our own
+    // the roll is each game's own in the wilds (the tile's containersSeed is not the same word in every game)
+    // as in dungeons (the floor counter scr_loot_from_tables reads is each game's own), so a roll of our own
     // where one shared roll ought to be would be a loot of our own, and two first opens in one breath two loots
     // where each game saw its own. The game's own open is skipped (no roll, no window) while the claim is out -
     // granted, ours rolls here and says it to the host (CaptureRollResult); denied or still claimed by another, the
@@ -842,8 +867,7 @@ public sealed class ChestSync
     // its roll said to the host as any first open's is. True skips the game's own code.
     private bool RollBeforeOpen(Instance container)
     {
-        if (_applying || _place == null || container.IsNone || !Shared(container) || IsFire(container)
-            || Game.Global["floor_counter"].AsReal <= 0)
+        if (_applying || _place == null || container.IsNone || !Shared(container) || IsFire(container))
             return false;
         string key = KeyOf(container);
         long now = Environment.TickCount64;
@@ -857,14 +881,19 @@ public sealed class ChestSync
         if (Containers.HasBeenOpened(container) || _held.ContainsKey(key) || _pending.ContainsKey(key)
             || _awaiting.Contains(key) || (_inUse.TryGetValue(key, out var users) && users.Count > 0))
             return false;                               // (its loot is known already, or someone's at it)
-        if (!_session.Players.Any(p => p.Slot != _session.Slot && p.State?.Place == _place))
-            return false;                               // (nobody else here: the roll is ours alone, as ever)
+        if (!_session.Players.Any(p => p.Slot != _session.Slot))
+            return false;                               // (no other player in the session: the roll is ours alone, as ever)
         if (_session.Slot == 0)
         {
             // (We are the host: our claim is ours to grant - or to refuse, another's claim standing, and wait for
             // the roll it produces as any other asker waits.)
-            if (_rollCanonical.ContainsKey(RollKey(_place, key)))
-                return false;                           // (its one roll is taken: it opens as ever)
+            if (_rollCanonical.TryGetValue(RollKey(_place, key), out var taken))
+            {
+                // (Its one roll is taken - said by whoever first opened it, perhaps while we were elsewhere: made
+                // ours here first, so this open lays that loot out rather than rolling a second one beside it.)
+                TakeContents(key, taken.Json, taken.Stamp, false, "the taken roll", 0);
+                return false;
+            }
             if (!ArbiterClaim(_place, key, 0))
             {
                 _rollAsked[key] = now;
@@ -3118,8 +3147,11 @@ public sealed class ChestSync
 
     // News of a container's contents made true here: now, if it is on screen and shut here; else when it is
     // (kept). One open here takes a closer's state into its window instead (their closing is newer than what our
-    // window was rolled from); a taken roll said while ours is open is of their loot_list, older than our window,
-    // and only its stamp is taken. A chest whose taken roll this is opens in our hands (from _rollOpen).
+    // window was rolled from); a taken roll said while ours is open - their loot_list, older than our window's
+    // changes - is only its stamp taken, unless our window still stands exactly as it rolled: opened in the same
+    // breath as the first opener's, no hand of ours on it yet, the taken roll is the first roll and ours makes
+    // way for it in the window, so no game looks in on a second loot of its own. A chest whose taken roll this
+    // is opens in our hands (from _rollOpen).
     private void TakeContents(string key, string json, long stamp, bool snapshotIfOpen, string who, int? fromSlot)
     {
         Instance found = All().FirstOrDefault(c => KeyOf(c) == key);
@@ -3135,6 +3167,12 @@ public sealed class ChestSync
                 _context.Log($"Containers here: {key} is open here - {who}'s close taken into the window");
                 TakeSnapshot(key, json, who, fromSlot);
             }
+            else if (StillAsRolled(key))
+            {
+                _context.Log($"Containers here: {key} is open here as it rolled - {who}'s taken roll taken into the window");
+                TakeSnapshot(key, json, who, fromSlot);
+                _rollCapturePending.Remove(key);   // (our own roll of it is no longer ours to say: the taken one stands)
+            }
             _held[key] = Math.Max(Held(key), stamp);
             return;
         }
@@ -3147,6 +3185,22 @@ public sealed class ChestSync
         }
         else
             Keep(key, json, stamp);
+    }
+
+    // Whether our open window of a container stands exactly as it opened: every item in it the rolled word of its
+    // cell (the look in its telling aside), nothing taken from it or put in it by hand. A window nobody has
+    // touched yet - its first roll, still ours alone to lose.
+    private bool StillAsRolled(string key)
+    {
+        if (!_rolled.TryGetValue(key, out var rolled)
+            || (_takes.TryGetValue(key, out var takes) && takes.Count > 0))
+            return false;
+        OpenContainer open = WindowOf(key);
+        if (open.Window.IsNone)
+            return false;
+        var now = WindowItems(open);
+        return now.Count == rolled.Count
+            && now.All(n => rolled.TryGetValue(n.Cell, out string? was) && was != null && SameItemForm(was, n.Json));
     }
 
     // ---- the pieces ----

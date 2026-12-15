@@ -13,6 +13,8 @@ public sealed class ModContext
         Items = new ModItems(this);
         Buffs = new ModBuffs(this);
         Skills = new ModSkills(this);
+        UnitTypes = new ModUnitTypes(this);
+        Traders = new ModTraders(this);
         Objects = new GameObjects(this);
         Quests = new ModQuests(this);
         Contracts = new ModContracts(this);
@@ -25,6 +27,10 @@ public sealed class ModContext
     // Each mod's context by its ID (the latest: a reloaded mod's new one) - for what reaches StoneForge by ID alone.
     private static readonly Dictionary<string, ModContext> Live = new(StringComparer.OrdinalIgnoreCase);
     internal static ModContext? Find(string id) => Live.GetValueOrDefault(id);
+
+    /// <summary>A mod switched off (or failed to load): its context no longer found by its ID, so nothing reaches it
+    /// and it doesn't keep the mod's code loaded.</summary>
+    internal static void Forget(string id) => Live.Remove(id);
 
     /// <summary>Runs when one of this mod's handlers has thrown - the first time each one does (where it was: "Tick",
     /// "scr_effect_create (script after)"..., and what it threw). StoneForge has logged it and shown its error box
@@ -72,14 +78,24 @@ public sealed class ModContext
     /// <summary>Skill registration for this mod.</summary>
     public ModSkills Skills { get; }
 
+    /// <summary>The mod's kinds of unit - enemies, animals, NPCs (<see cref="ModEnemy"/>, <see cref="ModNpc"/>).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public ModUnitTypes UnitTypes { get; }
+
+    /// <summary>Traders: what they sell, their prices, what they buy, and the player's trades with them.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public ModTraders Traders { get; }
+
     /// <summary>The mod's own game objects (<see cref="GameObject"/>).</summary>
     public GameObjects Objects { get; }
 
     /// <summary>Custom saved quests owned by this mod.</summary>
     public ModQuests Quests { get; }
     /// <summary>Custom contracts owned by this mod.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public ModContracts Contracts { get; }
     /// <summary>Branching NPC conversations owned by this mod.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public ModDialogues Dialogues { get; }
 
     /// <summary>The other mods running now, to find one by its ID and use what it offers (<see cref="ModList"/>; its
@@ -104,6 +120,32 @@ public sealed class ModContext
         return ModContent.LoadSprite(Id, full, frames, xOrigin, yOrigin);
     }
 
+    /// <summary>Web requests - with the "network" permission (mod.json "permissions"), which the player allows.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public ModWeb Web => _web ??= new ModWeb(this);
+    private ModWeb? _web;
+
+    /// <summary>The clipboard's text - with the "clipboard" permission (mod.json "permissions").</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public ModClipboard Clipboard => _clipboard ??= new ModClipboard(this);
+    private ModClipboard? _clipboard;
+
+    /// <summary>Opens an http or https page in the player's browser - with the "browser" permission (mod.json
+    /// "permissions").</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public void OpenUrl(string url)
+    {
+        if (!Manifest.Has("browser"))
+            throw new UnauthorizedAccessException($"{Name} has no \"browser\" permission (mod.json \"permissions\": [\"browser\"])");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new ArgumentException("Only http and https addresses: " + url, nameof(url));
+        Game.CallBuiltinTrusted("url_open", default, default, uri.AbsoluteUri);
+    }
+
+    /// <summary>The game's own sprites replaced, the mod's sounds by name, its fonts (see <see cref="ModAssets"/>).</summary>
+    public ModAssets Assets => _assets ??= new ModAssets(this);
+    private ModAssets? _assets;
+
     /// <summary>Loads an OGG stream from Assets. Stops and releases it when the mod unloads. -1 if missing.</summary>
     public int LoadSound(string relativePath)
     {
@@ -122,8 +164,8 @@ public sealed class ModContext
             Hooks.Tickables.Add((Id, tickable));
     }
 
-    /// <summary>Stops ticking <paramref name="tickable"/>.</summary>
-    public void RemoveTickable(ITickable tickable) => Hooks.Tickables.RemoveAll(t => ReferenceEquals(t.Tickable, tickable));
+    /// <summary>Stops ticking <paramref name="tickable"/>, if this mod added it.</summary>
+    public void RemoveTickable(ITickable tickable) => Hooks.Tickables.RemoveAll(t => t.Mod == Id && ReferenceEquals(t.Tickable, tickable));
 
     // Every frame - for the loader's own parts (items, buffs, the main menu). Mods use ITickable instead.
     internal event Action? Frame
@@ -171,8 +213,9 @@ public sealed class ModContext
     /// <paramref name="before"/> runs first; returning true skips the game's own code (and later mods'
     /// before-handlers still run). <paramref name="after"/> runs once it's done. Every mod's run by
     /// <paramref name="order"/> (<see cref="HookOrder"/>), then in load order; two mods' before-handlers both skipping
-    /// the same call is a conflict, logged and shown in the Mods window.</summary>
-    public void OnCode(string codeName, Func<Instance, Instance, bool>? before = null, Action<Instance, Instance>? after = null,
+    /// the same call is a conflict, logged and shown in the Mods window. Dispose what it returns to remove the hook
+    /// (unloading the mod removes it too).</summary>
+    public IDisposable OnCode(string codeName, Func<Instance, Instance, bool>? before = null, Action<Instance, Instance>? after = null,
         int order = HookOrder.Normal)
         => Hooks.Add(Id, codeName, before, after, order);
 
@@ -185,8 +228,9 @@ public sealed class ModContext
     /// (set it to change what the caller gets).</para>
     /// <para>Every mod's hooks run by <paramref name="order"/> (<see cref="HookOrder"/>), then in load order. When two mods'
     /// before hooks both replace a call, the later one's Result is used - a conflict, logged and shown in the Mods window
-    /// on both: hook <see cref="HookOrder.Last"/> to be the one that wins.</para></summary>
-    public void OnScript(string scriptName, Func<ScriptCall, bool>? before = null, Action<ScriptCall>? after = null,
+    /// on both: hook <see cref="HookOrder.Last"/> to be the one that wins.</para>
+    /// <para>Dispose what it returns to remove the hook (unloading the mod removes it too).</para></summary>
+    public IDisposable OnScript(string scriptName, Func<ScriptCall, bool>? before = null, Action<ScriptCall>? after = null,
         int order = HookOrder.Normal)
         => Hooks.AddScript(Id, scriptName, before, after, order);
 

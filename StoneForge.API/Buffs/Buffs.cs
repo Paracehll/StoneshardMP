@@ -19,8 +19,8 @@ public static class Buffs
     private static readonly HashSet<Instance> ToRemove = new();
     private static readonly HashSet<int> IdsToRemove = new();
 
-    /// <summary>Adds a mod's buff or debuff (call it from <see cref="IStoneMod.Load"/>).</summary>
-    public static void Add(ModContext context, ModBuff buff)
+    /// <summary>Adds a mod's buff or debuff (call it from <see cref="IStoneMod.Load"/>). Returns the buff.</summary>
+    public static T Add<T>(ModContext context, T buff) where T : ModBuff
     {
         if (ById.TryGetValue(context.ContentId(buff.Key), out var existing))
             throw new ArgumentException($"There's already a buff \"{context.ContentId(buff.Key)}\" (from {existing.Context.Name})");
@@ -30,6 +30,7 @@ public static class Buffs
         var entry = new Entry { Context = context, Buff = buff, Number = NumberOf(buff.Id) };
         ById[buff.Id] = entry;
         ByNumber[entry.Number] = entry;
+        return buff;
     }
 
     /// <summary>Puts a mod's buff on a unit (an enemy, the player...) for some turns; <paramref name="source"/>
@@ -284,24 +285,13 @@ public static class Buffs
     {
         if (_numbers == null)
         {
-            try
-            {
-                _numbers = File.Exists(NumbersPath)
-                    ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(NumbersPath)) ?? new()
-                    : new();
-            }
-            catch (Exception e)
-            {
-                Game.Log("mod_buffs.json unreadable, starting a new one: " + e.Message);
-                _numbers = new();
-            }
+            _numbers = RecordFile.Read<Dictionary<string, int>>(NumbersPath);
         }
         if (_numbers.TryGetValue(id, out int number))
             return number;
         number = _numbers.Count == 0 ? 1 : _numbers.Values.Max() + 1;
         _numbers[id] = number;
-        try { File.WriteAllText(NumbersPath, System.Text.Json.JsonSerializer.Serialize(_numbers, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })); }
-        catch (Exception e) { Game.Log("couldn't write mod_buffs.json: " + e.Message); }
+        RecordFile.Write(NumbersPath, _numbers);
         return number;
     }
 }

@@ -1,6 +1,7 @@
 namespace StoneForge;
 
 /// <summary>One transient conversation. Save persistent outcomes through quests or ModData, not in State.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public sealed class DialogueConversation
 {
     internal readonly RegisteredDialogue Dialogue;
@@ -168,6 +169,6 @@ public sealed class DialogueConversation
         if (Dialogues.Active == this) Dialogues.Active = null;
         _native?.Close();
         if (reason != DialogueCloseReason.ModUnloaded && Dialogue.Definition.OnClosed is { } closed)
-            Hooks.Invoke(Dialogue.Context.Id, "dialogue " + Id + " closed", () => { closed(this, reason); return true; }, closed);
+            Hooks.Invoke(Dialogue.Context.Id, "dialogue " + Id + " closed", () => { closed(this); return true; }, closed);
     }
 }

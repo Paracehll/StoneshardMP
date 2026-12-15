@@ -1,6 +1,7 @@
 namespace StoneForge;
 
 /// <summary>A branching conversation owned by a mod. Register during Load with context.Dialogues.Add.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public sealed class DialogueDefinition
 {
     public DialogueDefinition(string key, string startNode)
@@ -13,7 +14,9 @@ public sealed class DialogueDefinition
     public List<DialogueNode> Nodes { get; } = new();
     /// <summary>Maximum room-grid distance to the speaker; null allows speaking from any distance.</summary>
     public int? MaximumDistance { get; init; } = 2;
-    public Action<DialogueConversation, DialogueCloseReason>? OnClosed { get; init; }
+    /// <summary>Runs as a conversation of it closes (not as its mod unloads): the conversation - why it closed is its
+    /// <see cref="DialogueConversation.CloseReason"/>.</summary>
+    public Action<DialogueConversation>? OnClosed { get; init; }
 
     internal Dictionary<string, DialogueNodeData> Snapshot()
     {
@@ -42,6 +45,7 @@ public sealed class DialogueDefinition
 }
 
 /// <summary>An NPC's line and the player's responses. Text providers are evaluated again when the UI refreshes.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public sealed class DialogueNode
 {
     public DialogueNode(string key, string text)
@@ -62,6 +66,7 @@ public sealed class DialogueNode
 }
 
 /// <summary>A player response. A null NextNode ends the conversation after OnSelected.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public sealed class DialogueChoice
 {
     public DialogueChoice(string key, string text, string? nextNode = null)
@@ -82,6 +87,8 @@ public sealed class DialogueChoice
     public Action<DialogueConversation>? OnSelected { get; init; }
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public enum DialogueCloseReason { Completed, Cancelled, SpeakerUnavailable, RoomChanged, ModUnloaded, CallbackFailed }
 internal sealed record DialogueNodeData(DialogueNode Node, DialogueChoice[] Choices);
+[System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
 public sealed record DialogueResponse(string Key, string Text, bool IsEnabled);

@@ -61,8 +61,8 @@ public sealed class GameObjects
     internal const string NativeHostObject = "o_GMLiveDebug";
 
     /// <summary>Adds a mod's object: its events run from now on, and it can make instances once the game has it.
-    /// Call it from <see cref="IStoneMod.Load"/>.</summary>
-    public void Add(GameObject obj)
+    /// Call it from <see cref="IStoneMod.Load"/>. Returns the object.</summary>
+    public T Add<T>(T obj) where T : GameObject
     {
         obj.Attach(_context);
         if (All.TryGetValue(obj.ObjectName, out var existing))
@@ -76,6 +76,7 @@ public sealed class GameObjects
                     after == null ? null : (self, _) => after(obj, self));
         if (Game.Running)
             Define(_context, obj);
+        return obj;
     }
 
     // The loader's frame: objects added before the game ran, defined once it does.
@@ -175,7 +176,7 @@ public sealed class GameObjects
         foreach (var (name, (context, obj)) in All.Where(e => e.Value.Context.Id == mod).ToList())
         {
             if (Game.Running && obj.Index >= 0)
-                foreach (var instance in obj.Instances)
+                foreach (var instance in obj.AllInstances)
                     Game.CallBuiltinTrusted("instance_destroy", default, default, instance.Id);
             All.Remove(name);
             _tried.Remove(obj);

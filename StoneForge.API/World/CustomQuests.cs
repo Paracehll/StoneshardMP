@@ -8,8 +8,9 @@ public static partial class Quests
     private static int _lastTextMap = -1;
     private static int _lastRevision = -1;
 
-    /// <summary>Registers a saved quest without starting it. IDs are qualified by the registering mod.</summary>
-    public static CustomQuest Register(ModContext context, QuestDefinition definition)
+    /// <summary>Adds a mod's saved quest without starting it. IDs are qualified by the mod.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
+    public static CustomQuest Add(ModContext context, QuestDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(definition);

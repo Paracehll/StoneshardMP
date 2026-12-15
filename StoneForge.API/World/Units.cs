@@ -56,6 +56,7 @@ public static class Units
     /// <summary>Whether a unit may take a cell in the position grid: it's free, or it's the unit's own. Another unit there
     /// (the player, an area unit, for a moment) would be overwritten in it, and the game would then read the wrong unit
     /// there.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static bool CanTake(Instance unit, Cell cell)
     {
         if (Current() is not { } grids)
@@ -73,6 +74,7 @@ public static class Units
     /// grid and the position grid (and a big unit's extra cells). Its drawn x / y follow only for a jump of more than two
     /// cells - for a short move, it walks there by its own step - or always with <paramref name="snap"/> (a unit drawn
     /// from elsewhere, which never walks). Check <see cref="CanTake"/> first: this takes the cell whoever's on it.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static void Move(Instance unit, Cell cell, bool snap = false)
     {
         if (Current() is { } grids)
@@ -82,6 +84,7 @@ public static class Units
     /// <summary>As <see cref="Move(Instance, Cell, bool)"/>, with the room's grids already found
     /// (<see cref="Current"/>) and whether it's a big unit (is_poly_cell: it never changes) if that's known - for moving
     /// many units.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static void Move(Instance unit, Cell cell, Grids grids, bool? poly = null, bool snap = false)
     {
         if (!unit.Exists)
@@ -154,6 +157,7 @@ public static class Units
 
     /// <summary>The free cell nearest one, for <paramref name="unit"/> to stand on, as the game finds one (its collision
     /// grid: scr_mpgridFindNearestFreeCell); null if there's none, or no game.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static Cell? NearestFreeCell(Instance unit, Cell cell)
     {
         if (Current() is not { } grids)
@@ -205,15 +209,20 @@ public static class Units
     }
 
     /// <summary>Makes a unit of <paramref name="obj"/> (an enemy, an animal...) on a cell, as the game spawns one
-    /// (scr_enemy_create); none if it wasn't made.</summary>
-    public static Instance Create(int obj, Cell cell)
-        => Instance.Of(Game.CallScript("scr_enemy_create", default, cell.Center.X, cell.Center.Y, obj, false, false));
+    /// (scr_enemy_create); none if it wasn't made. It doesn't check the cell: it takes it whoever's on it (check
+    /// <see cref="CanTake"/> first) - <see cref="UnitTypes.Spawn"/> does.</summary>
+    public static Instance Create(int obj, Cell cell) => Create(obj, cell, checkCell: false);
+
+    // (checkCell: the game's own check - not next to a unit, not a wall or a tile mark - else none.)
+    internal static Instance Create(int obj, Cell cell, bool checkCell)
+        => Instance.Of(Game.CallScript("scr_enemy_create", default, cell.Center.X, cell.Center.Y, obj, checkCell, false));
 
     /// <inheritdoc cref="Create(int, Cell)"/>
     public static Instance Create(GameObjectId obj, Cell cell) => Create((int)obj, cell);
 
     /// <summary>Gives a unit one of the game's mob records (scr_param: its type, stats, resistances, icons - "Caravan
     /// Dummy", "Bandit Thug"...), as the game sets a mob up.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static void SetRecord(Instance unit, string record) => Game.CallScript("scr_param", unit, record);
 
     /// <summary>Whether a unit is the player, as the game tells (is_player: the player's character, whichever object
@@ -222,16 +231,19 @@ public static class Units
 
     /// <summary>Ends a unit's turn, as its own actions end it (scr_unitTurnNext), after <paramref name="delay"/> frames
     /// (the game's TurnDelay; null: it, or 3 for a unit out of sight, as the game does).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static void EndTurn(Instance unit, double? delay = null)
         => Game.CallScript("scr_unitTurnNext", unit, delay ?? (unit.Get("visible").AsBool ? Game.Global["TurnDelay"].AsReal : 3));
 
     /// <summary>How many units the player's list of units to run each turn holds (-1 with no player).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static int TurnsCount()
         => Player() is { IsNone: false } player && player.Get("enemylist").AsDsList is { } units ? units.Count : -1;
 
     /// <summary>Takes units out of the player's list of units to run each turn (o_player's enemylist): their AI isn't run
     /// - a unit another game runs. With <paramref name="betweenTurnsOnly"/>, only between turns (its enemy_iteration 0),
     /// never while the turn walks the list.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static void RemoveFromTurns(Func<Instance, bool> remove, bool betweenTurnsOnly = true)
     {
         Instance player = Player();
@@ -245,6 +257,7 @@ public static class Units
     /// <summary>Gives units back their own turns: their AI on, and in the player's list of units to run each turn again
     /// (each once) - units another game ran, now ours to run. Their references to units that are gone (a target they
     /// fought while the other game ran them) are cleared first. False with no player.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public static bool ReturnToTurns(IEnumerable<Instance> units)
     {
         Instance player = Player();
@@ -271,17 +284,17 @@ public static class Units
 
     /// <summary>Runs as a unit comes into play - summoned, spawned, made by a mod (<see cref="Create(int, Cell)"/>) - on
     /// the frame after it's made, set up (one gone again by then: nothing). Not the units a place has as it loads, nor
-    /// those a room is built with.</summary>
-    public static void OnSpawned(ModContext context, Action<Instance> handler)
+    /// those a room is built with. Dispose what it returns to remove the handler.</summary>
+    public static IDisposable OnSpawned(ModContext context, Action<Instance> handler)
     {
         var loading = new PlaceLoading(context);
         var made = new List<Instance>();
-        context.OnCode("gml_Object_o_enemy_Create_0", after: (unit, _) =>
+        var created = context.OnCode("gml_Object_o_enemy_Create_0", after: (unit, _) =>
         {
             if (!loading.Now && !unit.IsNone)
                 made.Add(unit.Persist());
         });
-        context.Frame += () =>
+        var frame = Registration.Frame(context, () =>
         {
             loading.Frame();
             if (made.Count == 0)
@@ -291,13 +304,14 @@ public static class Units
             foreach (Instance unit in spawned)
                 if (unit.Exists)
                     handler(unit);
-        };
+        });
+        return Registration.Of(loading, created, frame);
     }
 
     /// <summary>Runs as a unit dies (its health gone: its user event 6) - before it's destroyed, its loot dropped and
     /// its corpse left, so it can still be read: the unit, and who killed it (its last attacker - the player, another
-    /// unit; none if nobody did).</summary>
-    public static void OnDied(ModContext context, Action<Instance, Instance> handler)
+    /// unit; none if nobody did). Dispose what it returns to remove the handler.</summary>
+    public static IDisposable OnDied(ModContext context, Action<DeathEvent> handler)
         => context.OnCode("gml_Object_o_enemy_Other_16", before: (unit, _) =>
         {
             if (unit.IsNone)
@@ -305,7 +319,7 @@ public static class Units
             // (The game keeps the player as their object, not their instance, now and then.)
             GmValue attacker = unit.Get("last_attacker");
             Instance killer = attacker.Kind == GmKind.Real && attacker.AsInt == (int)GameObjectId.o_player ? Player() : Instance.Of(attacker);
-            handler(unit.Persist(), killer.IsNone || !killer.Exists ? default : killer);
+            handler(new DeathEvent(unit.Persist(), killer.IsNone || !killer.Exists ? default : killer));
             return false;
         });
 
@@ -329,4 +343,19 @@ public static class Units
 
     private static Instance Controller() => Instances.All(GameObjectId.o_controller).FirstOrDefault();
     private static Instance Player() => Instances.All(GameObjectId.o_player).FirstOrDefault();
+}
+
+/// <summary>A unit dying (<see cref="Units.OnDied"/>).</summary>
+public sealed class DeathEvent
+{
+    internal DeathEvent(Instance unit, Instance killer)
+    {
+        Unit = unit;
+        Killer = killer;
+    }
+
+    /// <summary>The unit (kept by id), still there to read.</summary>
+    public Instance Unit { get; }
+    /// <summary>Who killed it: its last attacker - the player, another unit; none if nobody did.</summary>
+    public Instance Killer { get; }
 }

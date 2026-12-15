@@ -10,7 +10,8 @@ public readonly struct Instance : IEquatable<Instance>
     internal readonly IntPtr Pointer;
     // (Stored plus one, so default(Instance) - a field never set - is none, not instance id 0.)
     private readonly int _idPlusOne;
-    internal int Id => _idPlusOne - 1;
+    /// <summary>The game's instance ID (what <see cref="FromId"/> takes), or -1 for none or an instance without one.</summary>
+    public int Id => _idPlusOne - 1;
     private readonly CallbackLifetime? _lifetime;
     internal unsafe Instance(IntPtr pointer)
     {
@@ -45,10 +46,12 @@ public readonly struct Instance : IEquatable<Instance>
     /// loot, decorations...). It's still in the world - it comes back when it's on screen again - but GameMaker's
     /// <c>with</c> and <c>instance_exists</c> skip it, and its own variables can't be read or set meanwhile: its
     /// built-ins can (<c>x</c>, <c>object_index</c>...). Keep a mod's data about it by its id, not on it.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public bool IsCulled => Id >= 0 && !Game.CallBuiltin("instance_exists", Id).AsBool && Culling.Contains(Id);
 
     /// <summary>Whether it has really left the world (destroyed, picked up): it neither exists nor is culled - where
     /// <see cref="Exists"/> is false for an instance that's only off screen.</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.Id, UrlFormat = Experiments.Url)]
     public bool IsGone => Id >= 0 ? !Game.CallBuiltin("instance_exists", Id).AsBool && !Culling.Contains(Id) : !CanUsePointer;
 
     /// <summary>A mod's own variables on this instance, under names only that mod uses ("&lt;mod id&gt;__&lt;key&gt;":
@@ -127,8 +130,10 @@ public readonly struct Instance : IEquatable<Instance>
     /// <summary>This instance as the typed wrapper <typeparamref name="T"/>.</summary>
     public T As<T>() where T : GameInstance, new() => GameInstance.Wrap<T>(this);
 
-    public bool Equals(Instance other) => Pointer == other.Pointer && Id == other.Id;
+    // The same instance however it was got - by its ID (FromId, Persist) or from the game (a hook's self): by ID when
+    // both have one, otherwise by pointer.
+    public bool Equals(Instance other) => Id >= 0 || other.Id >= 0 ? Id == other.Id : Pointer == other.Pointer;
     public override bool Equals(object? obj) => obj is Instance other && Equals(other);
-    public override int GetHashCode() => HashCode.Combine(Pointer, Id);
+    public override int GetHashCode() => Id >= 0 ? Id : Pointer.GetHashCode();
     public override string ToString() => Pointer != IntPtr.Zero ? $"Instance 0x{Pointer:X}" : Id >= 0 ? $"Instance id {Id}" : "Instance (none)";
 }

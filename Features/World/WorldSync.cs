@@ -61,6 +61,10 @@ public sealed class WorldSync
     private readonly AreaOwnership _ownership;
     // Tiles whose seeds or dungeon were set here, to send.
     private readonly HashSet<WorldTile> _changedTiles = new();
+    // Tile words received while they couldn't be applied (between rooms: no player yet) - tried again each frame
+    // (SharedWorld.TileApply false). Dropped for good, a dungeon floor seeded from the word it missed was another
+    // dungeon under the same door.
+    private readonly List<string> _pendingTiles = new();
     // Host: players waiting for a copy, and the one being copied (where it's got to).
     private readonly Queue<int> _copyQueue = new();
     private int _copyTo = -1;
@@ -151,11 +155,40 @@ public sealed class WorldSync
         // it, seeded with the floor's seed (scr_dungeonFloorSeedSet), which the whole floor is then built from. (Put back
         // to random afterwards, as WithSeed does, each game built the rest of the floor its own way: the same seed, a
         // different floor.) Which floors are special: drawn from the world seed's too, then the game's random carries on.
+        // Held tile words are applied first (FlushPendingTiles): this floor builds from the word it was sent - the
+        // stored seed in it wins over the derived one in the original - not from the derived seed alone.
+        // (The entrance door counts the floor up (c_dungeon_enter's alarm 5: floor_counter += 1) from whatever the
+        // counter stands at: a game carrying -1 (a load's groundLevel, JoinManager.FixFloorCounter) enters its first
+        // floor at 0 where the host's reads 1 - a different place (r_dungeon_generate vs r_dungeon_generate#f1: the
+        // same dungeon, alone in it). No floor is negative: corrected here, at the door, so the count starts right.)
+        context.OnCode("gml_Object_c_dungeon_enter_Alarm_5", before: (_, _) =>
+        {
+            if (Game.Global["floor_counter"] is { Kind: GmKind.Real } counter && counter.AsReal < 0)
+            {
+                Game.Global["floor_counter"] = 0;
+                _context.Log($"The entrance door counted floors up from {counter.AsReal:0} - no floor is negative: corrected to 0");
+            }
+            return false;
+        });
         Scripts.scr_dungeonFloorSeedGenerate.Before(context, call =>
         {
+            FlushPendingTiles();
+            // (Generating in a dungeon at floor 0 or below (above): the floor in hand is the first at least -
+            // scr_dungeonGetCurrentFloorNumber already reads it so - and the place we stand in should say so.)
+            if (Game.Global["floor_counter"] is { Kind: GmKind.Real } counter && counter.AsReal < 1)
+            {
+                Game.Global["floor_counter"] = 1;
+                _context.Log($"Generating a dungeon floor at counter {counter.AsReal:0} - corrected to 1, the floor in hand");
+            }
             long seed = SharedWorld.DungeonSeed(1, WorldMap.DungeonFloor);
             if (seed < 0)
                 return false;
+            if (WorldMap.PlayerCell is { } cell)
+            {
+                string type = cell.Dungeon is { } dungeon && dungeon["dungeon_type"] is { Kind: GmKind.String } t ? t.AsString : "-";
+                string word = cell.Dungeon is { } own && own["DungeonSeed"] is { Kind: GmKind.String } w ? w.AsString : "";
+                _context.Log($"Dungeon floor {WorldMap.DungeonFloor} at {cell.Tag}: type {type}, DungeonSeed \"{word}\" - derived seed {seed}");
+            }
             Game.CallBuiltin("random_set_seed", (double)seed);
             call.Result = Scripts.scr_dungeonFloorSeedGenerate.CallOriginal(call);
             return true;
@@ -195,6 +228,7 @@ public sealed class WorldSync
     public void Clear()
     {
         _changedTiles.Clear();
+        _pendingTiles.Clear();
         _sentTiles.Clear();
         _copyQueue.Clear();
         _copyTo = -1;
@@ -222,6 +256,10 @@ public sealed class WorldSync
             _following = false;
         if (_session.Mode == Session.SessionMode.Client)
             ClientTick();
+        // (Tile words that arrived between rooms: applied now their moment has a player - before this frame's
+        // sends, so a dungeon entered this frame builds from the word it was sent.)
+        if (Gm.InGame)
+            FlushPendingTiles();
         if (!sharing)
         {
             _changedTiles.Clear();
@@ -257,11 +295,30 @@ public sealed class WorldSync
         else if (Gm.InGame && !_wasInWorld)
         {
             _wasInWorld = true;
+            // (Tile words held from the world we just left are another world's: dropped.)
+            _pendingTiles.Clear();
             foreach (string map in new[] { "locationsRoomsDataMap", "globalmapLocationsDataMap" })
                 if (Game.Global[map].AsDsMap is { Exists: true } world)
                     Game.CallBuiltin("ds_map_clear", world);
             _session.Send(new WorldDataPacket(WorldData.CopyRequest, SharedWorld.WorldSeed(), Array.Empty<byte>()), to: 0);
             _context.Log("In the host's world: our own world's data cleared, asking for its copy of the world");
+        }
+    }
+
+    // (Held tile words applied, each frame - and at a dungeon floor's generation, below, whose seed they carry.)
+    // Their own order kept: newest last, applied oldest first, a later word for a tile overwriting an earlier.
+    private void FlushPendingTiles()
+    {
+        for (int i = 0; i < _pendingTiles.Count;)
+        {
+            SharedWorld.BeginApplying();
+            bool applied;
+            try { applied = SharedWorld.TileApply(_pendingTiles[i]); }
+            finally { SharedWorld.EndApplying(); }
+            if (applied)
+                _pendingTiles.RemoveAt(i);
+            else
+                i++;
         }
     }
 
@@ -352,9 +409,15 @@ public sealed class WorldSync
                 break;
             case WorldData.Tile:
                 // (Applying another's tile: while it's in, no tile write of ours is news - theirs already has it,
-                // and no shared call of ours goes out for it - they're making the same writes themselves.)
+                // and no shared call of ours goes out for it - they're making the same writes themselves. One that
+                // arrives between rooms (no player yet to apply it into) is held and tried again next frame.)
+                string tileJson = JoinCompression.Decompress(packet.Data);
                 SharedWorld.BeginApplying();
-                try { SharedWorld.TileApply(JoinCompression.Decompress(packet.Data)); }
+                try
+                {
+                    if (!SharedWorld.TileApply(tileJson) && !_pendingTiles.Contains(tileJson))
+                        _pendingTiles.Add(tileJson);
+                }
                 finally { SharedWorld.EndApplying(); }
                 break;
             case WorldData.Weather when _session.Mode == Session.SessionMode.Client && sender.Slot == 0:

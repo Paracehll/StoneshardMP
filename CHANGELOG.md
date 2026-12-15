@@ -19,6 +19,27 @@ releases them: the release workflow titles that section with the version, sets i
   skipped, and the client's floors were built from its own seed instead: another dungeon under the same door. The
   standing tile's dungeon is now taken from the copy whenever no floor of it is live (on the surface, at its door);
   inside, a live floor's dungeon is still left alone, but the per-floor seeds we have none of are taken (SharedWorld).
+- **Fixed: a tile word arriving between rooms was dropped for good, and the dungeon behind it was still another.**
+  A tile applied only with a player standing in a room: the word sent as the first player generated a dungeon (its
+  floor seeds, its saved graph) could arrive while the second player was between rooms - following them through the
+  same door, in the fade - with no player to apply it into yet, and was gone. Their floor was then built from the
+  derived seed alone, which is another seed than the accepted stored one whenever the first attempt was rejected and
+  retried, and the two were in different dungeons under the same door: at the Bandit Fortress (31_24), the client in
+  a generated dungeon of its own while the host was in theirs. Tile words that arrive between rooms are now held
+  and applied next frame - and at the generation itself, before its seed is derived (WorldSync, SharedWorld).
+  Diagnostics for the next report: a place is logged when it's entered even if the role doesn't change
+  (AreaOwnership), a standing tile's dungeon taken or merged says its DungeonSeed word before and after
+  (SharedWorld), and a floor's generation says its type, seed word and derived seed (WorldSync).
+- **Fixed: a client carrying floor counter -1 entered the dungeon at floor 0 - a different place than the host's
+  floor 1, in the same generated dungeon.** The logs of the report above settled it: both games generated floor 1
+  at 31_24 from the same derived seed and the same stored word, but the host stood in
+  `r_dungeon_generate#f1@31_24` and the client in `r_dungeon_generate@31_24` - the client's counter was 0 in the
+  dungeon, the host's 1, so they were never in the same place. A load sets the counter from the save's
+  groundLevel (scr_loadGame), which is -1 where a save has none - and a client that has carried -1 saves -1 back
+  (scr_savegame writes the counter), so it handed -1 on forever: the entrance door's +1 from -1 is 0. No floor is
+  negative: the counter is corrected at the landings after a load (JoinManager), at the entrance door before it
+  counts up, and at a floor's generation (WorldSync) - ground level (0), or 1 in the generated dungeon being
+  generated. Off by one at every floor below as well (the client's floor 2 read as the host's floor 1).
 - **Fixed: leaving a dungeon could leave its music playing under the area's.** A turn running during the exit's fade
   (a follower's round turn among them) spends the music controller's stop before the room changes, and its next alarm
   starts the dungeon's music again; the surface's own room-start update then finds music playing and starts none, so the

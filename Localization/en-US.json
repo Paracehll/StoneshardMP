@@ -241,6 +241,8 @@
   "Debug": "Debug",
   "menu.versionStamp": "{0} build {1}",
   "cart.ride": "{0} is taking a carriage...",
+  "cart.travel": "{0} is taking Verren's cart...",
+  "caravan.ride": "Riding with the caravan...",
   "teamkill": "Teamkill",
   "teamkill.none": "None",
   "teamkill.block": "Players block projectiles",

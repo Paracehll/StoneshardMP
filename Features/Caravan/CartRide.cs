@@ -6,20 +6,23 @@ using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
-// The world map's coachman rides: their beginning (scr_globalmapCutsceneCartCreate, type 2) and their arrival
-// (scr_smoothSaveSleep, type 12, while the ride's cutscene stands - already hookable for SleepSync).
+// The world map's carriage rides: a coachman's (scr_globalmapCutsceneCartCreate, type 2) and Verren's story ride to
+// Brynn (type 3 - the same carriage, the same arrival: scr_smoothSaveSleep, type 12, while the ride's cutscene
+// stands - already hookable for SleepSync).
 [assembly: HookScript(nameof(Scripts.scr_globalmapCutsceneCartCreate))]
 
 namespace StoneshardMP.Features.Caravan;
 
-// A coachman's paid ride is its rider's alone: the cart carried one player to a settlement while the players
-// beside them stood still. Now whoever takes one tells the others, and the players around them - within eight
-// tiles of them, in the same place - ride along: in the dark, as another's sleep takes the room ("X is taking a
-// carriage..."), till the ride arrives and they come out at the same settlement, its hours on their clock, the
-// game's own arrival - no map, no cutscene of their own, and the price stays the rider's. (Verren's cart keeps
-// CartTravel's older word; the caravan's comings and goings keep CaravanSync's.)
-// While someone is talking to the coachman, the reach shows around them - PlayerManager's floating layer draws
-// it from the talk they're in (IsCoachman, Reach here): who else is in the dark once the ride is paid.
+// A carriage ride is its rider's alone: the cart carried one player to a settlement while the players beside them
+// stood still. Now whoever takes one - a coachman's paid ride, or Verren's story ride to Brynn - tells the others,
+// and the players around them - within CartRide.Reach tiles of them, in the same place - ride along: in the dark,
+// as another's sleep takes the room ("X is taking a carriage..."), till the ride arrives and they come out at the
+// same settlement, its hours on their clock, the game's own arrival - no map, no cutscene of their own, and the
+// price stays the rider's. (Verren's free cart between settlements keeps CartTravel's word, the same shape; the
+// caravan's comings and goings keep CaravanSync's.)
+// While someone is talking to the coachman or to Verren's cart, the reach shows around them - PlayerManager's
+// floating layer draws it from the talk they're in (IsCoachman, CartTravel.IsVerrenCart, Reach here): who else is
+// in the dark once the ride is taken.
 public sealed class CartRide
 {
     // (How near to the rider a player stands to ride along: their cells, a move or a diagonal apiece. The reach
@@ -47,11 +50,11 @@ public sealed class CartRide
         _texts = context.Localization;
         session.On<CartRidePacket>(ReceiveStart);
         session.On<CartRideEndPacket>(ReceiveEnd);
-        // (Our ride has begun - a coachman's: where we stand, to the others.)
+        // (Our ride has begun - a coachman's, or Verren's story ride to Brynn: where we stand, to the others.)
         Scripts.scr_globalmapCutsceneCartCreate.After(context, call =>
         {
             if (!Ready || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
-                || call.Args[0].AsInt != 2
+                || call.Args[0].AsInt is not (2 or 3)
                 || OurPlayer.Place is not { } place || OurPlayer.State() is not { } state)
                 return;
             _session.Send(new CartRidePacket(place, state.CellX, state.CellY));

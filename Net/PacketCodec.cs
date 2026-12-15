@@ -142,6 +142,8 @@ public static class PacketCodec
             SituationsPacket.PacketId => SituationsPacket.Read(ref reader),
             EntranceUnlockedPacket.PacketId => EntranceUnlockedPacket.Read(ref reader),
             CartTravelPacket.PacketId => CartTravelPacket.Read(ref reader),
+            CartTravelEndPacket.PacketId => CartTravelEndPacket.Read(ref reader),
+            CaravanRidePacket.PacketId => CaravanRidePacket.Read(ref reader),
             LuteNotePacket.PacketId => LuteNotePacket.Read(ref reader),
             MapFogPacket.PacketId => MapFogPacket.Read(ref reader),
             StuckArrowPacket.PacketId => StuckArrowPacket.Read(ref reader),

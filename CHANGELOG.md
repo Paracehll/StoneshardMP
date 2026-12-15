@@ -40,6 +40,14 @@ releases them: the release workflow titles that section with the version, sets i
   negative: the counter is corrected at the landings after a load (JoinManager), at the entrance door before it
   counts up, and at a floor's generation (WorldSync) - ground level (0), or 1 in the generated dungeon being
   generated. Off by one at every floor below as well (the client's floor 2 read as the host's floor 1).
+- **Fixed: turning a contract in at the host left its "go clear the dungeon" option standing at the giver for the
+  client.** Handing in (scr_contract_delete) takes the contract off the giver NPC's contract list in the game that
+  ran it, and the dialogue reads that list - but the contract copy that travelled (ContractData.Apply) only brought
+  the contract map and the journal, so the client's giver kept the index: its next talk offered the turned-in
+  contract again, terms and dungeon, as if never taken (the list is only rebuilt at the giver's next alarm, maybe
+  after that talk). A contract that arrives here no longer active (turned in, failed, expired) is now taken off the
+  giver's list here as the game takes it off there - every instance of the giver standing here, a follower's copy
+  among them (ContractData).
 - **Fixed: leaving a dungeon could leave its music playing under the area's.** A turn running during the exit's fade
   (a follower's round turn among them) spends the music controller's stop before the room changes, and its next alarm
   starts the dungeon's music again; the surface's own room-start update then finds music playing and starts none, so the

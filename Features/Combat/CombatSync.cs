@@ -1276,7 +1276,11 @@ public sealed class CombatSync
         if (player.IsNone || !player.Exists)
             return;
         Cell cell = move.Cell;
-        Game.CallScript("scr_invisible_teleport", player, cell.Center.X, cell.Center.Y);
+        // (scr_change_coordinat, as ReceiveTeleport's and the game's swap make the move: out of the old
+        // cell and into the new one in both grids. The game's scr_invisible_teleport touches neither grid
+        // - the cell we left kept naming us in the position grid, a ghost cell nobody could stand on or
+        // shoot through, and the cell we landed on read free to every unit here.)
+        Game.CallScript("scr_change_coordinat", player, cell.Center.X, cell.Center.Y);
         _context.Log($"{from.Name} swapped us to {cell}");
     }
 

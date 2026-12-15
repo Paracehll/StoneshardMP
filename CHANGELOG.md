@@ -12,6 +12,22 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: an enemy appearing could leave a ghost cell - blocked, shot-stopping, with nobody on it - and enemies
+  could stand on a client's cell.** A unit the mod makes or binds where it already stands was in the room's grids
+  at most in one of them: `scr_enemy_create` writes the position grid only, a stand-in's making neither, and
+  `Units.Move` writes both only for a unit moving - so a fresh copy's cell read free to pathing here (walked onto,
+  drawn through) and a client's stand-in's cell read free on the owner's screen (its units walked onto it, and
+  the roster then had the enemy on the client's cell, held off it on the client's screen: out of step either
+  way). A copy bound for a cell our player stands on was made on that very cell, overwriting the player in the
+  position grid. Units made, bound, spawned and settled are now registered in both grids at the cell they stand
+  on (UnitGrids: a follower's copies and the owner's spawn told of one, a player's stand-in and a summon's
+  proxy), a copy for a taken cell is made on the nearest free cell round it until the cell is free, and
+  GridRepair also puts the position grid right - a cell naming a unit that isn't there is cleared, and its
+  held cells are now only the cells a unit stands on (its reserved cell, the one it physically walks on, a big
+  one's footprint), not every cell beside a unit: a ghost one step behind a standing enemy was protected by
+  those neighbours until the enemy walked onto it again or away. A player moved by another's spell now moves
+  with `scr_change_coordinat` like the game's own swap (the `scr_invisible_teleport` it used touched neither
+  grid, leaving the cell it left naming the player).
 - **Fixed: a client could enter a different dungeon than the host through the same entrance.** A dungeon's floor seeds
   and levels live on its world-map tile, and the client took the host's copy of a tile only when it wasn't standing on
   it - or when it had no dungeon of its own there at all. Standing at the dungeon's door it already had its dungeon map

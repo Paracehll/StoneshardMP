@@ -176,6 +176,9 @@ public sealed class SnakeTrapSync
                 if (Instance.Of(Game.CallScript("scr_enemy_create", default, xx, yy,
                         (int)GameObjectId.o_snake)) is not { IsNone: false } snake || !snake.Exists)
                     continue;
+                // (Its cell blocked for a unit here too (UnitGrids): scr_enemy_create puts it in the
+                // position grid only, until its first step.)
+                UnitGrids.Register(snake);
                 _letOut++;
                 return;
             }

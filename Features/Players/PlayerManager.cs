@@ -540,6 +540,12 @@ public sealed class PlayerManager
         {
             if (Units.CanTake(self, state.Cell))
                 Units.Move(self, state.Cell, snap: true);
+            // (In both grids at its player's cell (UnitGrids): made on that very cell, the move above is
+            // no move at all to Units.Move - nothing written - and the stand-in stood in neither grid,
+            // its cell free for the owner's units to walk onto, ours drawn through theirs. Guarded there:
+            // whoever stands on the cell here keeps it.)
+            if (Units.CellOf(self) == state.Cell)
+                UnitGrids.Register(self);
         }
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).

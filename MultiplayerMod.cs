@@ -227,7 +227,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
-        _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
+        _battleMusic = new BattleMusic(context, () => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.

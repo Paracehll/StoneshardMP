@@ -44,7 +44,8 @@ releases them: the release workflow titles that section with the version, sets i
   (a follower's round turn among them) spends the music controller's stop before the room changes, and its next alarm
   starts the dungeon's music again; the surface's own room-start update then finds music playing and starts none, so the
   dungeon's plays on beside a village's own. Once the room change is done, the music controller is asked again with the
-  stop an area change asks for, and its pending area cues are dropped first (JoinManager).
+  stop an area change asks for, and its pending area cues are dropped first (BattleMusic, on Rooms.OnEntered after a
+  dungeon's room was left).
 
 - **Fixed: a loot chest in the wilds opened onto a different roll in every game - host and client each saw their
   own loot, and both could be carried away.** A wilderness container's first roll reads the tile's containersSeed,

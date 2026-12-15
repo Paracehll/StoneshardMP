@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Ores;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
@@ -3187,9 +3188,11 @@ public sealed class ChestSync
             || (IsFire(container) && Instances.All(GameObjectId.o_craftingMenu).Any(m => Instance.Of(m.Get("parent")).Equals(container)));
 
     // A container in the world (its own loot list) - not a bag the player carries, nor a player's own stash (each
-    // player's: o_player_chest).
+    // player's: o_player_chest), nor an ore vein (OreSync's: c_container's kind to the game, but no container to
+    // open - mined out reads as opened here, and its stage is no contents).
     private static bool Shared(Instance container)
-        => container.Get("loot_list").Kind == GmKind.Real && Gm.ObjectGetName(container.Get("object_index").AsInt) != "o_player_chest";
+        => container.Get("loot_list").Kind == GmKind.Real && Gm.ObjectGetName(container.Get("object_index").AsInt) != "o_player_chest"
+            && !OreSync.IsVein(container);
 
     // A container's key: its object and position - the same container in every game, which build the place alike.
     private static string KeyOf(Instance container)

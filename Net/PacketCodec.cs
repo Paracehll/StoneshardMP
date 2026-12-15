@@ -24,6 +24,7 @@ using StoneshardMP.Features.Join;
 using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Loot;
 using StoneshardMP.Features.Map;
+using StoneshardMP.Features.Ores;
 using StoneshardMP.Features.Placeables;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Quests;
@@ -159,6 +160,7 @@ public static class PacketCodec
             NpcDataPacket.PacketId => NpcDataPacket.Read(ref reader),
             AreaUnitsDeltaPacket.PacketId => AreaUnitsDeltaPacket.Read(ref reader),
             UnitsResyncPacket.PacketId => UnitsResyncPacket.Read(ref reader),
+            OrePacket.PacketId => OrePacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

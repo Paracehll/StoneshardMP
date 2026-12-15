@@ -23,6 +23,7 @@ using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Caravan;
 using StoneshardMP.Features.Music;
 using StoneshardMP.Features.Npcs;
+using StoneshardMP.Features.Ores;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
@@ -91,6 +92,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private BombSync _bombs = null!;
     private ChestSync _chests = null!;
     private BreakableSync _breakables = null!;
+    private OreSync _ores = null!;
     private PersonalStash _stash = null!;
     private WorldSlots _slots = null!;
     private SlotRoster _roster = null!;
@@ -303,6 +305,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The chest by the bed: each player's own stash in it, kept in the host's world.
         // Crates, barrels and furniture where players are together: one health pool each, broken for everyone.
         _breakables = new BreakableSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Ore veins where players are together: the place owner's roster, and mining damage shared - the ore a
+        // follower mines out is its drop (LootSync).
+        _ores = new OreSync(context, _session, _ownership, () => _join.InSharedWorld);
         _stash = new PersonalStash(context, _session, () => _join.WorldSlot, _slots, () => _join.InSharedWorld);
         // One set of markers on the world map for everyone in the world.
         _markers = new MapMarkerSync(context, _session, () => _join.InSharedWorld);
@@ -338,6 +343,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
                 ("chests", () => _chests.DevSummary),
+                ("ores", () => _ores.DevSummary),
                 ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
@@ -356,6 +362,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 _groundEffects.Clear();
                 _chests.Clear();
                 _breakables.Clear();
+                _ores.Clear();
                 _traps.Clear();
                 _placedTraps.Clear();
                 _doors.Clear();
@@ -404,6 +411,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _npcData.Clear();
         _chests.Clear();
         _breakables.Clear();
+        _ores.Clear();
         _stash.Clear();
         _slots.Clear();
         _roster.Clear();
@@ -469,6 +477,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "map fog", _mapFog.Tick);
             Profiler.Measure(_context, "chests", _chests.Tick);
             Profiler.Measure(_context, "breakables", _breakables.Tick);
+            Profiler.Measure(_context, "ores", _ores.Tick);
             Profiler.Measure(_context, "stash", _stash.Tick);
             Profiler.Measure(_context, "map markers", _markers.Tick);
             Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);

@@ -291,6 +291,14 @@ internal static class SharedWorld
         bool haveDungeon = tile.Dungeon is { } own && own["dungeon_type"].Kind == GmKind.String;
         if (standing && haveDungeon && WorldMap.Floor > 0)
         {
+            // The boss's word is taken even here. Killed while we're inside, it is gone from the floor we stand
+            // on and every floor after - and its word dropped here is never said again (the writer marks it
+            // sent), so leaving and coming back read the old one and set the dungeon modification's curse
+            // (Blood Hex, miasma...) anew. Only ever taken to false: a boss can't come back while its floor is
+            // live (a dungeon reset, on the surface, says true again with its whole dungeon). The write is the
+            // game's own setter under the applying mark - nothing of it goes back out.
+            if (dungeon["boss_alive"] is { } aliveWord && GmValue.FromJsonNode(aliveWord) is { } alive && !alive.AsBool)
+                tile.SetDungeonValue("boss_alive", false);
             TakeMissingFloorSeeds(tile, dungeon);
             return true;
         }

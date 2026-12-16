@@ -375,6 +375,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 _entrances.Clear();
             },
             SyncStash = () => _chests.SyncStash(),
+            RepairFees = () => _quests.RepairFees(),
         });
         context.Log($"StoneshardMP {context.Manifest.Version} (protocol {Session.Protocol}), LiteNetLib networking");
     }

@@ -12,6 +12,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
+  for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
+  which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a
+  join, a dropped packet) left that game a step behind: the official's re-speak completes the quest from each game's
+  own word of it, so the behind one waited for ever, its fee paid nowhere. Now who's past each fee and who's done
+  with each quest is told like the quest triggers' item checks (QuestItemsPacket), and a game whose book is behind
+  takes the absolute state - the quest started if its start never reached it either, then `scr_quest_set_progress`
+  and `scr_quest_set_complete`, which skip a set to the value the quest already has, so the calls can go to everyone
+  and only the behind book moves (QuestSync). A save already stuck at the paid step repairs itself once both are in
+  the world (the paid word taken in, the fee's step set, then the official's re-speak completing it) - and the dev
+  tools' **Repair fees** button mends one by hand: every fee quest the book has started but not complete set paid and
+  complete, told to every game in the world (one press, in any one game - a payment that left no trace in any book,
+  as one made in another player's dialogue window does, mended all the same). Nothing sent between games changed
+  beyond the new check keys.
 - **Fixed: a client could freeze, unable to act, when a room change came while one of its cutscenes was running.**
   The boar hunt's, most visibly: the ghoul's door let it out with its intro running (the cutscene controller's,
   scr_cutscene_start), and a room change came under it - and the cutscene's own stopper is the ghoul's animation

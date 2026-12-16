@@ -114,6 +114,8 @@ public sealed class DevTools
                 actions.Add(new("Resync area", Resync, "Drop what every feature holds for this place: each asks the owner again"));
                 actions.Add(new("Sync stash", () => { _hooks.SyncStash(); DevLog.Add("The caravan storage's word asked of the host anew"); },
                     "Ask the host's word of the caravan storage again and take it over - this game's snapshot of it made the host's (a client's ask; the host's word is its own)"));
+                actions.Add(new("Repair fees", () => { _hooks.RepairFees(); DevLog.Add("The officials' fee quests repaired (see the log)"); },
+                    "A save stuck at the officials' fees (A 'Fee' for the Official and its ruby and wine siblings) repaired: every fee quest the book has started but not complete set paid and complete, told to every game in the world. One press, in any one game, mends everyone"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
                 actions.Add(new("Pass a turn", () => { Turns.PassWorld(); DevLog.Add("Passed a world turn"); }, "One idle world turn, as a walked tile gives"));
                 actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player, in every game (a wipe of the whole session)"));

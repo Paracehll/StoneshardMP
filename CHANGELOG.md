@@ -12,6 +12,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client could freeze, unable to act, when a room change came while one of its cutscenes was running.**
+  The boar hunt's, most visibly: the ghoul's door let it out with its intro running (the cutscene controller's,
+  scr_cutscene_start), and a room change came under it - and the cutscene's own stopper is the ghoul's animation
+  end (o_ghoul_large_quest's user event, the only scr_cutscene_stop in that flow), which the room's end took the
+  ghoul out before it could fire (the quiet removal at a floor's end, or the room's own going). The cutscene
+  controller is persistent - the game's own sleep cutscene is left standing over a room change that way, flagged
+  for its recovery (checkTimeskipCutsceneFinish, and the controller's step stops it once the change is done, its
+  delayed script run with it) - so cutscene_on rode into the next room with nothing left to stop it:
+  scr_is_cutscene's first clause blocked every input for good, the floor targets couldn't move and the turn never
+  came - the client sat unable to act while the host waited on its turn. So a room's end now stops a cutscene
+  that's on (the game's own scr_cutscene_stop, the camera back on the player as the ghoul's animation end puts
+  it), the sleep's own left to the game's recovery; and a room change asked for while one is on is said in the
+  log, with the room it asked for, so what asks for one under a cutscene can be seen next time (CutsceneGuard).
+  Nothing sent between games changed.
 - **Changed: "Player item retention" now re-applies to things already on the ground when it's changed.** Until
   now the length was stamped on a thing only as it fell, so shortening the rule left what's lying there to the
   old, longer turn (and lengthening it, or turning clearing back on, never reached it at all - turning it off

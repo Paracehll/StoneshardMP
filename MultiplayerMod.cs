@@ -265,6 +265,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // A room change the game refused (another still under way) leaves the next arrival's placement set:
         // watched, and put back before anything spends it.
         _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
+        // A cutscene must not outlive its room: a room's end stops one that's on (its controller is persistent -
+        // it would carry cutscene_on into the next room and block every input for good, the cutscene's own
+        // stopper gone with the room it played in), and a room change asked for under one is said in the log
+        // (CutsceneGuard).
+        new CutsceneGuard(context);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,

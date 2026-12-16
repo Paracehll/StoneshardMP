@@ -99,7 +99,8 @@ public sealed class MpSettings
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
-    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. Changed in play, the
+    // new length is put on the things already lying there too, counted from each one's drop. The host's word
     // (ServerSettings): one rule for the session, wherever the drops are made.
     public NumberSetting ItemRetention { get; }
 

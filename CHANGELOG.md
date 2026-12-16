@@ -12,6 +12,18 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Changed: "Player item retention" now re-applies to things already on the ground when it's changed.** Until
+  now the length was stamped on a thing only as it fell, so shortening the rule left what's lying there to the
+  old, longer turn (and lengthening it, or turning clearing back on, never reached it at all - turning it off
+  in play left the old turn clearing all the same). Each marked thing now also carries the turn it fell (or
+  last came back to the ground), and a change of the rule re-stamps the ones lying where the change is made
+  from that turn - the new length over the same drop, so a thing already older than the new length goes at
+  the next turn, and one the longer length saves goes at its drop plus the new length; -1 takes every timer
+  off, in the watch here as in the saved state. A place entered after the change takes the new length at its
+  load the same way, off the drop turn in its saved state, so where a thing lies doesn't matter: the rule as
+  it stands is the one it goes by (ItemRetention). No protocol change: the drop turn rides the item's own
+  data, which the loot sync already carries, and every game re-stamps by the host's rule where it runs the
+  place.
 - **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
   empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
   pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up

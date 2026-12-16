@@ -18,9 +18,12 @@ namespace StoneshardMP.Features.Loot;
 // respawn timers, a dungeon reset, the caravan moving on - so gear dropped where someone died could be gone when
 // they walked back. This spares a player's own drops that wipe, and - if the rule is n turns, not -1 - gives each
 // one a deletion turn of its own: n after it was dropped, marked on the item and cleared when its turn comes.
+// The drop turn itself is marked too ("DropTurn"), so a later change of the rule puts the new length on things
+// already lying there - counted from the same drop, as the length was when they fell - and a place entered after
+// the change takes the new length at its load the same way.
 //
-// The mark rides the item's own data ("Drop", and "DeleteTurn" as an absolute turn count), so it travels wherever
-// the item does: into a place's save (the game clones the data map into its saved state), across LootSync (the
+// The mark rides the item's own data ("Drop", its drop turn and "DeleteTurn" as absolute turn counts), so it
+// travels wherever the item does: into a place's save (the game clones the data map into its saved state), across LootSync (the
 // saved state is what's sent), back out of a container. What carries it between places is the game's own
 // per-chunk machinery, and the work stays per chunk too:
 // - A place's load (one look per chunk, everything awake then) is where items are spared the wipe - moved from
@@ -44,9 +47,11 @@ public sealed class ItemRetention
     private const string DropTag = "drop";
     private const string KeepTag = "mpKeep";
 
-    // The mod's marks on an item's data: it's a player's (spared the wipe), and the turn it goes at (an absolute
-    // count of the game's turns, as GameClock.Turns counts them).
+    // The mod's marks on an item's data: it's a player's (spared the wipe), the turn it fell (or last came back
+    // to the ground), and the turn it goes at (absolute counts of the game's turns, as GameClock.Turns counts
+    // them). The fall turn is what a changed rule counts its new length from.
     private const string MarkKey = "Drop";
+    private const string DropKey = "DropTurn";
     private const string TurnKey = "DeleteTurn";
 
     private readonly ModContext _context;
@@ -60,6 +65,10 @@ public sealed class ItemRetention
     private readonly List<(double X, double Y, long Until)> _shots = new();
     private long _windowUntil;
     private int _turns = -1;
+    // The rule as last applied here: a change of it, seen at the tick, is put on what's already lying here
+    // (RestampGround) in the same step - as StatusLength moves its word at its tick.
+    private int _appliedRetention;
+    private bool _hasAppliedRetention;
 
     public ItemRetention(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
         Func<int> retention)
@@ -111,7 +120,8 @@ public sealed class ItemRetention
 
         // Anything new on the ground: a drop of ours gets its mark (and the watch, if we run this place); anything
         // already marked - a copy made from another game's saved state, or a player thing spilled back out of a
-        // container - is stamped afresh: a timer runs while a thing lies on the ground, not while it's carried.
+        // container - is stamped afresh, its drop turn with it: a timer runs while a thing lies on the ground,
+        // not while it's carried.
         GroundItems.OnAdded(context, OnItemAdded);
 
         // A place's loaded state: spare the player things the wipe is about to make, or hand the spared ones back
@@ -143,6 +153,7 @@ public sealed class ItemRetention
         _shots.Clear();
         _windowUntil = 0;
         _turns = -1;
+        _hasAppliedRetention = false;
     }
 
     // The watch made again from what's on the ground (everything awake then, as at a place's load): after our
@@ -165,7 +176,25 @@ public sealed class ItemRetention
         if (_shots.Count > 0)
             _shots.RemoveAll(shot => shot.Until <= Environment.TickCount64);
         int turns = GameClock.Turns();
-        if (turns < 0 || turns == _turns)
+        if (turns < 0)
+            return;
+        // (A change of the rule - ours edited, or the host's word put in ours - goes on what's lying here
+        // first, counted from each thing's drop; only then does the turn's clearing run, on the new turns
+        // of the things (RestampGround). Turns don't move while the settings stand open, so a rule being
+        // typed settles here long before anything it shortens can be cleared by it.)
+        int retention = _retention();
+        if (!_hasAppliedRetention)
+        {
+            _appliedRetention = retention;
+            _hasAppliedRetention = true;
+        }
+        else if (retention != _appliedRetention)
+        {
+            int previous = _appliedRetention;
+            _appliedRetention = retention;
+            RestampGround(previous, retention, turns);
+        }
+        if (turns == _turns)
             return;
         _turns = turns;
         ClearDue(turns);
@@ -215,15 +244,106 @@ public sealed class ItemRetention
         return false;
     }
 
-    // The item's timer, set now: n turns from this one, or taken off (the rule is off - and never clears).
+    // The item's timer, set now: its drop turn is this one, and n turns from it the deletion turn - or the
+    // deletion turn taken off (the rule is off - and never clears; the drop turn stays, so the rule turned
+    // back on counts from the same drop).
     private void StampTimer(ModData data)
     {
         int retention = _retention();
         int turns = GameClock.Turns();
-        if (retention >= 0 && turns >= 0)
+        if (turns < 0)
+        {
+            if (data.Has(TurnKey))
+                data.Remove(TurnKey);
+            if (data.Has(DropKey))
+                data.Remove(DropKey);
+            return;
+        }
+        data[DropKey] = turns;
+        if (retention >= 0)
             data[TurnKey] = turns + retention;
         else if (data.Has(TurnKey))
             data.Remove(TurnKey);
+    }
+
+    // The length put on one marked thing's timer, counted from its drop: the drop turn it carries, or - a
+    // thing marked before drop turns were carried - its old deletion turn less the length it was stamped
+    // under (the previous rule, where known; at a load, the rule as it stands, which is that length unless
+    // the rule changed while the place was away). A thing with neither (marked under "never clears", before
+    // drop turns were carried) counts from now: when it fell isn't known. The drop turn is written back
+    // either way, so the next change counts from it directly. Returns the deletion turn, or -1 when the
+    // rule never clears.
+    private int Restamp(ModData data, int turns, int retention, int? previous)
+    {
+        int stampedUnder = previous ?? retention;
+        int drop = data.Has(DropKey) ? data[DropKey].AsInt
+            : data.Has(TurnKey) && stampedUnder >= 0 ? data[TurnKey].AsInt - stampedUnder
+            : turns;
+        data[DropKey] = drop;
+        if (retention < 0)
+        {
+            if (data.Has(TurnKey))
+                data.Remove(TurnKey);
+            return -1;
+        }
+        int at = drop + retention;
+        data[TurnKey] = at;
+        return at;
+    }
+
+    // The rule changed in play: the new length goes on the marked things already lying here, counted from
+    // the drop turn each carries (Restamp) - a shorter one can put some past due, cleared as the next turn
+    // comes (ClearDue, in this same tick when the turn has moved). A follower restamps nothing: the place's
+    // owner runs the same change in its game and clears there, the loot going from its world as any loot
+    // that left. What isn't awake isn't read either: its watch turn is moved by the change's difference,
+    // and a thing the change first puts a timer on is taken up at the place's next load (its drop turn
+    // travels in its data) or at its next landing on the ground here.
+    private void RestampGround(int previous, int retention, int turns)
+    {
+        if (_ownership.Role == AreaRole.Follower || !Gm.InGame)
+            return;
+        var seen = new HashSet<Instance>();
+        int restamped = 0;
+        foreach (GroundItem item in GroundItems.All(includeCulled: false))
+        {
+            Instance id = item.Instance;
+            if (id.IsGone)
+                continue;
+            ModData data = item.ModData(_context);
+            if (!data.Has(MarkKey))
+                continue;
+            seen.Add(id.Persist());
+            int at = Restamp(data, turns, retention, previous);
+            restamped++;
+            if (retention < 0)
+                _watch.Remove(id.Persist());
+            else
+                _watch[id.Persist()] = at;
+        }
+        foreach (Instance id in new List<Instance>(_watch.Keys))
+        {
+            if (id.IsGone)
+            {
+                _watch.Remove(id);
+                continue;
+            }
+            if (seen.Contains(id))
+                continue;
+            // (Off screen, the watch is all that's touched: moved by the same difference, counted too, as
+            // it goes at the new turn all the same. Under a rule that was off no watch entry stands to move.)
+            if (retention < 0)
+            {
+                _watch.Remove(id);
+                restamped++;
+            }
+            else if (previous >= 0)
+            {
+                _watch[id] = _watch[id] + (retention - previous);
+                restamped++;
+            }
+        }
+        if (restamped > 0)
+            _context.Log($"Player item retention: re-applied {(retention < 0 ? "never clears" : $"{retention} turns")} to {restamped} dropped item(s) already on the ground");
     }
 
     // ---- the watch: the world's turn against each item's ----
@@ -263,9 +383,10 @@ public sealed class ItemRetention
                 + (names.Count > 0 ? $": {string.Join(", ", names)}" + (cleared > names.Count ? ", ..." : "") : ""));
     }
 
-    // One look over the place's ground items as it stands loaded: the marked ones on the watch at what their
-    // timers say, one past due destroyed (it expired while the place was away), and with the rule off the timers
-    // come off - the rule never clears.
+    // One look over the place's ground items as it stands loaded: the marked ones on the watch at the rule as
+    // it stands over each one's drop turn (Restamp - so a change made while the place was away is the length
+    // its things go by here), one past due destroyed (it expired while the place was away), and with the rule
+    // off the timers come off - the rule never clears.
     private void TakeUpWatch()
     {
         if (!_inSharedWorld() || _ownership.Role == AreaRole.Follower || !Gm.InGame)
@@ -283,12 +404,12 @@ public sealed class ItemRetention
             ModData data = item.ModData(_context);
             if (!data.Has(MarkKey))
                 continue;
+            int at = Restamp(data, turns, retention, null);
             if (retention < 0)
             {
-                data.Remove(TurnKey);
+                _watch.Remove(id.Persist());
                 continue;
             }
-            int at = data.Has(TurnKey) ? data[TurnKey].AsInt : turns + retention;
             if (at <= turns)
             {
                 // (Expired while the place was away - gone at once, unless it's still in the air in a throw.)

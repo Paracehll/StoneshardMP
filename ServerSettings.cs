@@ -147,8 +147,9 @@ public sealed class ServerSettings
     public bool ContainerMutex => _containerMutex.Value;
 
     // How many turns a player's dropped things last on the ground before the world clears each one, marked per
-    // item as it drops (ItemRetention); -1 never clears them. The same: the session's ground loot behaves alike
-    // on every screen.
+    // item as it drops (ItemRetention); -1 never clears them. Changed in play, the new length is put on the
+    // things already lying there too, counted from each one's drop (ItemRetention). The same: the session's
+    // ground loot behaves alike on every screen.
     public int ItemRetention => _itemRetention.Value;
 
     // Whether a turn-burning status effect (a bleed, a burn, a poison...) holds play in the turn phase while it

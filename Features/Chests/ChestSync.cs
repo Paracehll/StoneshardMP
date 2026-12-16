@@ -10,6 +10,11 @@ using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
+// The game script whose untelling of a thing's cells the origin sweep rides (CellsUntold): wherever the game gives
+// a thing's cells up by its own hand, every cell of its container still reading as the thing goes with them (the
+// patcher makes it hookable).
+[assembly: HookScript(nameof(Scripts.scr_item_cells_update))]
+
 namespace StoneshardMP.Features.Chests;
 
 // Chests, barrels, tombs and the rest (the game's containers in the world) where players are together: one set of
@@ -353,6 +358,16 @@ public sealed class ChestSync
                     Closed(fire);
             });
         context.OnCode("gml_Object_o_campfire_parent_Other_12", after: (fire, _) => Lit(fire));
+        // The game's own giving of a thing's cells up (the pickup, a quick-shift, the sort - wherever it moves by
+        // its own hand): what the untelling leaves reading as the thing is given up too (CellsUntold). The game
+        // untells only the rectangle its sprite measures now, and works that measure out again before the
+        // untelling wherever it moves (scr_inventory_add's and the sort's event_user(1) first) - so a thing whose
+        // measure had changed since it was laid there (a sync-made thing's look settling after it was put in, a
+        // stack re-sprited since) untold only its smaller rectangle and left the rest of where it stood reading
+        // as it: ghost cell(s) at its origin - occupied, showing empty, nothing put in, moved or taken from them
+        // - till the pockets' next putting-right, and in the breath before that, blocking. Whatever measure it
+        // was told at, the cells go with it as it moves.
+        Scripts.scr_item_cells_update.After(context, CellsUntold);
     }
 
     public string DevSummary
@@ -3761,14 +3776,40 @@ public sealed class ChestSync
 
     // An item's cells given up, every one of them: the game's own telling (scr_item_cells_update) untells the
     // rectangle its sprite now measures (cells_x by cells_y from its anchor) - then any cell of its container
-    // still reading as this item is untold too, whatever size it was told at when it was laid there (a stack
-    // re-sprited since, a sprite sized for the hand it was worn in): a cell left reading as a gone thing is a
-    // ghost cell, occupied by nothing. An item in no cell (worn, dragged, being made) stands in no cells.
+    // still reading as this item is untold too (GiveUpCells), whatever size it was told at when it was laid
+    // there (a stack re-sprited since, a sprite sized for the hand it was worn in, a look that settled after it
+    // was put in): a cell left reading as a gone thing is a ghost cell, occupied by nothing. An item in no cell
+    // (worn, dragged, being made) stands in no cells. (The game's own untellings ride the same sweep:
+    // CellsUntold.)
     private static void ClearItemCells(Instance slot)
     {
         if (slot.IsNone || !slot.Exists)
             return;
         Game.CallScript("scr_item_cells_update", default, slot, false);
+        GiveUpCells(slot);
+    }
+
+    // The game's untelling of a thing's cells (scr_item_cells_update's second word false) run: what it leaves
+    // reading as the thing - a cell of its container told of it at a measure it no longer stands at - is given
+    // up too (GiveUpCells). A telling (true) marks only the cells standing empty and is left as the game tells
+    // it.
+    private static void CellsUntold(ScriptCall call)
+    {
+        if (call.Args.Length < 2 || call.Args[1].AsBool)
+            return;
+        Instance slot = Instance.Of(call.Args[0]);
+        if (slot.IsNone || !slot.Exists)
+            return;
+        GiveUpCells(slot);
+    }
+
+    // Every cell of an item's container still reading as it, untold - whatever size it was told at when the item
+    // was laid there. Never calls the game's own untelling (its hook would come round again): the caller untells
+    // first. An item in no cell (worn, dragged, being made) stands in no cells.
+    private static void GiveUpCells(Instance slot)
+    {
+        if (slot.IsNone || !slot.Exists)
+            return;
         Instance cell = Instance.Of(slot.Get("guiParent"));
         Instance container = cell.IsNone ? default : Instance.Of(cell.Get("guiParent"));
         if (container.IsNone || slot.Get("id") is not { Kind: GmKind.Real } own

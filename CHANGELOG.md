@@ -12,6 +12,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
+  empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
+  pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up
+  second - so a thing whose measure had changed since it was laid there (a sync-made thing's look settling after it
+  was put in, a stack re-sprited since) untold only its smaller rectangle, and the rest of where it had stood kept
+  reading as it. The pockets' and windows' periodic putting-right caught that within a tenth of a second
+  (RepairPockets), but in the breath before it the cells blocked: nothing could be laid in them, and a thing
+  dropped over them was refused. The game's own untelling (scr_item_cells_update) now gives up every cell of the
+  thing's container still reading as it, whatever measure it was told at - as the mod's own moves already gave them
+  up (ClearItemCells) - so the cells read empty the same breath the thing leaves them, wherever it was moving.
 - **Fixed: an enemy appearing could leave a ghost cell - blocked, shot-stopping, with nobody on it - and enemies
   could stand on a client's cell.** A unit the mod makes or binds where it already stands was in the room's grids
   at most in one of them: `scr_enemy_create` writes the position grid only, a stand-in's making neither, and

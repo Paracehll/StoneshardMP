@@ -358,6 +358,13 @@ public sealed class ChestSync
                     Closed(fire);
             });
         context.OnCode("gml_Object_o_campfire_parent_Other_12", after: (fire, _) => Lit(fire));
+        // The pockets opened (the game's own open routine - its user event 1, which the toggle, a container's
+        // window and the ground's click all ride): the grid said over from what stands in it at the moment it's
+        // looked at. The hand's moves and swaps leave ghost cell(s) at their origin till the pockets' next
+        // putting-right (RepairPockets - throttled, a breath off); this puts them right at once, so the grid
+        // reads clean the breath it's opened - what the player finds by opening the bag, cleared by the hand
+        // that opens it.
+        context.OnCode("gml_Object_o_inventory_Other_11", after: (_, _) => PocketsOpened());
         // The game's own giving of a thing's cells up (the pickup, a quick-shift, the sort - wherever it moves by
         // its own hand): what the untelling leaves reading as the thing is given up too (CellsUntold). The game
         // untells only the rectangle its sprite measures now, and works that measure out again before the
@@ -1727,31 +1734,40 @@ public sealed class ChestSync
             old["itemID"] = -1;
         if (!coming.IsNone)
             coming["itemID"] = -1;
-        bool placed = Game.CallScript("scr_inventory_add", default, open.Window, standing.Slot).AsBool;
-        if (!placed)
+        bool placed = false;
+        try
         {
-            if (Game.CallScript("scr_inventory_add", default, Inventory.Owner, standing.Slot).AsBool)
+            placed = Game.CallScript("scr_inventory_add", default, open.Window, standing.Slot).AsBool;
+            if (!placed)
             {
-                // (Where the game's own taking of it would have run scr_steal: an item that came out of an owned
-                // container's window carries the "HasOwner" the game marks such windows' items with - left as it is
-                // in the pockets, the game reads its every later move as a theft from nothing. The game's own call
-                // settles it the way a taking does - nothing for a clean item, the mark and a seen stealing for
-                // owned goods, only while a loot window stands for one already stolen.)
-                Game.CallScript("scr_steal", standing.Slot);
-                _context.Log($"{standing.Name} and what {who} put in met in one cell of {key} - yours is back in your pockets");
-            }
-            else
-            {
-                standing.Slot.Set("forced_drop", true);
-                Game.CallBuiltinAs("event_user", standing.Slot, standing.Slot, 15);
-                _context.Log($"{standing.Name} and what {who} put in met in one cell of {key} - nowhere to keep yours, dropped at your feet");
+                if (Game.CallScript("scr_inventory_add", default, Inventory.Owner, standing.Slot).AsBool)
+                {
+                    // (Where the game's own taking of it would have run scr_steal: an item that came out of an owned
+                    // container's window carries the "HasOwner" the game marks such windows' items with - left as it is
+                    // in the pockets, the game reads its every later move as a theft from nothing. The game's own call
+                    // settles it the way a taking does - nothing for a clean item, the mark and a seen stealing for
+                    // owned goods, only while a loot window stands for one already stolen.)
+                    Game.CallScript("scr_steal", standing.Slot);
+                    _context.Log($"{standing.Name} and what {who} put in met in one cell of {key} - yours is back in your pockets");
+                }
+                else
+                {
+                    standing.Slot.Set("forced_drop", true);
+                    Game.CallBuiltinAs("event_user", standing.Slot, standing.Slot, 15);
+                    _context.Log($"{standing.Name} and what {who} put in met in one cell of {key} - nowhere to keep yours, dropped at your feet");
+                }
             }
         }
-        // (The pretence is lifted: the cell it left is empty, for what's coming to it; the one it kept holds it.)
-        if (!old.IsNone && old.Exists)
-            old["itemID"] = -4;
-        if (!coming.IsNone && coming.Exists)
-            coming["itemID"] = -4;
+        finally
+        {
+            // (The pretence is lifted: the cell it left is empty, for what's coming to it; the one it kept holds
+            // it. Lifted whatever comes of the move - a move that throws would leave the cells reading as neither
+            // empty nor held: a third kind of ghost, taking a put and giving none away.)
+            if (!old.IsNone && old.Exists)
+                old["itemID"] = -4;
+            if (!coming.IsNone && coming.Exists)
+                coming["itemID"] = -4;
+        }
         if (placed && CellKey(standing.Slot) is int moved)
         {
             Writers(key)[moved] = _session.Slot;     // (its new cell: our word of it)
@@ -3455,6 +3471,7 @@ public sealed class ChestSync
         if (open.Window.IsNone)
             return;
         var standing = new List<(double Id, int Container, int Column, int Row, int Wide, int Tall)>();
+        int unseen = 0;
         foreach (InventoryItem item in open.Items())
         {
             Instance slot = item.Slot;
@@ -3463,6 +3480,15 @@ public sealed class ChestSync
             if (!slot.Exists || slot.Get("select").AsBool || CellKey(slot) is not int cell
                 || slot.Get("id") is not { Kind: GmKind.Real } own)
                 continue;
+            // (A thing made and never told to draw stands in the window unseen - the eye finds no item, the cells
+            // read as occupied by one. Here it's left out of what stands, not given up with its cells as in the
+            // pockets: a window's things are shared with the others' words, and a thing destroyed here can be
+            // made again by the host's word against it - left out, its cells free and the thing stands quiet.)
+            if (Unseen(slot))
+            {
+                unseen++;
+                continue;
+            }
             Instance anchor = Instance.Of(slot.Get("guiParent"));
             int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
             standing.Add((own.AsReal, cell / 1024, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
@@ -3505,7 +3531,10 @@ public sealed class ChestSync
             }
         }
         if (repaired > 0)
-            _context.Log($"Containers here: {key} - {repaired} cell(s) read as gone or empty under what stands there, put right");
+        {
+            string said = unseen > 0 ? $"; {unseen} thing(s) stood unseen in it, left out of what stands" : "";
+            _context.Log($"Containers here: {key} - {repaired} cell(s) read as gone or empty under what stands there, put right{said}");
+        }
     }
 
     // The pockets' main grid, said again from the items standing in it, as RepairCells does a container
@@ -3522,12 +3551,12 @@ public sealed class ChestSync
     // while nobody else is here to run them - a thing moved in one at a measure other than the one it was
     // laid there at leaves its old cells reading as gone there too, unusable and un-sorted (the game's own
     // sort untells only the rectangle each thing now measures).
-    private void RepairPockets()
+    private void RepairPockets(bool force = false)
     {
         if (!Gm.InGame || Rooms.IsChanging)
             return;
         long now = Environment.TickCount64;
-        if (now - _pocketsRepairedAt < 100)
+        if (!force && now - _pocketsRepairedAt < 100)
             return;
         _pocketsRepairedAt = now;
         Instance owner = Inventory.Owner;
@@ -3538,9 +3567,14 @@ public sealed class ChestSync
             // (Ours to put right: a thing we carry opened, or a window whose things stand in cells as the
             // game's do - a trader's goods standing otherwise are left to their own game.)
             bool carried = Instance.Of(open.Container.Get("owner")).Equals(owner);
-            bool hasStanding = open.Items().Any(i => i.Slot.Exists && !i.Slot.Get("select").AsBool
+            InventoryItem[] things = open.Items().ToArray();
+            bool hasStanding = things.Any(i => i.Slot.Exists && !i.Slot.Get("select").AsBool
                 && CellKey(i.Slot) is not null && i.Slot.Get("id") is { Kind: GmKind.Real });
-            if (!carried && !hasStanding)
+            // (An empty window's cells saying a thing are all said of a thing that's gone - nothing stands to
+            // cover them, so they're said over too, every mark given up: a window's cells left saying a gone
+            // thing with no thing to put right them by stand ghosted for good. A window whose things stand
+            // otherwise - a trader's goods - is left to their own game.)
+            if (!carried && things.Length > 0 && !hasStanding)
                 continue;
             RepairCells(KeyOf(open.Container), open);
         }
@@ -3550,6 +3584,7 @@ public sealed class ChestSync
         if (main.IsNone || DsList.From(main.Get("guiChildrenList")) is not { } cells)
             return;
         var standing = new List<(double Id, int Column, int Row, int Wide, int Tall)>();
+        int repaired = 0;
         foreach (InventoryItem item in Inventory.Items())
         {
             Instance slot = item.Slot;
@@ -3559,11 +3594,21 @@ public sealed class ChestSync
             if (anchor.IsNone || !Instance.Of(anchor.Get("guiParent")).Equals(main)
                 || slot.Get("id") is not { Kind: GmKind.Real } own)
                 continue;
+            // (A thing made and never told to draw stands in the grid unseen - the eye finds no item, the cells
+            // read as occupied by one: the ghost. Nothing of the grid's making leaves a thing untold - every
+            // path tells it as it's made and placed (event_user(1) and (2), scr_inventory_add's, the loader's,
+            // the add-item's) - so an untold thing here is no item of the grid's to keep: given up with its
+            // cells, and not standing in them.)
+            if (Unseen(slot))
+            {
+                _context.Log($"Containers here: {item.Name} stood unseen in the pockets - a thing the eye can't find, given up with its cells");
+                ItemDestroy(slot);
+                continue;
+            }
             int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
             standing.Add((own.AsReal, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
                 wide < 1 ? 1 : wide, tall < 1 ? 1 : tall));
         }
-        int repaired = 0;
         for (int i = 0; i < cells.Count; i++)
         {
             GmValue found = cells[i];
@@ -3601,6 +3646,29 @@ public sealed class ChestSync
         }
         if (repaired > 0)
             _context.Log($"Containers here: {repaired} pockets cell(s) read as gone or empty under what stands there, put right");
+    }
+
+    // The pockets' grid put right at the moment it's opened (the open hook's after): whatever the last sweep
+    // left reading as a gone thing - a ghost cell, occupied by nothing, taking a put, a move or a take away -
+    // goes at once, not at the sweep's next throttled look. The same saying over as RepairPockets does, forced
+    // past the throttle: what stands in the grid says what its cells read.
+    private void PocketsOpened()
+    {
+        if (!Gm.InGame || Rooms.IsChanging)
+            return;
+        RepairPockets(true);
+    }
+
+    // Whether a thing standing in the grid can't be seen: made and never told - its empty still true, or its
+    // drawing never set (the game's Draw shows a thing only while !empty && is_drawning). Every making and
+    // placing tells a thing as it goes (event_user(1) and (2), as scr_inventory_add, the loader's and the
+    // add-item's scripts all run), so an untold thing in the grid is no item of it: unseen, its cells read as
+    // occupied by a thing the eye can't find - the ghost. A word a thing's kind keeps not reads as told: no
+    // ghost of it here.
+    private static bool Unseen(Instance slot)
+    {
+        GmValue empty = slot.Get("empty"), drawing = slot.Get("is_drawning");
+        return (!empty.IsUndefined && empty.AsBool) || (!drawing.IsUndefined && !drawing.AsBool);
     }
 
     // Where an item lies in the window (or the pockets) that holds it, as the game addresses its cells: its cell's

@@ -22,6 +22,8 @@ public sealed class EffectManager
 {
     private const int MaxEffects = 128;
     private const int RemoteLifetimeFrames = 60;
+    // (The game's ds_type_list.)
+    private const int DsList = 2;
     // A spell drawn as a line, one sprite every BeamSpacing px from its caster to its target: no single sprite can stand
     // for it, so its two ends go instead and the receiving game lays its start, middle and end sprites out. A spell joins
     // the list with its object and its three sprites.
@@ -345,6 +347,88 @@ public sealed class EffectManager
         }
     }
 
+    // An echo's place in the game's light pass - the "_lt" sprite the pass (o_shader_start's Other_15) draws of it at
+    // night, which a dungeon always is - given the way scr_set_lt gives it: the defaults the pass reads off every
+    // entry, the sprite's "_lt" twin (or the sprite itself where there's none), the offset the halo is drawn at, and
+    // the echo in the pass's list - out first, so a sprite change re-registers. The game's own scr_set_lt is not
+    // called on the echo: it runs as a with() over every o_shader_start and reads their list and the sprite's name
+    // with no check, and an echo whose id the pass still holds from before - or a room's passing over its own
+    // controller, Clean Up having destroyed the list before the instance leaves - reads what's gone (the crash at a
+    // small offset). Here every step is one that can't: a controller or a list that isn't there leaves the echo
+    // unlit, not the game down.
+    internal static void SetLight(Instance echo, int sprite)
+    {
+        if (echo.IsGone || !Draw.SpriteExists(sprite))
+            return;
+        GmValue list = LightList();
+        if (list.IsUndefined)
+            return;
+        // (The defaults scr_set_lt gives an echo that has none - the pass reads all four off every entry.)
+        if (echo.Get("event_lt").IsUndefined)
+            echo["event_lt"] = -1;
+        if (echo.Get("multiplier_lt").IsUndefined)
+            echo["multiplier_lt"] = 0;
+        if (echo.Get("alpha_multiplier_lt").IsUndefined)
+            echo["alpha_multiplier_lt"] = 1;
+        if (echo.Get("sprite_index_lt").IsUndefined)
+            echo["sprite_index_lt"] = 9502;
+        // (Out of the list first - scr_set_lt removes before it derives - then in again with the new light.)
+        DropLight(list, echo);
+        int light = Game.CallBuiltin("sprite_get_index", Draw.SpriteName(sprite) + "_lt", sprite).AsInt;
+        if (!Draw.SpriteExists(light) || light == 9502)
+            return;
+        if (echo.Get("sprite_index_lt").AsInt != light)
+        {
+            echo["sprite_index_lt"] = light;
+            Game.CallBuiltin("sprite_set_offset", light,
+                Game.CallBuiltin("sprite_get_xoffset", sprite).AsReal,
+                Game.CallBuiltin("sprite_get_yoffset", sprite).AsReal);
+        }
+        if (Game.CallBuiltin("ds_list_find_index", list, echo).AsInt < 0)
+            Game.CallBuiltin("ds_list_add", list, echo);
+    }
+
+    // An echo out of the light pass's list, as it's destroyed (scr_lightListRemove's own walk): its id left there
+    // would be read by the pass - one the game reuses keeps the entry alive for an instance that's gone (the
+    // pass's own sweep keeps a listed id the culling controller still holds), and reads it at a small offset. The
+    // game's own light users are never destroyed by the mod, so nothing else takes their ids out; an echo's must.
+    internal static void DropLight(Instance echo)
+    {
+        // (Only the lit ones are in the list: SetLight is what puts an echo there, and what gives it
+        // sprite_index_lt. A gone echo's variables read as none, and there's nothing to take out.)
+        if (echo.Get("sprite_index_lt").IsUndefined)
+            return;
+        GmValue list = LightList();
+        if (!list.IsUndefined)
+            DropLight(list, echo);
+    }
+
+    // The light pass's list - o_shader_start's lightMaterialList, the first controller's that's there and still a
+    // list. None if no controller can take an entry (no pass in this room, or one a room is passing over).
+    private static GmValue LightList()
+    {
+        int shader = Gm.AssetGetIndex("o_shader_start");
+        int count = shader < 0 ? 0 : Game.CallBuiltin("instance_number", shader).AsInt;
+        for (int i = 0; i < count; i++)
+        {
+            Instance pass = Game.CallBuiltin("instance_find", shader, i).AsInstance;
+            if (pass.IsNone)
+                continue;
+            GmValue list = pass.Get("lightMaterialList");
+            if (!list.IsUndefined && Game.CallBuiltin("ds_exists", list, DsList).AsBool)
+                return list;
+        }
+        return default;
+    }
+
+    // An id out of the pass's list (scr_lightListRemove's own walk).
+    private static void DropLight(GmValue list, Instance echo)
+    {
+        int at = Game.CallBuiltin("ds_list_find_index", list, echo).AsInt;
+        if (at >= 0)
+            Game.CallBuiltin("ds_list_delete", list, at);
+    }
+
     // Whether this frame's look went out: a line-drawn spell as its line, everything else as the one sprite it is.
     private bool Send(Instance source, (double X, double Y)? at = null)
     {
@@ -593,10 +677,10 @@ public sealed class EffectManager
         echo["mp_life"] = RemoteLifetimeFrames;
         // The source was in its game's light pass (the flag): the halo - the sprite's "_lt" twin, or the sprite
         // itself where there's none - is what carries its look in the dark. Register the echo for our game's own
-        // pass the same way (scr_set_lt), so the pass draws it here as it drew it there; again when the sprite
-        // changes (the pass's light follows sprite_index_lt).
+        // pass the way scr_set_lt would (SetLight), so the pass draws it here as it drew it there; again when the
+        // sprite changes (the pass's light follows sprite_index_lt).
         if (r.Light && (fresh || previousSprite != sprite))
-            Game.CallScript("scr_set_lt", echo, -1);
+            SetLight(echo, sprite);
     }
 
     private void End(RemotePlayer from, EffectEndPacket r)

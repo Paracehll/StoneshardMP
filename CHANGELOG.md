@@ -12,6 +12,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: an enemy moving at the same time as a player could end up standing on them, the two drawn on one tile -
+  on the host's end only; the player's own end looked right.** The host draws another player as a stand-in put where
+  their state says (a moment behind, for a steady walk), and only onto a cell nothing stands on - taking one would
+  overwrite the unit in the position grid, and the game crashes on it. An enemy and a player moving at the same time
+  race onto one cell: the enemy's step reads the position grid as it walks, and the stand-in's cell hadn't caught up
+  with where its player was yet - the state still in flight, or the enemy on the cell all along while the player's
+  copy of it lagged - so the cell read free and the enemy stepped on. The stand-in, drawn where its player is,
+  couldn't take the cell the enemy was on, so it stayed registered where it was while the two were drawn on one
+  tile, until one of them moved. The player's end never shows it: there the owner's units are copies held off our
+  player's cell (AreaUnits), put there once it's free. Now an area unit found standing on the cell a stand-in is
+  drawn on is pushed off to the free cell nearest it, as the game pushes an NPC off a tile taken from under it
+  (scr_unit_push_from_tile), and the stand-in takes the cell once it's free (PlayerManager). Other players'
+  stand-ins are left where they are - players settling a shared cell is StepAside's and Yield's - and our own
+  player is never pushed. Nothing sent between games changed.
 - **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
   for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
   which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a

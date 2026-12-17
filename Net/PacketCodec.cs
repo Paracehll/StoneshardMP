@@ -147,6 +147,7 @@ public static class PacketCodec
             CaravanRidePacket.PacketId => CaravanRidePacket.Read(ref reader),
             LuteNotePacket.PacketId => LuteNotePacket.Read(ref reader),
             MapFogPacket.PacketId => MapFogPacket.Read(ref reader),
+            MapSyncPacket.PacketId => MapSyncPacket.Read(ref reader),
             StuckArrowPacket.PacketId => StuckArrowPacket.Read(ref reader),
             PlayerMovedPacket.PacketId => PlayerMovedPacket.Read(ref reader),
             PlayerBlockPacket.PacketId => PlayerBlockPacket.Read(ref reader),

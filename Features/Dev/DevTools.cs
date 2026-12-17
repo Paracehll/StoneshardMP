@@ -21,7 +21,8 @@ namespace StoneshardMP.Features.Dev;
 // - Desync: compare our units with the other games' here (DesyncCheck), differences listed and marked on the map.
 // - Log: what the dev tools and the desync check noted (DevLog).
 // - Tools: the world overlay's parts (sync ids over units, the cell under the mouse, desync marks), the debug dump,
-//   starting the place's syncing over, teleporting (to the mouse, to a player), passing a turn.
+//   starting the place's syncing over, teleporting (to the mouse, to a player), passing a turn, clearing the
+//   place's player drops.
 // Every tab has Copy: its lines to the clipboard, to paste somewhere.
 public sealed class DevTools
 {
@@ -119,6 +120,8 @@ public sealed class DevTools
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
                 actions.Add(new("Pass a turn", () => { Turns.PassWorld(); DevLog.Add("Passed a world turn"); }, "One idle world turn, as a walked tile gives"));
                 actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player, in every game (a wipe of the whole session)"));
+                actions.Add(new("Clean drops", CleanDrops,
+                    "Destroy every player's dropped item on this place's ground - what the place was made with, and what creatures left, stays (a follower's press reaches the owner's world too)"));
                 foreach (var player in _hooks.Session.Players.OrderBy(p => p.Slot))
                     actions.Add(new($"To {Clip(player.Name, 10)}", () => TeleportTo(player), $"Teleport next to {player.Name} (same place only)"));
                 break;
@@ -271,6 +274,7 @@ public sealed class DevTools
         new("Resync area: every feature drops what it holds for this place and asks again.", Text),
         new("Teleport here: to the cell under the mouse. To <name>: next to that player, same place.", Text),
         new("Pass a turn: one idle world turn.", Text),
+        new("Clean drops: every player's dropped item on this place's ground destroyed; the place's own, and what creatures left, stay.", Text),
         new("", Text),
         new("Hotkeys: Ctrl+Shift+M this window, Ctrl+Shift+D the dump, Ctrl+Shift+P StoneForge's profiler.", Dim),
     };
@@ -323,6 +327,17 @@ public sealed class DevTools
         foreach (RemotePlayer player in _hooks.Session.Players)
             Wipe(_hooks.Players.UnitOf(player.Slot));
         DevLog.Add($"Statuses cleared: {effects} effect(s) off {players} player unit(s)");
+    }
+
+    // Every marked - player's dropped - thing on this place's ground destroyed (ItemRetention's marks say which is
+    // which; what the game made or a creature left is unmarked and stays). What goes here goes from the others'
+    // worlds with it, as any loot that left.
+    private void CleanDrops()
+    {
+        int cleared = _hooks.ForceCleanDrops();
+        DevLog.Add(cleared > 0
+            ? $"Cleaned {cleared} player-dropped item(s) from this place's ground"
+            : "No player-dropped items on this place's ground");
     }
 
     private void SetDelay(int ms)

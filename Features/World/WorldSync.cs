@@ -11,6 +11,9 @@ using StoneshardMP.Net.Packets;
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnBase))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnGrow))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnContainers))]
 [assembly: HookScript(nameof(Scripts.scr_bed_get_state))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
@@ -33,8 +36,11 @@ namespace StoneshardMP.Features.World;
 //   dead, taken, opened - goes to the others, who keep it as their own save of that location (SharedWorld.LocationStore). A
 //   game following the place's owner as it leaves (AreaOwnership) doesn't: the owner's copy is the real one, and the owner
 //   sends it when it leaves. The last one out sends theirs - whoever owned it at the end: an owner that left first
-//   handed the place over (its units, released, are run by who stayed), so what they did after counts. A world-map tile
-//   goes out too
+//   handed the place over (its units, released, are run by who stayed), so what they did after counts. A place
+//   respawned as one of us enters it (the timestamps it was left with ran out - scr_locationTriggerRespawnBase/Grow/
+//   Containers) sends its saved state as it is then - the flags the respawn reset, which decide what spawns afresh
+//   on a visit, among them - so a place respawned while its respawner stands in it is as respawned to the others
+//   too, and not as it was till they left it (Respawned). A world-map tile goes out too
 //   (SharedWorld.TileApply) when its seeds are set, when one of its dungeon's values is (its floor seeds, saved floor graphs,
 //   boss, open, cage, mob levels, contract...), and when a location on it is
 //   saved - leaving a dungeon floor, its graph is saved into the dungeon's maps in place.
@@ -245,6 +251,17 @@ public sealed class WorldSync
         });
         // A location saved as we leave it: to the others, if we were running it.
         Locations.OnSaved(context, LocationSaved);
+        // A place respawned (scr_locationTriggerRespawnBase/Grow/Containers - we entered it once the timestamps
+        // it was left with ran out, or a tile's reset or a situation ran it): the reset goes to this game's own
+        // saved state - its presets' flags in locationsRoomsDataMap - and location state only goes out as a place
+        // is left (LocationSaved above), so to the others the place stays as it was before the respawn: their
+        // spawners still marked spent, and a visit there finds it as it was, not as it respawned - till whoever
+        // respawned it leaves it, or a re-join's full copy (ClientTick) sets it right. So the respawn sends what
+        // this game has of the place now (Respawned): the flags just reset, the entities as they were when it was
+        // last left - what the host's copy would send (CopyList), only at the respawn's own moment.
+        Scripts.scr_locationTriggerRespawnBase.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
+        Scripts.scr_locationTriggerRespawnGrow.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
+        Scripts.scr_locationTriggerRespawnContainers.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
         // A client in the host's world takes its weather instead of rolling its own.
         Scripts.scr_weatherEveryHourUpdate.Before(context, call => _join.ClientInWorld);
         Scripts.scr_weatherEveryMinuteUpdate.Before(context, call => _join.ClientInWorld);
@@ -451,6 +468,32 @@ public sealed class WorldSync
         // Its tile too: leaving a dungeon floor, the floor's graph is saved in the dungeon's maps, filled in place
         // (no setter to hook).
         QueueTile(GmValue.Undefined, GmValue.Undefined);
+    }
+
+    // A place respawned (the world-map cell its tile stands on): its saved state as it is now - the flags the
+    // respawn reset, the entities as they were when it was last left - to the others (as LocationSaved sends a
+    // place being left), so their next visit there loads it as respawned and not as it was. Every room and preset
+    // of the place the game has saved state for (the respawn's flags go over all of them - scr_locationFlagSet);
+    // a preset with no entities to say exports nothing (as LocationSaved's does not). Nothing when we're not
+    // sharing, when the news being applied ran the respawn (ApplyingNews - the game whose word ran a situation
+    // says its own), or when this game has no saved state of the place at all (a first visit builds it fresh
+    // here, and the others' word of it is left as it is). A follower's respawn goes out too: the reset flags are
+    // the world's news whoever's hand ran them (the owner's leave-save overwrites it after, as anywhere).
+    private void Respawned(GmValue x, GmValue y)
+    {
+        if (!Sharing || SharedWorld.ApplyingNews || x.Kind != GmKind.Real || y.Kind != GmKind.Real)
+            return;
+        string tag = Locations.TagAt((int)x.AsReal, (int)y.AsReal);
+        if (Locations.Get(tag) is not { } location)
+            return;
+        foreach (GmValue room in location.Rooms)
+            if (location.Room(room) is { } r)
+                foreach (GmValue preset in r.Presets)
+                {
+                    string state = SharedWorld.LocationExport(tag, room, preset);
+                    if (state.Length > 0)
+                        Send(WorldData.Location, state);
+                }
     }
 
     // ---- the host's copy for a newcomer ----

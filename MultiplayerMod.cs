@@ -116,6 +116,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private ItemRetention _itemRetention = null!;
     private StatusLength _statusLength = null!;
     private NpcSimulation _npcSimulation = null!;
+    private PoiUpdateTime _poiUpdateTime = null!;
 
     public void Load(ModContext context)
     {
@@ -131,13 +132,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
         // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
-        // how much of what players sense is shared, and whether only the host may sleep, are the server's to set,
+        // how much of what players sense is shared, whether only the host may sleep, and how long places take to
+        // respawn ("POI update time"), are the server's to set,
         // and every game runs them as the host has them - the host's word put into the settings themselves as
         // it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.TurnTimeout, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, context.Log);
+            settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, settings.PoiUpdateTime, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -245,6 +247,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // runs it by the rule (NpcSimulation).
         _npcSimulation = new NpcSimulation(context, _ownership, _session, () => _join.InSharedWorld,
             () => _serverRules.NpcSimulation);
+        // Every place the game respawns comes back as the host's "POI update time" says - N days, -1 the
+        // game's own tables (PoiUpdateTime).
+        _poiUpdateTime = new PoiUpdateTime(context, () => _serverRules.PoiUpdateTime);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);

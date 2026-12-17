@@ -72,6 +72,29 @@ releases them: the release workflow titles that section with the version, sets i
   a creature left, is unmarked and stays. The press works from either side: the place's owner's destroys its own and
   its diff takes the followers' copies with it, a follower's is told to the owner as a pickup, and the owner's world
   loses them the same (LootSync). Items in the air in a throw are left to land. Nothing sent between games changed.
+- **Added: the host's "POI update time" rule ("[S] POI update time", in days, on the settings page under
+  "NPC simulation").** How long places take to respawn, as one word for the session: -1 (the default) leaves
+  the game's own tables - a settlement 3 hours, a random encounter or the wild 7 to 14 days, a point of
+  interest 4 to 28 by how wild it stands, growth 10 to 20 days, a settlement's container crimes 240 hours;
+  N makes every place the game respawns take N days to come back - settlements among them - and 0 respawns
+  it the moment it's entered again; a place the game never respawns (a cave, a dungeon) never does at any
+  N. The game's three time scripts (scr_locationGetTimeRespawnBase/Grow/ContainersCrime) are hooked where
+  the game gives a time at all, its own tables running wherever the rule leaves them (PoiUpdateTime), and
+  what a respawn leaves of a place goes to the others as it always has (WorldSync.Respawned, below). The
+  rule rides the host's rules packet (HostSettingsPacket), as the others do. Protocol 5015, so every player
+  needs this version.
+- **Fixed: a place respawned while its respawner stood in it stayed un-respawned to the others till a
+  re-join.** A place entered once the timestamps it was left with ran out respawns where it stands
+  (scr_locationTriggerEnter, through scr_locationTriggerRespawnBase/Grow/Containers): the reset goes to this
+  game's own saved state of the place - its presets' flags in locationsRoomsDataMap, the ones that decide
+  what spawns afresh on a visit - and location state only goes out as a place is left (Locations.OnSaved),
+  so to the others the place stayed as it was before the respawn: their spawners still marked spent, and a
+  visit there finding it as it was, not as it respawned - its folk, loot and growth stale - while its
+  respawner stood in it, till a re-join's full copy (ClientTick) set it right. Now the respawn itself sends
+  what this game has of the place then - every room and preset, the flags just reset and the entities as
+  they were when it was last left, the host's copy's own word (CopyList), only at the respawn's own moment
+  (WorldSync.Respawned) - a follower's respawn going out too, the reset flags the world's news whoever's
+  hand ran them. Nothing sent between games changed.
 - **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
   for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
   which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a

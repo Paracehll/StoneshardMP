@@ -33,6 +33,7 @@ public sealed class MpTab : UIScrollArea
             "sharedIntel",
             // world
             "npcSimulation",
+            "poiUpdateTime",
             // turn
             "turnTimeout",
             "itemRetention",

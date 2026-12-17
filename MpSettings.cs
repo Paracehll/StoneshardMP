@@ -131,6 +131,12 @@ public sealed class MpSettings
     // runs its folk as it says.
     public SliderSetting NpcSimulation { get; }
 
+    // How long places take to respawn ("POI update time", PoiUpdateTime), in days: -1, the default, leaves
+    // each as the game's own tables have it - a settlement 3 hours, a point of interest 4 to 28 by how wild
+    // it stands, growth 10 to 20 days; N makes every place the game respawns take N days, 0 respawning it
+    // the moment it's entered again. The host's word (ServerSettings): one pace for the session's world.
+    public NumberSetting PoiUpdateTime { get; }
+
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
     // sets for everyone at the same move.
@@ -239,6 +245,7 @@ public sealed class MpSettings
         HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
         NpcSimulation = Server(settings.Slider("npcSimulation", texts.Get("npcSimulation"), 1.0, min: 0.1, max: 1.0, step: 0.1, tooltip: texts.Get("npcSimulation.tooltip")));
         NpcSimulation.Format = value => $"{value:0%}";
+        PoiUpdateTime = Server(settings.Number("poiUpdateTime", texts.Get("poiUpdateTime"), -1, min: -1, max: 365, tooltip: texts.Get("poiUpdateTime.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -280,6 +287,7 @@ public sealed class MpSettings
         _byKey["sharedIntel"] = SharedIntel;
         _byKey["hostOnlySleep"] = HostOnlySleep;
         _byKey["npcSimulation"] = NpcSimulation;
+        _byKey["poiUpdateTime"] = PoiUpdateTime;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

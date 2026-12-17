@@ -3,6 +3,34 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **Added: setting of the tick rate of a day "Day length"** 
+  The day has stretched with the party for a while: a move let 30 seconds of the world's time over the players in the world, 
+  so with three a day takes three times as many moves. "Day length," how many turns a day takes over game's own 2880 (1~8);
+  at 2, a move is 15 seconds and the day twice as long. Changed in play, the clock carries on from where it is at 
+  the new rate, and the word is each game's own.
+
+- **Added: setting of the statuses' length - "Status length".** Long-lasting status effects (100 round as 
+  constant), such as food, blessing, drug, medicine, training, vigor, or artifact are scaled by the multiplier: at 2, 
+  a blessing of 1440 turns lasts 2880, wherever it's made, and the party's longer day sees its meals keep pace. 
+  Automatic, it's the players in the world, the day's length's word; Manual, its own slider (1 to 8, in halves). 
+  Changed in play, the ones already on are stretched or shrunk by the same share - a player joining or leaving is 
+  such a change.
+
+- **Added: adaptive slider rule "Turn multiplier mode"** 
+  A choice control item in MP setting, providing ""Automatic" (the default)" and "Manual". Set to "Automatic"- 
+  the multiplier move as players come and go, every game counting its own session to the same number - and it gives
+  the same word to the statuses. Manual: follows their individual sliders.
+
+- **Added: a clock of the day over the party frames "Show clock"** 
+  The game's own 24 hours - HH:MM on a frame of the party's look, slid away with them, or where they'd
+  be - and hovering it says the day's progress in turns, one a step, anyone's, out of the day's own (the game's
+  2880 over the multiplier), and the multiplier itself. Your own look: what one screen shows is not the session's
+  to set.
+
+- Nothing sent between games changed: the settings are each game's own word, so 0.7.1's games can still play with these.
+
 ## 0.7.1
 
 - **StoneshardMP now needs StoneForge 1.0.** StoneForge 1.0 passes a door's change and a save's details as a single

@@ -10,7 +10,7 @@ namespace StoneshardMP.Features.World;
 /// every delta's destination, so everyone's exploration put together, the opener's map completed with all of it.</summary>
 public readonly record struct MapSyncPacket(ushort[] Fog, ushort[] Paper) : IPacket
 {
-    public const byte PacketId = 110;
+    public const byte PacketId = 111;
 
     public byte Id => PacketId;
 

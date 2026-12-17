@@ -57,4 +57,38 @@ public sealed class CutsceneGuard
         return controller.Exists && controller.Get("cutscene_on").AsBool
             && !controller.Get("checkTimeskipCutsceneFinish").AsBool;
     }
+
+    // Whether the game is showing a cutscene - scr_is_cutscene's answer (its three marks: the cutscene
+    // controller's flag, the no-click blocker with the UI hidden, the black overlay; asked with the player
+    // as the script's self, whose arg0 stays false there), read here instead of called. The script's
+    // compiled body reads its variables through the runner's own variable getter, and one of those reads
+    // took a garbage entry for an instance and faulted in the engine - an access violation no C# catch can
+    // hold (crash #4: the mod's HUD screens asked Game.IsCutscene every frame, and the day it faulted the
+    // client went down mid-draw). The marks are asked through guarded builtins instead: instance_exists
+    // (the object's form, as the game's own code uses it) gates each instance_find, and the variables are
+    // read through Instance.Get - variable_instance_get, a separate engine entry - only on an instance
+    // that exists.
+    public static bool MarkedCutscene()
+    {
+        if (MarkedBy(GameObjectId.o_cutscene_controller, "cutscene_on", true))
+            return true;
+        if (MarkedBy(GameObjectId.o_gui_no_click, "show_ui", false))
+            return true;
+        return Gm.InstanceExists(GameObjectId.o_black_overlay);
+    }
+
+    // Where the mod's HUD screens hang - the game's HUD's own showing (ModUI.Hud: a game played, its UI
+    // on, no cutscene), with the cutscene mark read without the script call that crashed: MarkedCutscene.
+    public static bool HudShowing()
+        => Gm.InGame && Game.Global["UI_is_on"].AsBool && !MarkedCutscene();
+
+    // Whether an object's first instance carries the mark - its variable as the script reads it (the
+    // script's obj.var is the first instance's), on an instance that exists.
+    private static bool MarkedBy(GameObjectId obj, string variable, bool marked)
+    {
+        if (!Gm.InstanceExists(obj))
+            return false;
+        Instance first = Game.CallBuiltin("instance_find", (int)obj, 0).AsInstance;
+        return first.Exists && first.Get(variable).AsBool == marked;
+    }
 }

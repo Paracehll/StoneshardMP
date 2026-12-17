@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Party;
@@ -74,7 +75,10 @@ public sealed class PartyFrames
         _settings = settings;
         _inSharedWorld = inSharedWorld;
         _texts = context.Localization;
-        _screen = context.UI.Hud;
+        // (A screen of the mod's own where the game's HUD is - the game's one asks scr_is_cutscene every
+        // frame, and its compiled body's variable read faulted in the engine once: crash #4; HudShowing
+        // reads the same marks through guarded builtins.)
+        _screen = context.UI.When(CutsceneGuard.HudShowing, UILayer.Hud);
         _tab = _screen.Add(new PartyTab(this, context.Localization) { Visible = false });
         _menu = new PartyFrameMenu(context.Localization, Delete, CloseMenu);
         _clock = _screen.Add(new ClockLabel(() => _settings.PartyScale.Value) { Visible = false });

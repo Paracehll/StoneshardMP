@@ -4,6 +4,7 @@ using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 // A conversation starting (every way in: talking to an NPC, a trigger, a warning - run as the NPC), and the dialogue
@@ -394,7 +395,7 @@ public sealed class TalkSync
         // A cutscene running under the talk is the talk's own doing, though - the game walking its NPC on purpose
         // (Alda to a trap her dialogue sent her to disarm, Verren across Gwynel's house). Its walks aren't undone:
         // the hold is taken again wherever the cutscene leaves them, so nothing snaps back when it's over.
-        if (Game.IsCutscene)
+        if (CutsceneGuard.MarkedCutscene())   // (read without the script call that crashed: crash #4)
         {
             foreach (Instance npc in talking)
                 _held[npc] = (Units.CellOf(npc), false);

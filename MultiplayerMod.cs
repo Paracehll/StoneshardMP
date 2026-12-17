@@ -200,7 +200,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
+        // (A screen of the mod's own where the game's HUD is - the game's one asks scr_is_cutscene every
+        // frame, and its compiled body's variable read faulted in the engine once: crash #4; HudShowing
+        // reads the same marks through guarded builtins. PartyFrames hangs on one of its own; a layer's
+        // screens draw in the order they were made, as the elements did on the game's one.)
+        context.UI.When(CutsceneGuard.HudShowing, UILayer.Hud)
+            .Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock - unless the host's rule keeps

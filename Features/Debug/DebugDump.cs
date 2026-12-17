@@ -5,6 +5,7 @@ using StoneForge;
 using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Clock;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Debug;
@@ -137,7 +138,8 @@ public sealed class DebugDump
             return all.Count == 0 ? "none" : string.Join(",", all.Select(i => $"{variable}={Text(i.Get(variable))}"));
         }
         Instance player = OurPlayer.Instance;
-        return $"input: cutscene={Game.IsCutscene} cutscene_controller[{Of(GameObjectId.o_cutscene_controller, "cutscene_on")}]"
+        // (The cutscene read without the script call that crashed - crash #4.)
+        return $"input: cutscene={CutsceneGuard.MarkedCutscene()} cutscene_controller[{Of(GameObjectId.o_cutscene_controller, "cutscene_on")}]"
             + $" gui_no_click[{Of(GameObjectId.o_gui_no_click, "show_ui")}] black_overlay={Instances.All(GameObjectId.o_black_overlay).Count}"
             + $" room_changer={Rooms.IsChanging} dialogue={Gm.InstanceExists(GameObjectId.o_dialogue)}"
             + $" lock_movement={Text(player.Get("lock_movement"))} is_moving={Text(player.Get("is_moving"))}"

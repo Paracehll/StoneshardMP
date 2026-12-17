@@ -41,6 +41,7 @@ using StoneshardMP.Features.Sounds;
 using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
+using StoneshardMP.Net.Worker;
 
 namespace StoneshardMP;
 
@@ -52,6 +53,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
 {
     private ModContext _context = null!;
     private Session _session = null!;
+    private ItemWorker _worker = null!;
     private PlayerManager _players = null!;
     private PartyFrames _party = null!;
     private EffectManager _effects = null!;
@@ -129,6 +131,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
+        // The one worker thread for the pure-CPU half of what the syncs send (Net\Worker): the game's thread
+        // captures state into a job, the worker builds the packet's wire body, the game's thread applies and
+        // sends it. Its first user is the ground loot's owner packets (LootSync).
+        _worker = new ItemWorker();
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
         // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
@@ -288,8 +294,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The fog of the room we're in written into the save data too (the game only writes it as a room ends, and
         // never calls that): a client rejoining keeps what it explored.
         new RoomFogSave(context);
-        // Live ground loot where players are together: the place's owner's is the real one.
-        _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Live ground loot where players are together: the place's owner's is the real one. Its packets' wire
+        // half is built off the game's thread unless the local "Build loot packets off-thread" says otherwise.
+        _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld, _worker,
+            () => settings.ItemWorker.Value);
         // A player's dropped things kept how long the host's "Player item retention" says, spared the game's
         // wipe of dropped loot where a place respawns it, each cleared as its own turns run out - the place's
         // owner's watch (ItemRetention).
@@ -362,6 +370,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("ores", () => _ores.DevSummary),
                 ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
+                ("item worker", () => _worker.Summary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
                 ("npc simulation", () => _npcSimulation.DevSummary),
@@ -395,6 +404,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     public void Unload()
     {
         _session.Stop("");
+        _worker.Stop();
         _players.Clear();
         _party.Clear();
         _effects.Clear();
@@ -458,6 +468,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
+        // (The item worker's finished builds - a loot packet's wire body, built off the game's thread -
+        // applied and sent; the game's thread's half of Net\Worker.)
+        Profiler.Measure(_context, "item worker", () => _worker.Drain(_loot.ApplyLoot));
         // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
         _serverRules.Tick();
         if (Game.Running)

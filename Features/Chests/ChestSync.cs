@@ -275,7 +275,7 @@ public sealed class ChestSync
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
         _containerMutex = containerMutex;
-        session.On<ChestPacket>(Receive);
+        session.On<ChestPacket>((sender, packet) => Profiler.Measure(_context, "chests received", () => Receive(sender, packet)));
         session.PlayerLeft += player =>
         {
             foreach (var (_, users) in _inUse)
@@ -1204,8 +1204,11 @@ public sealed class ChestSync
     // said with what it held (a taking, or what a swap displaced), so a game that raced us for it can settle; a cell
     // filled - or changed where it stands, the stack grown by a like one put onto it, a look gone by - is said with
     // what it held, then what it holds. What left a cell here is remembered a moment, so two games taking the same
-    // item in the same moment can be settled.
+    // item in the same moment can be settled. (Timed as "chests reconcile" for the profiler, Ctrl+Shift+P.)
     private void Reconcile(string key, OpenContainer open)
+        => Profiler.Measure(_context, "chests reconcile", () => ReconcileWork(key, open));
+
+    private void ReconcileWork(string key, OpenContainer open)
     {
         // (A window we never noted the start of - open before we came together with anyone: what's in it was not
         // just put there. Noted now, said from the next change on.)

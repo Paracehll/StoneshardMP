@@ -12,6 +12,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Ground loot's packets are built off the game's thread now.** Where players share a place, its owner sends the
+  others snapshots of, and changes to, the ground loot: building each one's JSON, compressing it and encoding the
+  packet used to take the game's thread every few frames. A worker thread does that building now - "Build loot
+  packets off-thread" on the MP settings page (Player section), on by default; off, it's built on the game's thread
+  as before. The game's thread only captures the loot's state and sends what comes back. Nothing sent between
+  games changed: these and 0.7.1 play together.
 - **Fixed: an enemy moving at the same time as a player could end up standing on them, the two drawn on one tile -
   on the host's end only; the player's own end looked right.** The host draws another player as a stand-in put where
   their state says (a moment behind, for a steady walk), and only onto a cell nothing stands on - taking one would

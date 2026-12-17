@@ -1027,7 +1027,7 @@ public sealed class CombatSync
         using (StatusLength.Hold())
         {
             if (effect.Refresh)
-                UnitEffects.Refresh(effect.Effect, target, effect.Duration, (int)effect.Stage);
+                RefreshEffect(effect.Effect, target, effect.Duration, (int)effect.Stage);
             else
                 UnitEffects.Create(effect.Effect, target, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
         }
@@ -1238,6 +1238,56 @@ public sealed class CombatSync
         SendEffect(copy, hostId, name, call.Args[2].AsReal, stacks, refresh: true);
     }
 
+    // Refresh an effect on a unit as scr_effect_update does, in managed code: the turns set on what's on, and one
+    // made when it has fewer than stacks of it. (The game's own body sets the turns by walking every instance of
+    // the effect's object - with (arg0), through the room's instance lists, where a stale entry left by an earlier
+    // removal sends it into freed memory. One such walk faulted on a refresh arriving from another game: the
+    // bridge caught the fault, and the hooked body's block - its call into C# answered with no result - fell
+    // through and ran the body again over the fault; the game died rounds later inside malloc on the heap those
+    // runs left. Ours walks only the target's own buffs list, through the engine's list built-ins, and writes the
+    // turns by id - the paths the rest of the state sync already trusts.)
+    private void RefreshEffect(string effect, Instance unit, double turns, int stacks)
+    {
+        int obj = Gm.AssetGetIndex(effect);
+        if (obj < 0 || unit.IsNone || !unit.Exists)
+            return;
+        // (A making inside the refresh is sent as the refresh, not again as made - the hold the game's own call
+        // carries through scr_effect_update's before and after hooks, kept here for the making below.)
+        _refreshing++;
+        try
+        {
+            GmValue buffs = unit.Get("buffs");
+            bool listed = buffs.Kind == GmKind.Real && Game.CallBuiltin("ds_exists", buffs, 2).AsBool;
+            // (The turn the game's refresh adds when the unit's buffs don't carry the change themselves - the one
+            // scr_effect_create adds for a fresh making.)
+            double duration = Math.Round(turns + (unit.Get("buffs_is_change").AsBool ? 0 : 1), MidpointRounding.AwayFromZero);
+            int count = 0;
+            if (listed)
+                for (int i = 0, size = Game.CallBuiltin("ds_list_size", buffs).AsInt; i < size; i++)
+                {
+                    Instance on = Instance.Of(Game.CallBuiltin("ds_list_find_value", buffs, i));
+                    if (on.IsNone || !on.Exists)
+                        continue;
+                    int onObj = on.Get("object_index").AsInt;
+                    if (onObj != obj && !Gm.ObjectIsAncestor(onObj, obj))
+                        continue;
+                    count++;
+                    // (The turns go on every instance of the effect's own object on the unit that points at it -
+                    // the game's walk sets them on all of the object's instances; the list's are the unit's own.)
+                    if (onObj == obj && Instance.Of(on.Get("target")).Equals(unit))
+                        on.Set("duration", duration);
+                }
+            // (Fewer than the stacks asked for: one made, as the game's refresh makes it - the target its own
+            // owner, the first stage, the turns as passed.)
+            if (count < stacks)
+                UnitEffects.Create(effect, unit, turns, unit);
+        }
+        finally
+        {
+            _refreshing = Math.Max(0, _refreshing - 1);
+        }
+    }
+
     private void SendEffect(Instance copy, long hostId, string name, double duration, double stage, bool refresh)
     {
         _areaUnits.EffectsChanged(copy);
@@ -1334,9 +1384,14 @@ public sealed class CombatSync
         using (StatusLength.Hold())
         {
             if (effect.Refresh)
-                UnitEffects.Refresh(effect.Effect, unit, effect.Duration, (int)effect.Stage);
+                RefreshEffect(effect.Effect, unit, effect.Duration, (int)effect.Stage);
             else
                 UnitEffects.Create(effect.Effect, unit, effect.Duration, _players.UnitOf(from.Slot), effect.Stage);
+            // (A refresh made here is no longer the game's own call, so the telling of a refresh on a stand-in to
+            // its owner - EffectRefreshed's place's hand, which the engine's calls still carry - doesn't see this
+            // one: the owner's game hears it from us instead, and puts it on their real character.)
+            if (effect.Refresh && StandInSlotOf(unit) is { } slot && Gm.AssetGetIndex(effect.Effect) is >= 0 and int refreshed)
+                SendPlayerEffect(refreshed, effect.Duration, effect.Stage, slot, unit, refresh: true, fromUnit: true);
         }
         // (A player's effect on it: their part in its death, should it die of it.)
         if (!_hitBy.TryGetValue(effect.UnitId, out var hitters))

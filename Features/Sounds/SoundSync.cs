@@ -118,11 +118,13 @@ public sealed class SoundSync
         _session.Send(new SoundPacket(sound.AsInt, Play, x, y));
     }
 
-    // Where a sound was made: its maker's place, as scr_audio_play_at plays it from.
+    // Where a sound was made: its maker's place, as scr_audio_play_at plays it from. (Kept first, as IsOursDeep: a
+    // script's self can be a handle that isn't an instance - read as one, the engine's variable accessor takes the
+    // game down; kept, it's none, and none is made from nowhere.)
     private static (float X, float Y) Where(Instance thing)
-        => thing.IsNone || !thing.Exists
-            ? (0, 0)
-            : ((float)thing.Get("x").AsReal, (float)thing.Get("y").AsReal);
+        => Handles.Kept(thing) is { IsNone: false, Exists: true } maker
+            ? ((float)maker.Get("x").AsReal, (float)maker.Get("y").AsReal)
+            : (0, 0);
 
     // A sound was picked from a list for the caller: ours to send if the caller is ours (the shout's "hey").
     private void Rolled(ScriptCall call)

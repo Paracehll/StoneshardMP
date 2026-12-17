@@ -200,7 +200,9 @@ public sealed class CombatSync
         // (A knockback our player owns: what it does is ours.)
         Scripts.scr_knockback.Before(context, call =>
         {
-            Begin(call.Self.Exists && IsOurPlayer(Handles.Owner(call.Self.Get("owner"))));
+            // (Kept first, as IsOursDeep: a script's self can be a handle that isn't an instance.)
+            Begin(Handles.Kept(call.Self) is { IsNone: false, Exists: true } self
+                && IsOurPlayer(Handles.Owner(self.Get("owner"))));
             return false;
         });
         Scripts.scr_knockback.After(context, _ => End());
@@ -726,14 +728,20 @@ public sealed class CombatSync
     internal static bool IsOursDeep(GmValue owner) => IsOursDeep(Handles.Owner(owner));
 
     // Whether something's ours: our player, our summon, or what one of them owns - a spell, a skill, a projectile (its
-    // owner, or its owner's owner).
+    // owner, or its owner's owner). (Kept before anything is read off it, as Theirs does: what a script lends as its
+    // self can be a struct's or the game's noone's handle - not an instance - and IsNone and Exists both pass such a
+    // handle while the callback that lent it runs, so the engine's variable accessor, asked through one, reads what
+    // isn't there and takes the game down. Kept, such a handle is none, and none is never ours.)
     internal static bool IsOursDeep(Instance thing)
     {
         for (int depth = 0; depth < 3 && !thing.IsNone && thing.Exists; depth++)
         {
-            if (IsOurPlayer(thing))
+            Instance kept = Handles.Kept(thing);
+            if (kept.IsNone || !kept.Exists)
+                return false;
+            if (IsOurPlayer(kept))
                 return true;
-            GmValue owner = thing.Get("owner");
+            GmValue owner = kept.Get("owner");
             if (owner.IsUndefined)
                 return false;
             thing = Handles.Owner(owner);

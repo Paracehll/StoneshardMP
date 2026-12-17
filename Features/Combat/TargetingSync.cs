@@ -78,8 +78,9 @@ public sealed class TargetingSync
             if (call.Args.Length > 0 && call.Args[0].Kind == GmKind.Real && IsMpUnit(call.Args[0]))
                 return;
             double range = call.Args.Length > 1 && call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : 9999.0;
-            bool skillCast = !call.Self.IsNone && call.Self.Exists
-                && Gm.ObjectIsAncestor(call.Self.Get("object_index").AsInt, (int)GameObjectId.o_skill);
+            // (Kept first, as IsOursDeep: a script's self can be a handle that isn't an instance.)
+            bool skillCast = Handles.Kept(call.Self) is { IsNone: false, Exists: true } self
+                && Gm.ObjectIsAncestor(self.Get("object_index").AsInt, (int)GameObjectId.o_skill);
             if (skillCast && EnemyWithin(range) is { } enemy)
             {
                 call.Result = enemy;

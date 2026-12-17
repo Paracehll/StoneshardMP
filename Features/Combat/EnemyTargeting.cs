@@ -37,6 +37,8 @@ public sealed class EnemyTargeting
 
     private void TurnToNearest(Instance enemy)
     {
+        // (Kept, as IsOursDeep: what a script lends as its self can be a handle that isn't an instance.)
+        enemy = Handles.Kept(enemy);
         if (enemy.IsNone || !enemy.Exists || !enemy.Get("ai_is_on").AsBool || enemy.Get("is_neutral").AsBool
             || enemy.Get("object_index").AsInt == _players.ObjectIndex
             || !Gm.ObjectIsAncestor(enemy.Get("object_index").AsInt, (int)GameObjectId.o_enemy))

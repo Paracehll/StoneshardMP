@@ -26,6 +26,13 @@ releases them: the release workflow titles that section with the version, sets i
   (scr_unit_push_from_tile), and the stand-in takes the cell once it's free (PlayerManager). Other players'
   stand-ins are left where they are - players settling a shared cell is StepAside's and Yield's - and our own
   player is never pushed. Nothing sent between games changed.
+- **Fixed: the "Status length" rule no longer stretches a drug's withdrawal reaction.** The Aftermath a drug leaves
+  when its turns run out - al'qud's, hornet honey's, nikkaf's, paregoric's, the bad trip's - is the game's own price
+  of the drug: its turns the game's word for what the high costs when it comes down, and the host's multiplier over
+  the long statuses had been stretching them with the rest (at 2, a 600-turn aftermath for 1200). The rule now leaves
+  them as the game made them, as it leaves the ones that damage by the turn and the caravan's settling cooldown
+  (StatusLength): the drug's own effect still stretches, only its withdrawal doesn't, and the ones already on are
+  left as they are when the rule changes. Nothing sent between games changed.
 - **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
   for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
   which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a

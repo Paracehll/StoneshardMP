@@ -22,10 +22,13 @@ public sealed class Player : GameObject
 
     protected override void OnCreate(Instance self)
     {
+        // (The writes go by the proxy's id, not the pointer this event borrowed - the same just-made instance
+        // the engine's pointer-setter crashed on for the effect echoes; see Effect.OnCreate.)
+        Instance me = self.Persist();
         // A direct o_enemy child has the unit machinery but no mob parameter record. Give it a human NPC's record so it
         // reads as a person with human bodyparts and is swappable - not the training dummy, which is itself un-swappable
         // (Planar Exchange and Wormhole refuse it, "不行").
-        Units.SetRecord(self, "Alda");
+        Units.SetRecord(me, "Alda");
         // o_enemy supplies the normal unit fields, collision and target shape. Keep this proxy passive - no AI, no
         // saves, no dialogue - and with enough local HP that nothing here can destroy it: its player's own game resolves
         // what's done to them (CombatSync). It must still read as breakable (game's words: scr_can_be_broken) and be a
@@ -33,34 +36,34 @@ public sealed class Player : GameObject
         // out (scr_tile_get_instance passes Unbreakable enemies by). Auto-targeting is kept off it by TargetingSync, not
         // by an is_player_enemy or NPC flag, and CombatSync skips its click event instead, so it stays unclickable
         // without hiding it from the game's damage lookups.
-        self["ai_is_on"] = false;
-        self["is_neutral"] = true;
-        self["is_player_enemy"] = false;
+        me["ai_is_on"] = false;
+        me["is_neutral"] = true;
+        me["is_player_enemy"] = false;
         // Enemies hostile to the player go for it as they would the player: it's in the game's "Player" faction list
         // (the AI table's Player column), out of the record's. An attack on it goes to its player's game.
-        Factions.Leave(self);
-        self["subfaction_key"] = "Player";
-        self["faction_key"] = "Player";
-        Factions.Join(self);
-        self["is_ignored_by_enemies"] = false;
-        self["can_speak"] = false;
-        self["roomEntityIsSavable"] = false;
-        self["name"] = "Player";
-        self["desc"] = "Another player.";
-        self["Unbreakable"] = false;
-        self["can_broke"] = true;
-        self["can_drop_loot"] = false;
-        self["is_full_destroy"] = false;
-        self["corpse_type"] = -4;
-        self["blood_emit"] = false;
-        self["blood_ext"] = false;
-        self["max_hp"] = 1000000000;
-        self["HP"] = 1000000000;
-        self["max_mp"] = 1000000000;
-        self["MP"] = 1000000000;
+        Factions.Leave(me);
+        me["subfaction_key"] = "Player";
+        me["faction_key"] = "Player";
+        Factions.Join(me);
+        me["is_ignored_by_enemies"] = false;
+        me["can_speak"] = false;
+        me["roomEntityIsSavable"] = false;
+        me["name"] = "Player";
+        me["desc"] = "Another player.";
+        me["Unbreakable"] = false;
+        me["can_broke"] = true;
+        me["can_drop_loot"] = false;
+        me["is_full_destroy"] = false;
+        me["corpse_type"] = -4;
+        me["blood_emit"] = false;
+        me["blood_ext"] = false;
+        me["max_hp"] = 1000000000;
+        me["HP"] = 1000000000;
+        me["max_mp"] = 1000000000;
+        me["MP"] = 1000000000;
         // o_enemy schedules Alarm 2 to derive stats from bSTR/bAGI/etc. A passive visual proxy has none of
         // those base-stat fields, and must never run that calculation.
-        self.Alarm[2] = -1;
+        me.Alarm[2] = -1;
     }
 
     // The inherited o_enemy Destroy event has loot and corpse work intended for a real mob. This runs before that

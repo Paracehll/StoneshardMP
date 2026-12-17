@@ -14,9 +14,11 @@ public sealed class Decal : GameObject
 
     protected override void OnCreate(Instance self)
     {
-        self["image_speed"] = 0;
+        // (By the id, not the borrowed pointer - see Effect.OnCreate.)
+        Instance me = self.Persist();
+        me["image_speed"] = 0;
         // (It ends when its game says so, not after the effects' short life.)
-        self["mp_life"] = int.MaxValue / 4;
+        me["mp_life"] = int.MaxValue / 4;
     }
 
     protected override void OnStep(Instance self) => _manager.Step(self);

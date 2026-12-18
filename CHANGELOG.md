@@ -23,6 +23,17 @@ releases them: the release workflow titles that section with the version, sets i
   host has answered, and made as it does the moment the word comes, the trade window still open on that tab. And
   under the mutex lock the storage stays shut there too while another player looks in it, as the camp's storage's
   press does. Nothing sent between games changed.
+- **Fixed: dungeon floors coming back with foes in multiplayer - most seen after a client rejoined and the
+  party changed floors.** A client coming into the host's world emptied the location states it had just
+  loaded with the host's save (the clearing meant for the world-map tiles of the world it played alone),
+  leaving it stateless for every floor but what the host's copy trickled back: the word for the floor it
+  stands in is refused (LocationStore keeps ours), words arriving between rooms are dropped, and a floor
+  entered before its word arrives has nothing. A floor entered stateless opens the game's own rebuild gate
+  (flag 1 answers true with no preset data) - the enemy spawner runs, the cleared floor comes back with
+  foes, which area unit sync then spreads and both games' floor saves keep. The client now keeps the
+  location states it loaded with - the host's world's own, as it stood when it was let in - and the host's
+  copy tops them up instead of being all it has. Solo never had a copy or a clearing, which is why it never
+  showed this.
 - **Added: a trace of a dungeon floor's rebuild, for the log (DungeonTrace).** A floor a party cleared coming
   back with foes is a question of which state each game built its floor from, so the game now says, to its own
   bridge log: the rebuild gate's answer for every dungeon floor (flag 1 - whether its enemies spawn afresh -

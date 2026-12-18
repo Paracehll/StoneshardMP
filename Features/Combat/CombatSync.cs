@@ -526,11 +526,16 @@ public sealed class CombatSync
     {
         if (!Following || !_inSharedWorld() || call.Args.Length < 2 || Ours(call.Args[0]) is not var (target, hostId))
             return null;
-        if (_attacks.Any(a => a is { } attack && attack.Target.Equals(target)))
+        if (AttackUnderWay(target))
             return null;
         bool ours = _ourActions > 0 || IsOursDeep(call.Self);
         return (target, hostId, target.Get("HP").AsReal, ours);
     }
+
+    // Whether a tracked attack (Started's) on the unit is still under way: what the attack does to the unit while it
+    // runs is the attack's own account to keep (Finished, when it is done), not a damage's of its own (DamageStarted's).
+    private bool AttackUnderWay(Instance target)
+        => _attacks.Any(a => a is { } attack && attack.Target.Equals(target));
 
     // Follower: damage that wasn't ours to one of the owner's units, undone - its health back as it was. Left, our copy
     // could die before the real one: the game killed it here ("Poacher dies", its XP) while the owner's lived on, and the
@@ -555,12 +560,22 @@ public sealed class CombatSync
     // from the dead), the two games' units part - dead here, alive there - and the copy's Destroy crashing on whatever
     // the game left half-made. Whether it lives or dies is the owner's to say, in the owner's game, and the roster
     // carries the saying back; so the copy stands at one health till it does.
+    // (An attack's own blows are none of this - the attack is under way on the unit (AttackUnderWay, as
+    // DamageStarted reads it), and its Finished keeps their account when the attack is done: it reads what the blow
+    // left the unit - one of the copy's at no health is a killing blow, sent as one, the blow's damage and all - and
+    // clamps the copy itself once the account is made. Clamped here first, the attack would read the unit at one
+    // health instead: its damage a point or more short, its kill unreported - the owner's real unit left standing at
+    // what a blow it never heard of took - and every blow after it reading no damage at all, the unit deadlocked at
+    // that health in both games, none the weaker for the client's trying: a kill only a cheat-death passive's own
+    // record (BlowFinished's) could report, the ordinary enemy's lost to it.)
     private void KeepCopyStanding(ScriptCall call)
     {
         if (!Following || !_inSharedWorld() || call.Args.Length < 1)
             return;
         Instance target = Instance.Of(call.Args[0]);
         if (target.IsNone || !target.Exists || _areaUnits.OwnerIdOf(target) is null)
+            return;
+        if (AttackUnderWay(target))
             return;
         if (target.Get("HP").AsReal <= 0)
             target["HP"] = 1;

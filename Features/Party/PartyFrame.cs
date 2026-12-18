@@ -55,7 +55,7 @@ internal sealed class PartyFrame : UIElement
     // to have: only names travel) and the effect it is for.
     private Instance _buffHover, _buffOwner;
     private string? _hoverEffect;
-    // As many icons as the row has room for: two rows of six (the effects' columns).
+    // As many cooling icons as two rows of six hold (the cooling row still wraps; the effects' row grows left).
     private const int MaxCooldownIcons = 12;
     private readonly Action<RemotePlayer> _onRightClick;
 
@@ -97,7 +97,7 @@ internal sealed class PartyFrame : UIElement
         if (_showEffects() && Player.Party is { } shown)
             for (int i = 0; i < shown.Effects.Length; i++)
             {
-                double cx = X - 9 * sc - i % 6 * 15 * sc, cy = Y + 12 * sc + i / 6 * 15 * sc;
+                double cx = X - 9 * sc - i * 15 * sc, cy = Y + 12 * sc;
                 if (EffectIcon(shown.Effects[i]) < 0 || !Mouse.Over(cx - 7.5 * sc, cy - 7.5 * sc, 15 * sc, 15 * sc))
                     continue;
                 overEffect = shown.Effects[i];
@@ -152,15 +152,16 @@ internal sealed class PartyFrame : UIElement
         else if (party is { Level: > 0 })
             Text(x + width - 30 * s, y + 5 * s, "Lv " + party.Level, Grey, Draw.AlignRight, Draw.AlignTop, GameFont.Default, s);
 
-        // Their status effects: the game's icons, half size, in rows of 6 to the left of the frame.
+        // Their status effects: the game's icons, half size, in a row to the left of the frame - no wrapping, the
+        // row growing left as the effects do.
         if (_showEffects() && inWorld && party != null)
             for (int i = 0; i < party.Effects.Length; i++)
                 if (EffectIcon(party.Effects[i]) is >= 0 and int icon)
-                    Draw.SpriteExt(icon, 0, x - 9 * s - i % 6 * 15 * s, y + 12 * s + i / 6 * 15 * s, 0.5 * s, 0.5 * s);
+                    Draw.SpriteExt(icon, 0, x - 9 * s - i * 15 * s, y + 12 * s, 0.5 * s, 0.5 * s);
 
-        // Their skills still on cooldown, in the row under the effects: the card's icons for them - the skill
+        // Their skills still on cooldown, in the rows under the effects: the card's icons for them - the skill
         // frame, the skill's sprite greyed, no overlay, and the turns left in white over them (a count past
-        // counting, 900+, white and bare) - at the same half size and in the same columns as the effects.
+        // counting, 900+, white and bare) - at the same half size, in rows of six under the effects' row.
         if (_showCooldowns() && inWorld)
         {
             var cooling = Cooling();
@@ -292,12 +293,12 @@ internal sealed class PartyFrame : UIElement
             : new List<(string, float)>();
 
     // How many rows the status effects take (the cooldown row starts under them; none while they're not shown):
-    // the effects' own columns, rows of six.
+    // their one row, however many icons it holds.
     private int EffectsRows(PartyInfo? party)
-        => _showEffects() && party != null ? (party.Effects.Length + 5) / 6 : 0;
+        => _showEffects() && party is { Effects.Length: > 0 } ? 1 : 0;
 
-    // A cooling icon's centre: the effects' columns (rows of 6 to the frame's left), under their rows - the very
-    // places the effects are drawn at, a row on.
+    // A cooling icon's centre: rows of six to the frame's left, under the effects' row - the very places the
+    // effects' own row is drawn at, a row on.
     private static (double Cx, double Cy) CooldownCenter(double x, double y, double s, int index, int effectsRows)
         => (x - 9 * s - index % 6 * 15 * s, y + 12 * s + effectsRows * 15 * s + index / 6 * 15 * s);
 

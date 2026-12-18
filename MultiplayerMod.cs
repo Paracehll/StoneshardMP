@@ -106,8 +106,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         _players = new PlayerManager(context, _session, () => settings.ShowNames.Value, () => _join.InSharedWorld);
-        // A frame for each of the others: health, energy, level, effects, which way they are.
-        _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
+        // A frame for each of the others: health, energy, level, effects, which way they are - and the day's clock
+        // over them, its tooltip the day's progress out of the day's length (TurnTime.DayLength; _turnTime below
+        // is up before the first frame ticks).
+        _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld, () => _turnTime.DayLength);
         // "Follow" on another player's right-click menu: walk after them.
         _follow = new Follow(context, _session, _players);
         // "Swap" on it: trade places with them, as the game's own swap with a character in the way does.

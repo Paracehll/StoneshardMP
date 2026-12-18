@@ -23,6 +23,12 @@ releases them: the release workflow titles that section with the version, sets i
   the multiplier move as players come and go, and it gives the same word to the statuses. Manual: follows their
   individual sliders.
 
+- **Added: a clock of the day over the party frames "Show clock"** 
+  The game's own 24 hours - HH:MM on a frame of the party's look, slid away with them, or where they'd
+  be - and hovering it says the day's progress in turns, one a step, anyone's, out of the day's own (the game's
+  2880 over the multiplier), and the multiplier itself. Your own look: what one screen shows is not the session's
+  to set.
+
 ## 0.8.0
 
 - **Swap places with another player** (thanks Paracehll, #100). Right-click a player standing next to you and choose

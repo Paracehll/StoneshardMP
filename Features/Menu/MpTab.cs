@@ -22,7 +22,8 @@ public sealed class MpTab : UIScrollArea
         ("Multiplayer", new[] {
             "name",
             "showNames",
-            "partyFrames"
+            "partyFrames",
+            "showClock"
         }),
 
         ("Hosting", new[] {

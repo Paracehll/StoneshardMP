@@ -459,12 +459,27 @@ public sealed class WorldSync
     {
         if (!Sharing)
             return;
+        // (A dungeon floor's save said of as it's left - what goes out, what's left to the owner's, what has
+        // nothing to send: a floor a party cleared coming back with foes is a question of whose state the
+        // rebuild reads, and these are the words that go out. DungeonTrace watches the reading.)
+        bool traced = saved.Room.AsString.StartsWith("r_dungeon", StringComparison.Ordinal);
+        string what = $"{saved.Location} / {saved.Room.AsString} / {saved.Tag.AsString}";
         // A game following the place's owner leaves the owner's copy as the real one.
         if (_following)
+        {
+            if (traced)
+                _context.Log($"Location {what}: left as a follower - our save of it (flags {(int)saved.Flags}, {(saved.HasSaveData ? "entities saved" : "no entities")}) left to the owner's, not sent");
             return;
+        }
         string state = saved.Export() is { EntitiesJson: not null } export ? SharedWorld.Portable(export).ToJson() : "";
         if (state.Length > 0)
+        {
+            if (traced)
+                _context.Log($"Location {what}: left with flags {(int)saved.Flags}, entities saved - sent");
             Send(WorldData.Location, state);
+        }
+        else if (traced)
+            _context.Log($"Location {what}: left with flags {(int)saved.Flags}, no entities saved - nothing sent");
         // Its tile too: leaving a dungeon floor, the floor's graph is saved in the dungeon's maps, filled in place
         // (no setter to hook).
         QueueTile(GmValue.Undefined, GmValue.Undefined);

@@ -11,6 +11,13 @@ releases them: the release workflow titles that section with the version, sets i
   at 2, a move is 15 seconds and the day twice as long. Changed in play, the clock carries on from where it is at 
   the new rate.
 
+- **Added: setting of the statuses' length - "Status length".** Long-lasting status effects (60 round as 
+  constant), such as food, blessing, drug, medicine, training, vigor, or artifact are scaled by the multiplier: at 2, 
+  a blessing of 1440 turns lasts 2880, wherever it's made, and the party's longer day sees its meals keep pace. 
+  Automatic, it's the players in the world, the day's length's word; Manual, its own slider (1 to 8, in halves). 
+  Changed in play, the ones already on are stretched or shrunk by the same share - a player joining or leaving is 
+  such a change.
+
 - **Added: adaptive slider rule "Turn multiplier mode"** 
   A choice control item in MP setting, providing ""Automatic" (the default)" and "Manual". Set to "Automatic"- 
   the multiplier move as players come and go, and it gives the same word to the statuses. Manual: follows their

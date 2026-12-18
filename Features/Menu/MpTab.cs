@@ -29,7 +29,8 @@ public sealed class MpTab : UIScrollArea
             "port",
             "maxPlayers",
             "turnMultiplier",
-            "dayLength"
+            "dayLength",
+            "statusLength"
         }),
 
         // Start Drafts (Not implemented yet)

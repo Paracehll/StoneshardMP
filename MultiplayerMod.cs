@@ -66,6 +66,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private MapFogSync _mapFog = null!;
     private MerchantSync _merchants = null!;
     private TurnRounds _rounds = null!;
+    private ServerSettings _serverRules = null!;
     private TurnTime _turnTime = null!;
     private StatusLength _statusLength = null!;
     private DoorSync _doors = null!;
@@ -156,8 +157,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
-        // A move's time shared out: 30 seconds over the day's length - the players in the world found by itself, or
-        // the multiplier set by hand (a round's turn keeps its 30).
+        // The day's and the statuses' lengths are the host's to set: the host's word out to the session as it
+        // changes, to each player as they join, and into every game's settings as it's heard - the players in the
+        // world written into the sliders themselves when the multiplier is automatic (ServerSettings).
+        _serverRules = new ServerSettings(_session, settings, context.Log);
+        // A move's time shared out: 30 seconds over the day's length the host's word says - the players in the
+        // world when it's automatic, or the multiplier set by hand (a round's turn keeps its 30).
         _turnTime = new TurnTime(context, _session, settings, () => _join.InSharedWorld, () => _rounds.Active, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
         // over their own as the day's length's rule says - the players now, when it's automatic - stretched or
@@ -310,6 +315,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
+        // (The host's rules - the day's and the statuses' lengths - out to the session as they change, and the
+        // automatic's count of players into the settings themselves.)
+        _serverRules.Tick();
         if (Game.Running)
         {
             Profiler.Measure(_context, "menu", _menu.Tick);

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
@@ -16,11 +15,11 @@ namespace StoneshardMP.Features.Clock;
 // 30 seconds over the day's length (DayLength) - the players in the world now: with two, a move is 15 seconds; with
 // three, 10. What's left of a second carries to the next turn (the game keeps whole seconds), so time still adds up
 // exactly.
-// The day's stretch is the party's, automatically: its length is the players in the world now - with two, a day (2880
-// turns of the game's own) takes 5760 of the party's moves between them, 2880 of each player's own. Or by hand: the
-// day-length multiplier set on the page (MpSettings), holding on its own - a game of one or not - when the mode says
-// manual. Changed as the mode, the slider or the players move, the rate just carries on from now - the clock doesn't
-// jump.
+// The day's stretch is the host's word (ServerSettings): automatic - its length is the players in the world now,
+// written into the setting by the host's own game - with two, a day (2880 turns of the game's own) takes 5760 of
+// the party's moves between them, 2880 of each player's own. Or by hand: the day-length multiplier set on the page
+// (MpSettings), holding on its own - a game of one or not - when the mode says manual. Changed as the mode, the
+// slider or the players move, the rate just carries on from now - the clock doesn't jump.
 // Not in a round (TurnRounds): there everyone acts and then the world takes one turn - the round's - which keeps its 30.
 // Only a turn's own time: sleeping, travelling and the rest let their time pass as ever.
 // A move somewhere else - by a player in another place - is only that time passing here (PassTurnTime): not a world
@@ -64,27 +63,18 @@ public sealed class TurnTime
         });
     }
 
-    /// <summary>How many players are in the world: us, and everyone else in it (with a state: in the game, not making a
-    /// character).</summary>
-    public int Players => 1 + _session.Players.Count(p => p.State != null);
-
-    /// <summary>The day's length in turns over the game's own (2880 of them to a day): automatic - the players in
-    /// the world now while we share it with them (1 out of it: a game of one, or a client not yet in), or manual -
+    /// <summary>The day's length in turns over the game's own (2880 of them to a day): the setting as it stands -
+    /// the host's word (ServerSettings), the players in the world written into it when the mode is automatic, or
     /// the multiplier set by hand (holding on its own too, a game of one or not). With two, a day of 5760 turns
-    /// between them, each player's own moves to a day still the game's 2880. The automatic needs no setting to
-    /// keep: every game counts its own session and finds the same.</summary>
-    public double DayLength => _settings.AutomaticLengths
-        ? (_session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1)
-        : Math.Max(1.0, _settings.DayLength.Value);
+    /// between them, each player's own moves to a day still the game's 2880.</summary>
+    public double DayLength => Math.Max(1.0, _settings.DayLength.Value);
 
     /// <summary>The long-lasting statuses' length in turns over their own (StatusLength multiplies each status's
-    /// turns as it's made, refreshed or extended): by the same mode as the day's length - automatic, the players
-    /// in the world now (a blessing made where three play lasts three times as many turns, and everyone's food
-    /// keeps pace with the day), or manual, the status slider. The same word on every screen: a status made on
-    /// one stretches alike on all of them.</summary>
-    public double StatusLength => _settings.AutomaticLengths
-        ? (_session.Connected && _inSharedWorld() ? Math.Max(1, Players) : 1)
-        : Math.Max(1.0, _settings.StatusLength.Value);
+    /// turns as it's made, refreshed or extended): the same setting's word - the players in the world when the
+    /// mode is automatic (a blessing made where three play lasts three times as many turns, and everyone's food
+    /// keeps pace with the day), or the status slider. The same word on every screen: a status made on one
+    /// stretches alike on all of them.</summary>
+    public double StatusLength => Math.Max(1.0, _settings.StatusLength.Value);
 
     public void Clear()
     {

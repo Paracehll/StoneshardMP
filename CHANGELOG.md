@@ -23,11 +23,19 @@ releases them: the release workflow titles that section with the version, sets i
   the multiplier move as players come and go, and it gives the same word to the statuses. Manual: follows their
   individual sliders.
 
+- **Added: the host's word on the day and the statuses' lengths.** "Turn multiplier mode", "Day length" and
+  "Status length" are the server's to set: the host's are sent to every player as they change and to each player
+  as they join, and put into the games' own settings - a client's page shows the session's rules, and one of them
+  touched in the host's game goes back to the host's word. When the session is over, the settings are each game's
+  own again.
+
 - **Added: a clock of the day over the party frames "Show clock"** 
   The game's own 24 hours - HH:MM on a frame of the party's look, slid away with them, or where they'd
   be - and hovering it says the day's progress in turns, one a step, anyone's, out of the day's own (the game's
   2880 over the multiplier), and the multiplier itself. Your own look: what one screen shows is not the session's
   to set.
+
+- What's sent between games changed: the host's rules now travel with it (protocol 55), so 0.8.0's games can no longer play with these.
 
 ## 0.8.0
 

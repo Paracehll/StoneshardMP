@@ -12,6 +12,17 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the caravan storage's tab in a trader's window opened a client's window of the storage only to have it
+  shut at once.** The storage is one, and a client holds a session with the host before it uses it: as a trade or a
+  storage window comes up it asks for all four tabs, and till the host has answered every one no window of the
+  storage stays open here. The camp's storage's press waited on that answer - its window not made till the host had
+  spoken, and made as it does when the word came. But the storage's tab in a trader's window - the second of the
+  trade window's category tabs - made its window itself, past that waiting: the window stood a moment and the
+  client's next tick shut it, the tab left turned to the storage with nothing to look in, and no window made for it
+  afterwards when the host's word came. The tab's press waits like the camp's storage's now: no window made till the
+  host has answered, and made as it does the moment the word comes, the trade window still open on that tab. And
+  under the mutex lock the storage stays shut there too while another player looks in it, as the camp's storage's
+  press does. Nothing sent between games changed.
 - **Ground loot's packets are built off the game's thread now.** Where players share a place, its owner sends the
   others snapshots of, and changes to, the ground loot: building each one's JSON, compressing it and encoding the
   packet used to take the game's thread every few frames. A worker thread does that building now - "Build loot

@@ -253,11 +253,13 @@ public sealed class ChestSync
     // saying a game missed) - said only while a cooking window is open here.
     private long _fireSaidAllAt;
     // A client's session on the storage: whether it's asked for, which tabs the host hasn't said yet, and when they
-    // were last asked. The camp's storage pressed before the session stood, to open as it does (and since when).
+    // were last asked. The camp's storage pressed, or its tab in a trader's window turned to, before the session
+    // stood, to open as it does (and since when) - one waiting to open at a time, the later press's.
     private bool _sessionOpen;
     private readonly HashSet<int> _sessionWaiting = new();
     private long _sessionAskedAt;
     private Instance _openWhenReady;
+    private bool _openWhenReadyTab;
     private long _openWhenReadyAt;
     // The storage's words that came while our room was changing, taken once it has; how many others were in the game
     // when we last looked (someone new: the host says the tabs again); and the storage's own frame count.
@@ -336,6 +338,12 @@ public sealed class ChestSync
         // containers are kept - the storage is one, whatever tab it's turned to.
         context.OnCode("gml_Object_o_caravan_stash_Other_10",
             before: (stash, _) => (_containerMutex() && StashInUseByAnother()) || WaitForStorage(stash));
+        // The storage's tab in a trader's window (the categories menu's second tab - its user event 2 makes the
+        // storage's window there and of, not by the camp's storage's press): the same keeping of another's hold,
+        // and the same waiting - till the session stands, the tab's window is not made here, and made as it does
+        // (TickSession) while the menu is still turned to it.
+        context.OnCode("gml_Object_o_inventory_categories_menu_Other_12",
+            before: (menu, _) => (_containerMutex() && StashInUseByAnother()) || WaitForStashTab(menu));
         // The autosort button's press (its user event 0 does the sorting): on a client in a shared world, a press on
         // the caravan storage's button asks the host to sort the tab and takes its word back - the client's own game
         // never sorts the shared tab (its own sorted word of it would be taken against the host's window, and made a
@@ -441,6 +449,7 @@ public sealed class ChestSync
         _deferred.Clear();
         EndSession();
         _openWhenReady = default;
+        _openWhenReadyTab = false;
         _storageWasShared = false;
         _storagePlayers = 0;
         for (int i = 0; i < _tabLast.Length; i++)
@@ -488,9 +497,12 @@ public sealed class ChestSync
         StashWatch();
     }
 
-    // A client's session: begun as a trade or a storage window comes up (or the camp's storage is pressed), ended
-    // when none is left. Till it stands, a window of the storage is shut again - the game's own way (its user event
-    // 2, as CaravanSync shuts one) - so nothing is sold or stored out of a list the host hasn't spoken for.
+    // A client's session: begun as a trade or a storage window comes up (or the camp's storage is pressed, or its
+    // tab in a trader's window turned to), ended when none is left. Till it stands, a window of the storage is shut
+    // again - the game's own way (its user event 2, as CaravanSync shuts one) - so nothing is sold or stored out of
+    // a list the host hasn't spoken for. A press waiting on the session standing (the camp's storage's, or a
+    // trader's tab's) is opened as it stands - the camp's storage's near the player, the tab's while the menu is
+    // still turned to it.
     private void TickSession()
     {
         if (_session.Slot == 0)
@@ -501,8 +513,16 @@ public sealed class ChestSync
             Say("The host didn't answer: the caravan's storage stays shut.");
             _openWhenReady = default;
         }
+        if (_openWhenReadyTab && StashTabMenu().IsNone)
+            _openWhenReadyTab = false;                       // (The trade gone, or its tab turned away: the ask dropped with it, nothing said.)
+        else if (_openWhenReadyTab && now - _openWhenReadyAt >= OpenWaitMs)
+        {
+            Say("The host didn't answer: the caravan's storage stays shut.");
+            _openWhenReadyTab = false;
+        }
         List<Instance> windows = Instances.All(GameObjectId.o_stash_inventory);
-        bool wanted = !_openWhenReady.IsNone || windows.Count > 0 || Instances.All(GameObjectId.o_trade_inventory).Count > 0;
+        bool wanted = !_openWhenReady.IsNone || _openWhenReadyTab || windows.Count > 0
+            || Instances.All(GameObjectId.o_trade_inventory).Count > 0;
         if (!wanted)
         {
             if (_sessionOpen)
@@ -523,6 +543,14 @@ public sealed class ChestSync
             Say("Waiting for the host's caravan storage...");
             return;
         }
+        if (_openWhenReadyTab)
+        {
+            _openWhenReadyTab = false;
+            Instance menu = StashTabMenu();
+            if (!menu.IsNone)
+                Game.CallBuiltinAs("event_user", menu, menu, 2);
+            return;
+        }
         if (_openWhenReady.IsNone)
             return;
         Instance stash = _openWhenReady;
@@ -531,6 +559,16 @@ public sealed class ChestSync
             && Math.Sqrt(Math.Pow(player.Get("x").AsReal - stash.Get("x").AsReal, 2)
                 + Math.Pow(player.Get("y").AsReal - stash.Get("y").AsReal, 2)) <= RollOpenReach)
             Game.CallBuiltinAs("event_user", stash, stash, 0);
+    }
+
+    // The trader's categories menu with its tab turned to the storage's - the one a press of that tab waits on.
+    // None when the trade is gone, or its tab turned to another of the menu's.
+    private static Instance StashTabMenu()
+    {
+        foreach (Instance menu in Instances.All(GameObjectId.o_inventory_categories_menu))
+            if (menu.Exists && menu.Get("categoryEvent").AsInt == 2)
+                return menu;
+        return default;
     }
 
     private void BeginSession()
@@ -571,6 +609,22 @@ public sealed class ChestSync
         if (_applying || stash.IsNone || !StorageShared || StorageReady)
             return false;
         _openWhenReady = stash.Persist();
+        _openWhenReadyTab = false;
+        _openWhenReadyAt = Environment.TickCount64;
+        if (!_sessionOpen)
+            BeginSession();
+        return true;
+    }
+
+    // The storage's tab in a trader's window turned to on a client before its session stands: the same waiting -
+    // the tab's window (the menu's user event 2, which makes it by no press of the camp's storage) not made here,
+    // and made as the answer comes (TickSession), the menu still turned to the tab.
+    private bool WaitForStashTab(Instance menu)
+    {
+        if (_applying || menu.IsNone || !StorageShared || StorageReady)
+            return false;
+        _openWhenReadyTab = true;
+        _openWhenReady = default;
         _openWhenReadyAt = Environment.TickCount64;
         if (!_sessionOpen)
             BeginSession();

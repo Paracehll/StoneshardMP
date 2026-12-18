@@ -3,6 +3,19 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **Added: setting of the tick rate of a day "Day length"** 
+  The day has stretched with the party for a while: a move let 30 seconds of the world's time over the players in the world, 
+  so with three a day takes three times as many moves. "Day length," how many turns a day takes over game's own 2880 (1~8);
+  at 2, a move is 15 seconds and the day twice as long. Changed in play, the clock carries on from where it is at 
+  the new rate.
+
+- **Added: adaptive slider rule "Turn multiplier mode"** 
+  A choice control item in MP setting, providing ""Automatic" (the default)" and "Manual". Set to "Automatic"- 
+  the multiplier move as players come and go, and it gives the same word to the statuses. Manual: follows their
+  individual sliders.
+
 ## 0.8.0
 
 - **Swap places with another player** (thanks Paracehll, #100). Right-click a player standing next to you and choose

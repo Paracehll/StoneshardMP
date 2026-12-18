@@ -27,7 +27,9 @@ public sealed class MpTab : UIScrollArea
 
         ("Hosting", new[] {
             "port",
-            "maxPlayers"
+            "maxPlayers",
+            "turnMultiplier",
+            "dayLength"
         }),
 
         // Start Drafts (Not implemented yet)

@@ -66,11 +66,16 @@ namespace StoneshardMP.Features.Combat;
 // - Kills: XP is shared. When a unit any player took part in dies on the owner, every player in that place within 20
 //   tiles gets its XP - a follower's game works it out from its copy of the unit as the game does (o_enemy's Destroy), and
 //   the owner's comes from the game's own death code.
-// - A unit its own passive holds up - the blood golem's exploding countdown, a doom thrall's, a chainbound's unbreakable,
-//   a KO'd NPC: a killing blow dealt it from here is still sent as one, dealt in full on the owner so the real unit's own
-//   passive takes over (its dying throw, then its death - brought below one health, the game holds it there itself). The
-//   copy it held stands at one health till the roster says otherwise, and what the copy's dying throw deals to us here is
-//   undone: the real one's game deals the same and sends it as a hit on us.
+// - A unit its own passive holds up or restores - the blood golem's exploding countdown, a doom thrall's, a chainbound's
+//   unbreakable, a KO'd NPC (held at one health for its dying throw), the zombie's back from the dead (restored whole):
+//   a killing blow dealt it from here is still sent as one, with the blow's own damage, dealt in full on the owner so the
+//   real unit's own passive takes over there and says whether it lives - its dying throw, then its death, or its standing
+//   back up. The copy stands at what the blow or its own doing left it, one health or whole, till the roster says
+//   otherwise, and what the copy's dying throw deals to us here is undone: the real one's game deals the same and sends
+//   it as a hit on us. A copy never dies of any of it: a blow left it with no health and none to send - one we couldn't
+//   attribute, inside a replayed attack's window or a roster going in - it stands at one health till the roster does, for
+//   the owner's word to be the one on whether it lives or dies (a copy dead here while its real one stood there, on its
+//   own passive's roll, was the desync - and the Destroy event's crash with it).
 // - Skills' and spells' damage: whatever a follower's own doing takes off one of the owner's units by the game's damage
 //   (scr_simple_damage - where every skill, spell, summon and thrown hit ends; an attack's own hit is counted above) - its
 //   source our player, our summon, or anything of theirs (the spell, the skill, the projectile: its owner) - goes to the
@@ -137,12 +142,14 @@ public sealed class CombatSync
     // Follower: every blow (scr_simple_damage) landing on one of the owner's units, each with its health before - an
     // attack's own hit included, whose account the attack's Finished keeps - or null, any other.
     private readonly Stack<(Instance Target, long HostId, double Health)?> _blows = new();
-    // Follower: blows that had killed one of the owner's units but the unit's own cheat-death passive held up at one
-    // health (the blood golem's exploding countdown, a doom thrall's, a chainbound's unbreakable, a KO'd NPC's - the
-    // game clamps the health back inside the damage). Killing blows still: sent as one, so the owner's real unit is
-    // brought below one health and its own passive takes over there - else it is left standing at one for good, while
-    // our copy dies of its dying throw and the roster makes the unit anew, whole again.
-    private readonly List<(Instance Target, long HostId)> _absorbed = new();
+    // Follower: blows that had killed one of the owner's units but the unit's own cheat-death passive put its health
+    // back inside the damage - held up at one health for its dying throw (the blood golem's exploding countdown, a
+    // doom thrall's, a chainbound's unbreakable, a KO'd NPC's), or wholly restored (the zombie's back from the dead).
+    // Killing blows still: sent as one, so the owner's real unit is brought below one health and its own passive takes
+    // over there - else it is left standing at one for good, while our copy dies of its dying throw and the roster makes
+    // the unit anew, whole again. With the blow's own damage and whether it was a killing one: what the health shows
+    // after the unit's own doing put it back is no measure of either.
+    private readonly List<(Instance Target, long HostId, double Damage, bool Killed)> _absorbed = new();
     // Follower: damage a copy of the owner's is dealing to our own character or summon, outside the owner's unit's
     // attack replay - the real unit's game deals the same damage and sends it as a hit on us, so a copy's own is that
     // blow twice: each with its health before, or null, any other.
@@ -352,12 +359,14 @@ public sealed class CombatSync
                 OnUsUndone(onUs);
             if (_blows.Count > 0 && _blows.Pop() is { } blow)
                 BlowFinished(blow, call.Result);
-            if (_damages.Count == 0 || _damages.Pop() is not { } damage)
-                return;
-            if (damage.Ours)
-                Finished((damage.Target, damage.HostId, damage.Health));
-            else
-                Undone(damage);
+            if (_damages.Count > 0 && _damages.Pop() is { } damage)
+            {
+                if (damage.Ours)
+                    Finished((damage.Target, damage.HostId, damage.Health));
+                else
+                    Undone(damage);
+            }
+            KeepCopyStanding(call);
         });
         Scripts.scr_effect_update.After(context, call =>
         {
@@ -538,6 +547,25 @@ public sealed class CombatSync
             damage.Target["HP"] = damage.Health;
     }
 
+    // Follower: one of the owner's units left with no health by a blow no packet carries. The tracked paths above
+    // clamped or restored the ones that were ours to send, and the ones that weren't are undone; what's left is a blow
+    // we couldn't attribute at all - dealt inside a replayed attack's window, a roster going in, a unit the owner's
+    // roster no longer lists. Left to its own step, the copy would run the game's death sequence and go, while the
+    // owner's real one stands: its own cheat-death passive having held it up there on its own roll (the zombie's back
+    // from the dead), the two games' units part - dead here, alive there - and the copy's Destroy crashing on whatever
+    // the game left half-made. Whether it lives or dies is the owner's to say, in the owner's game, and the roster
+    // carries the saying back; so the copy stands at one health till it does.
+    private void KeepCopyStanding(ScriptCall call)
+    {
+        if (!Following || !_inSharedWorld() || call.Args.Length < 1)
+            return;
+        Instance target = Instance.Of(call.Args[0]);
+        if (target.IsNone || !target.Exists || _areaUnits.OwnerIdOf(target) is null)
+            return;
+        if (target.Get("HP").AsReal <= 0)
+            target["HP"] = 1;
+    }
+
     // Follower: a blow (scr_simple_damage) starting on one of the owner's units - an attack's own hit included, whose
     // account the attack's Finished keeps - with its health before.
     private (Instance, long, double)? BlowStarted(ScriptCall call)
@@ -547,17 +575,21 @@ public sealed class CombatSync
         return (target, hostId, target.Get("HP").AsReal);
     }
 
-    // Follower: the blow done. One that took the unit's health below one but left it at exactly one was held up by its
-    // own cheat-death passive - the game clamps the health back inside the damage (scr_simple_damage broadcasts the
-    // passives, o_enemy_pass_flesh_explosion and its kin set the health back to one) - and is a killing blow still:
-    // sent as one, so the owner's real unit is brought below one health and its own passive takes over there.
+    // Follower: the blow done. One that left the unit above what the blow alone would have - the game clamps the health
+    // back inside the damage (scr_simple_damage takes it off to no less than none, then broadcasts the passives, and a
+    // cheat-death one sets it back: o_enemy_pass_flesh_explosion and its kin to one for the unit's dying throw, the
+    // zombie's back from the dead to all of it) - is a blow landed still: its damage goes, and a killing one is sent as
+    // one, so the owner's real unit is brought below one health and its own passive takes over there.
     private void BlowFinished((Instance Target, long HostId, double Health) blow, GmValue dealt)
     {
         if (!blow.Target.Exists || dealt.Kind != GmKind.Real)
             return;
         double health = blow.Target.Get("HP").AsReal;
-        if (blow.Health > 0 && health == 1 && blow.Health - dealt.AsReal <= 0)
-            _absorbed.Add((blow.Target, blow.HostId));
+        // (The health the blow alone would have left, before any passive's doing: what the blow took off, clamped to
+        // none. Above it, the unit's own doing put health back.)
+        double wouldBe = Math.Max(0, blow.Health - dealt.AsReal);
+        if (blow.Health > 0 && health > wouldBe)
+            _absorbed.Add((blow.Target, blow.HostId, dealt.AsReal, blow.Health - dealt.AsReal <= 0));
     }
 
     // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
@@ -771,18 +803,31 @@ public sealed class CombatSync
     }
 
     // Follower: the attack done - what it took off the unit goes to the owner, and our copy stays alive till the owner
-    // says otherwise. A killing blow the unit's own passive held up - it stands at one health, its dying throw begun -
-    // is a killing blow still: the owner deals it in full, and the real unit's own passive takes over there.
+    // says otherwise. A killing blow the unit's own passive held up or restored - it stands at one health, its dying
+    // throw begun, or whole again on its back from the dead - is a killing blow still: the owner deals it in full, and
+    // the real unit's own passive takes over there. The blow's damage is the blow's (BlowFinished kept it): what the
+    // health shows after the unit's own doing put it back is no measure of it.
     private void Finished((Instance Target, long HostId, double Health) attack)
     {
         if (!attack.Target.Exists)
             return;
-        bool held = _absorbed.RemoveAll(a => a.Target.Equals(attack.Target)) > 0;
         double health = attack.Target.Get("HP").AsReal, damage = attack.Health - health;
-        if (damage <= 0)
+        bool killed = health <= 0, held = false;
+        for (int i = _absorbed.Count - 1; i >= 0; i--)
+        {
+            if (!_absorbed[i].Target.Equals(attack.Target))
+                continue;
+            (Instance Target, long HostId, double Damage, bool Killed) absorbed = _absorbed[i];
+            _absorbed.RemoveAt(i);
+            held = true;
+            damage = Math.Max(damage, absorbed.Damage);
+            killed |= absorbed.Killed;
+        }
+        if (damage <= 0 && !killed)
             return;
-        bool killed = health <= 0 || held;
-        if (killed)
+        // (Left with no health, the copy stands at one till the roster says otherwise - a restoration above it is
+        // the unit's own doing here, and the owner's roster carries the owner's word back, the copy's health with it.)
+        if (killed && health <= 0)
             attack.Target["HP"] = 1;
         _session.Send(new UnitHitPacket(attack.HostId, (float)damage, killed), _ownership.Owner);
         _context.Log($"Hit the host's unit {attack.HostId}: {damage} damage"
@@ -817,10 +862,12 @@ public sealed class CombatSync
         // as it weighs our player choosing whom to fight: a follower hitting it from afar drew none of it, #47.)
         if (!attacker.IsNone && unit.Exists)
             Game.CallScript("scr_save_damage_received", unit, attacker, hit.Damage);
-        // (Their copy had no health left: neither has ours. Left with one, the unit's own doing held it up - a
-        // cheat-death passive's, or a KO'd NPC's - and its dying throw is the game's own to run here: not forced.)
-        if (hit.Killed && unit.Exists && unit.Get("HP").AsReal > 1)
-            unit["HP"] = 0;
+        // (What stands of the unit after a killing blow is the game's own here: a cheat-death passive's doing - held
+        // at one health for its dying throw, or wholly restored, the zombie's back from the dead - takes over as it
+        // would for any death of the unit's own. Nothing is forced onto it: their copy never dies of a blow either
+        // (KeepCopyStanding), so there is no copy left dead here for a living unit there to answer - whether it lives
+        // or dies is the owner's to say, in the owner's game, and the roster carries the saying back, the copy's
+        // health and frame with it.)
         _context.Log($"{from.Name} hit unit {hit.UnitId} ({Gm.ObjectGetName(unit.Get("object_index").AsInt)}): {hit.Damage} damage, "
             + $"{unit.Get("HP").AsReal} health left");
     }

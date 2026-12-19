@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Text.Json.Nodes;
 using StoneForge;
-using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
@@ -53,15 +52,14 @@ public sealed class CaravanSync
     // the caravan isn't - the wild animals with it, and the camp's people nowhere - and the word would go on to the
     // others: the caravan would lose its place for good.
     private static readonly string[] PositionKeys = { "gridX", "gridY" };
-    // A client: the camp as the host last sent it (its keys in CampKeys, portable JSON), and whether our game last saved
-    // the camp while following the host there. Following, our copies of its units - horses, dummies, the coop's
-    // chickens - are taken away (the host's are the real ones: AreaUnits), so the camp our game saved as we left had
-    // none; sent to the host, which took it, the chickens were gone for everyone the next time the caravan set up there,
-    // and the coop's eggs stopped (#75). What we send then has the host's camp in it instead.
+    // A client: the camp as the host last sent it (its keys in CampKeys, portable JSON). The camp our own game saved as
+    // we left it is not to be sent: our game's copy of it can be missing or stale - its units are the host's copies
+    // (AreaUnits), and what it saved can lag or come up empty - and the host took what we sent, so the camp's chickens
+    // were gone for everyone the next time the caravan set up there (#75), and the caravan's move cleared the coop's
+    // eggs the same way (a client riding along saves the camp as it's left, and the host is off on the world map, so
+    // we're not following there and the old guard let our own camp through). What we send has the host's camp in it.
     private static readonly string[] CampKeys = { "roomMap", "chickenTimestampsList" };
-    private readonly AreaOwnership _ownership;
     private JsonObject? _hostCamp;
-    private bool _campFollowed;
     private readonly ModLocalization _texts;    // Host: the travel the others were last told of (CaravanRidePacket's phase; 0: none), when it was last said, and
     // the confirm window's object (read once).
     private byte _phase;
@@ -73,20 +71,12 @@ public sealed class CaravanSync
     private bool _riding;
     private long _ridingHeardAt;
 
-    public CaravanSync(ModContext context, Session session, AreaOwnership ownership, PlayerManager players,
-        Func<bool> inSharedWorld)
+    public CaravanSync(ModContext context, Session session, PlayerManager players, Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
-        _ownership = ownership;
         _inSharedWorld = inSharedWorld;
         _texts = context.Localization;
-        // (The camp saved as it's left: whether we were only following there.)
-        context.OnCode("gml_Object_o_caravanSaver_Other_10", before: (_, _) =>
-        {
-            _campFollowed = _session.Mode == Session.SessionMode.Client && _ownership.Role == AreaRole.Follower;
-            return false;
-        });
         session.On<CaravanDataPacket>(ReceiveData);
         session.On<CaravanMovedPacket>(ReceiveMoved);
         session.On<CaravanRidePacket>(ReceiveRide);
@@ -127,7 +117,6 @@ public sealed class CaravanSync
     {
         _state = _present = "";
         _hostCamp = null;
-        _campFollowed = false;
         _phase = 0;
         _reach = null;
         _pendingCamp = null;
@@ -193,10 +182,11 @@ public sealed class CaravanSync
         _hostCamp = camp;
     }
 
-    // What a client sends: the camp as the host last sent it, if our game saved it while only following there.
+    // What a client sends: the camp as the host last sent it (see _hostCamp), never the one our own game saved - ours
+    // can be missing or stale, and the host took what we sent (#75; the caravan's move cleared the coop's eggs so).
     private string WithHostCamp(string json)
     {
-        if (!_campFollowed || _hostCamp == null || _session.Mode != Session.SessionMode.Client
+        if (_hostCamp == null || _session.Mode != Session.SessionMode.Client
             || JsonNode.Parse(json) is not JsonObject state)
             return json;
         foreach (var (key, part) in _hostCamp)

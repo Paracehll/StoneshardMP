@@ -12,6 +12,21 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client left stuck in a cutscene, unable to leave it - every input held, the turn never coming -
+  while the player whose dialogue was running it had long moved on.** A story cutscene runs where its dialogue
+  runs: the talker's game, whose answers move it on. But its steps are shared story (Gwynel's house's among
+  them), so every game in the place replays them and starts its own copy of the cutscene, stopped there by the
+  same local doing the talker's is - an NPC's walk arriving, an animation's end, a dialogue's sequence
+  finishing. Where that doing doesn't come to it - the walk's NPC not there to walk, the stopper gone with what
+  it waited on - the client sat cutscene-bound for the room's whole stay while the talker's scene had ended.
+  Now the talker's end is the word: a cutscene our own game's story started - not one another's shared step is
+  replaying - ending is told to everyone (CutsceneReleasePacket), and every game it reaches releases the
+  cutscene on it: the game's own stop, its controller's stop event running whole, the camera back on the player
+  (CutsceneReleaseSync); one the game is already putting right itself - a sleep's own, flagged for its recovery -
+  is left to it, and where no cutscene is on, the word finds nothing to do. The word stands after the scene:
+  players not yet in the cutscene when it goes - a shared step applied late, a story's later cutscene step
+  replayed after the scene ended - skip the cutscene such a replay would start, the step's own doing going on
+  without the controller's start holding every input. Protocol 5016, so every player needs this version.
 - **Fixed: the loot a client rolled by opening a chest first being overwritten by another's - most seen with the
   host or another player opening the same chest a breath or two later, the client's own roll answered with the
   taken one and its open window made over with the other's loot.** The one first opening a container nobody has

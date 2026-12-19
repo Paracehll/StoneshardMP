@@ -82,6 +82,14 @@ public sealed class MpSettings
     // gives way to the default again.)
     public ChoiceSetting ShowPlayerSkills { get; }
 
+    // The training Leif's Personal Training gives in a shared world (LeifTraining): whoever pays him for it
+    // trains the whole party, and the training each player takes - the payer's own included - is that player's
+    // own setting's, not the type the dialogue's choice named: strength, endurance, agility or precision
+    // (coordination), as the game's four trainings are. Agility, the game's own default. A local setting: each
+    // player's training is their own's to choose. (ChoiceSetting saves by the option's text, so a language
+    // change gives way to the default again.)
+    public ChoiceSetting LeifTraining { get; }
+
     // Whether the party frames show other players' status effect icons (PartyFrame draws them from their Party
     // packets): a local look like the nameplates' - turning it off hides the icons here only; their effects are
     // still sent and received (and still say who's out cold), just not drawn on the frames.
@@ -233,6 +241,10 @@ public sealed class MpSettings
         ShowPlayerSkills = settings.Choice("showPlayerSkills", texts.Get("showPlayerSkills"),
             new[] { texts.Get("showPlayerSkills.none"), texts.Get("showPlayerSkills.actives"), texts.Get("showPlayerSkills.all") },
             defaultIndex: 2, texts.Get("showPlayerSkills.tooltip"));
+        // (The options' order is LeifTraining's Types - the index names the training's buff.)
+        LeifTraining = settings.Choice("leifTraining", texts.Get("leifTraining"),
+            new[] { texts.Get("leifTraining.strength"), texts.Get("leifTraining.endurance"), texts.Get("leifTraining.agility"), texts.Get("leifTraining.coordination") },
+            defaultIndex: 2, texts.Get("leifTraining.tooltip"));
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
         ItemWorker = settings.Toggle("itemWorker", texts.Get("itemWorker"), true, texts.Get("itemWorker.tooltip"));
@@ -284,6 +296,7 @@ public sealed class MpSettings
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["hoverPlayerColor"] = HoverPlayerColor;
         _byKey["showPlayerSkills"] = ShowPlayerSkills;
+        _byKey["leifTraining"] = LeifTraining;
         _byKey["showPlayerStatusEffects"] = ShowPlayerStatusEffects;
         _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
         _byKey["itemWorker"] = ItemWorker;

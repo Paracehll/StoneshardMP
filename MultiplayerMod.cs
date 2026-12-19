@@ -73,6 +73,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
+    private LeifTraining _leifTraining = null!;
     private ShrineSync _shrines = null!;
     private CartTravel _cartTravel = null!;
     private CartRide _cartRide = null!;
@@ -230,6 +231,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
+        // Leif's Personal Training: whoever pays him for it trains the whole party - each player's training, the
+        // payer's own included, their own local setting's (LeifTraining).
+        _leifTraining = new LeifTraining(context, _session, settings, () => _join.InSharedWorld);
         // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
         // draws its own race's in the camp (a client asks the host for them).
         _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);

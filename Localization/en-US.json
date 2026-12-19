@@ -255,5 +255,11 @@
   "map.you": "You",
   "map.youPlus": "You + {0}",
   "mapPlayerMarkerColor": "Player map marker color",
-  "mapPlayerMarkerColor.tooltip": "The color of the player markers on the world map - yours and the others'. Yellow keeps the game's own look."
+  "mapPlayerMarkerColor.tooltip": "The color of the player markers on the world map - yours and the others'. Yellow keeps the game's own look.",
+  "leifTraining": "Leif's training",
+  "leifTraining.strength": "Strength",
+  "leifTraining.endurance": "Endurance",
+  "leifTraining.agility": "Agility",
+  "leifTraining.coordination": "Precision",
+  "leifTraining.tooltip": "Which of the four trainings Leif's Personal Training gives you in a shared world. Whoever pays Leif for it trains the whole party - the money, the perk's cooldown and Leif's gift (the training's experience and its length at one and a half) are the payer's, and the gift lifts everyone's training too - but the training each player takes, the payer's own included, is that player's own setting's, not the type the dialogue's choice named: strength, endurance, agility or precision. Playing alone, the dialogue's choice rules as the game has it."
 }

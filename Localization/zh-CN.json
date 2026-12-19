@@ -255,5 +255,11 @@
   "map.you": "你",
   "map.youPlus": "你 + {0}",
   "mapPlayerMarkerColor": "玩家地圖標示顏色",
-  "mapPlayerMarkerColor.tooltip": "世界地圖上玩家圖示的顏色。遊戲原色為黃色。"
+  "mapPlayerMarkerColor.tooltip": "世界地圖上玩家圖示的顏色。遊戲原色為黃色。",
+  "leifTraining": "雷夫的訓練",
+  "leifTraining.strength": "力量",
+  "leifTraining.endurance": "耐力",
+  "leifTraining.agility": "敏捷",
+  "leifTraining.coordination": "精準",
+  "leifTraining.tooltip": "共同世界中，雷夫的「個人訓練」給你四種訓練中的哪一種。任何玩家付錢向雷夫購買訓練，訓練的就是全隊——花費、此恩惠的冷卻與雷夫的禮物（訓練的經驗值與持續時間變為一倍半）都由付款者承擔，禮物也同樣提升每個人的訓練；但每位玩家獲得的訓練（含付款者自己）以該玩家本地的這項設定為準，而非對話中選擇的類型：力量、耐力、敏捷或精準。單獨遊戲時，仍由對話中的選擇為準。"
 }

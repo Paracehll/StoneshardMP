@@ -123,6 +123,13 @@ public sealed class ChestSync
     // How long a chest waits for the place's owner to roll its loot before opening it here after all, and how far
     // from the player a chest still opens itself when the roll it asked for arrives.
     private const int RollWaitMs = 4000;
+    // How long, in ms, a claim for a chest's roll stands before another hand may claim it anew, or a roll of
+    // another's be let past: the claim must outlive the whole cycle it stands for - the grant, the game's own
+    // open, the roll read whole and said to the host - under any lag, so the roll of the one who first opened
+    // is the one taken, and not a later hand's said while the first is still making its. A claimant gone for
+    // good frees the chest sooner: one that leaves has its claim dropped as it goes (PlayerLeft), and one that
+    // stops answering it stands at most this long.
+    private const int RollClaimMs = RollWaitMs * 2;
     // The place the storage's words go under (no player's: the storage is reached from anywhere), how long before a
     // session's unanswered tabs are asked again, and how long a press on the camp's storage waits to open.
     private const string StoragePlace = "caravan:storage";
@@ -282,6 +289,12 @@ public sealed class ChestSync
         {
             foreach (var (_, users) in _inUse)
                 users.Remove(player.Slot);
+            // (The claims of a hand that left are dropped: its chest's roll is free for the next hand to claim at
+            // once, rather than standing the claim's whole time out - the hand is gone, and its roll is not coming.
+            // The taken rolls stand: a chest's roll is the chest's, whoever said it.)
+            foreach (var (id, claim) in _rollClaims.ToList())
+                if (claim.Slot == player.Slot)
+                    _rollClaims.Remove(id);
         };
         Containers.OnOpened(context, open => Opened(open.Container, open));
         Containers.OnClosed(context, Closed);
@@ -1021,14 +1034,16 @@ public sealed class ChestSync
             SendPlain(ChestKind.RollGranted, key, from.Slot, place);
     }
 
-    // The host grants a claim of a chest's roll to one hand at a time (fresh only: a claim stale without its roll
-    // said for it - its claimant gone - is free again, well before an asker's wait for it times out, so the roll
-    // its timeout opens with can still be taken here).
+    // The host grants a claim of a chest's roll to one hand at a time (fresh only: a claim stands RollClaimMs -
+    // longer than any roll it stands for takes under any lag, so the roll of the one who first opened is the one
+    // said and taken, and a hand claiming anew waits on it as any asker does; a claimant that leaves has its
+    // claim dropped as it goes, and one that stops answering it stands at most that long before it is free for
+    // another hand).
     private bool ArbiterClaim(string place, string key, int slot)
     {
         string id = RollKey(place, key);
         long now = Environment.TickCount64;
-        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != slot && now - live.At < RollWaitMs / 2)
+        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != slot && now - live.At < RollClaimMs)
             return false;
         _rollClaims[id] = (slot, now);
         return true;
@@ -1049,7 +1064,7 @@ public sealed class ChestSync
             _context.Log($"Containers here: {key} - {NameOfSlot(fromSlot)}'s roll came after the chest's was taken; the taken one said again");
             return;
         }
-        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != fromSlot && now - live.At < RollWaitMs / 2)
+        if (_rollClaims.TryGetValue(id, out var live) && live.Slot != fromSlot && now - live.At < RollClaimMs)
         {
             _context.Log($"Containers here: {key} - {NameOfSlot(fromSlot)}'s roll ignored: {NameOfSlot(live.Slot)} has the claim");
             return;

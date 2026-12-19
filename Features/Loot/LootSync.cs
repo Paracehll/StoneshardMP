@@ -105,6 +105,8 @@ public sealed class LootSync
     private readonly Dictionary<Instance, Mark> _marks = new();
     // Follower/owner: ground items whose data stayed broken even repaired (told once each, not every pass).
     private readonly HashSet<Instance> _brokenLogged = new();
+    // Ground items whose data the game stopped reading mid-walk (HasData/RepairData's catch): told once each.
+    private readonly HashSet<Instance> _unreadableLogged = new();
     // What never changes about an item, read once: whether it's persistent, whether it's static. (Each read of a culled
     // item walks the room's deactivated instances - thousands - and a static one is woken to be read: every few frames
     // for every item, that was most of a frame.)
@@ -247,12 +249,23 @@ public sealed class LootSync
     // have none (the broken arrow of #72): it can be read on a later pass, but asking the game to save it now crashes.
     // And the clone - ds_map_clone, a json_encode and decode - walks every map and list nested in the data: one gone
     // (a mark left over a destroyed structure) makes the clone undefined, which the pickup then reads unguarded in
-    // scr_inv_atr. So the data is intact only if all of it is still there.
-    private static bool HasData(Instance item)
+    // scr_inv_atr. So the data is intact only if all of it is still there. And the walk itself can be stopped by the
+    // game - a ds read of a dead nested entry throwing (an SEHException, as they did reading a drop's data where
+    // #73's caravan state stopped one) - which is no walk that finished: the data counts as not intact, told once
+    // per item (LogUnreadable), and the item goes the broken way (not synced, taken away at the next pickup).
+    private bool HasData(Instance item)
     {
         if (item.IsGone)
             return false;
-        return item.Get("data").AsDsMap is { } data && Intact(data, new HashSet<(int Id, int Type)>());
+        try
+        {
+            return item.Get("data").AsDsMap is { } data && Intact(data, new HashSet<(int Id, int Type)>());
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.SEHException or InvalidOperationException)
+        {
+            LogUnreadable(item, e);
+            return false;
+        }
     }
 
     // Whether a map, and every map and list nested in it, still exists.
@@ -308,13 +321,24 @@ public sealed class LootSync
     // undefined at one and the item is gone at the drop; a ground item with one is never synced (Entry waits
     // for data that reads whole) and is taken away at the next pickup attempt (DropBroken) - either way it
     // vanishes). Deleting the dead key/element (ds_map_delete/ds_list_delete leave a nested one as it is - a
-    // gone one's already gone) makes the data whole again; the entry's already lost in the game either way.
-    // Whether anything was taken out.
-    private static bool RepairData(Instance item)
+    // gone one's already gone) makes the data whole again; the entry's already lost in the game either way. A walk
+    // the game doesn't come back from (HasData's note) stops the repair where it is - what's out stays out, and the
+    // callers ask HasData again, so a half-repair can't pass as whole. Whether anything was taken out.
+    private bool RepairData(Instance item)
     {
-        if (item.IsGone || item.Get("data").AsDsMap is not { } data)
+        if (item.IsGone)
             return false;
-        return RepairMap(data, new HashSet<(int Id, int Type)>());
+        try
+        {
+            if (item.Get("data").AsDsMap is not { } data)
+                return false;
+            return RepairMap(data, new HashSet<(int Id, int Type)>());
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.SEHException or InvalidOperationException)
+        {
+            LogUnreadable(item, e);
+            return false;
+        }
     }
 
     private static bool RepairMap(DsMap map, HashSet<(int Id, int Type)> seen)
@@ -401,6 +425,16 @@ public sealed class LootSync
             _context.Log($"{name} on the ground has no usable item data even after repair: not synced");
     }
 
+    // Data the game stopped reading mid-walk (a ds read throwing - an SEHException, the #73 family: dead nested
+    // entries, #72's arrows and worn gear's, being its kin): told once per item - HasData/RepairData are asked
+    // again every pass, and come back false where the walk stopped, so the item counts as having no data: not
+    // synced, and taken away at the next pickup attempt (DropBroken).
+    private void LogUnreadable(Instance item, Exception e)
+    {
+        if (_unreadableLogged.Add(item))
+            _context.Log($"{Gm.ObjectGetName(item.Get("object_index").AsInt)}'s item data stopped the game mid-read ({e.GetType().Name}): treated as no data");
+    }
+
     public void Clear()
     {
         _place = null;
@@ -427,6 +461,7 @@ public sealed class LootSync
         _sentAt.Clear();
         _marks.Clear();
         _brokenLogged.Clear();
+        _unreadableLogged.Clear();
         _persistent.Clear();
         _static.Clear();
         _present.Clear();

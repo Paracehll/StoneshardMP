@@ -230,7 +230,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // morale and sanity change on their own.
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
-        _caravan = new CaravanSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
+        _caravan = new CaravanSync(context, _session, _players, () => _join.InSharedWorld);
         // Leif's Personal Training: whoever pays him for it trains the whole party - each player's training, the
         // payer's own included, their own local setting's (LeifTraining).
         _leifTraining = new LeifTraining(context, _session, settings, () => _join.InSharedWorld);
@@ -291,8 +291,17 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // A cutscene must not outlive its room: a room's end stops one that's on (its controller is persistent -
         // it would carry cutscene_on into the next room and block every input for good, the cutscene's own
         // stopper gone with the room it played in), and a room change asked for under one is said in the log
-        // (CutsceneGuard).
+        // (CutsceneGuard). And one must not outlive its talker either: the one whose dialogue was advancing
+        // it, ending it, tells every game to release the cutscene it shows of it - a client replaying the
+        // talker's shared story steps can be left with no stopper of its own, cutscene-bound for the room's
+        // whole stay (CutsceneReleaseSync).
         new CutsceneGuard(context);
+        new CutsceneReleaseSync(context, _session);
+        // And a cutscene dialogue's end is the whole story's word: any dialogue ended in any game is told to
+        // everyone by its root, and a game the word reaches for a cutscene dialogue whose end is known - the
+        // road-side chapel's ambush - stops the cutscene on it, closes its own window of that dialogue, and
+        // enters the battle the story ends in over its own bandits (DialogueEndSync).
+        new DialogueEndSync(context, _session);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,

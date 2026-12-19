@@ -48,8 +48,9 @@ public sealed class CutsceneGuard
         });
     }
 
-    // A cutscene on that the game isn't already putting right itself (the sleep's own, flagged for its recovery).
-    private static bool CutsceneOn()
+    // A cutscene on that the game isn't already putting right itself (the sleep's own, flagged for its recovery)
+    // - and so one worth releasing on the talker's word (CutsceneReleaseSync asks the same).
+    internal static bool CutsceneOn()
     {
         if (!Gm.InstanceExists(GameObjectId.o_cutscene_controller))
             return false;

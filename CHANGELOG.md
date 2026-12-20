@@ -12,6 +12,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a follower's placed traps staying with it - never reaching the place's owner.** A follower tells the
+  owner of its traps as it sets, re-arms, disarms or picks them up, and the owner's list - the real ones - goes
+  to all there; but the follower's telling waited on that list first: a follower that never saw one said nothing
+  at all. The owner sends its list when its view of the place or its own traps change - a follower's own view
+  cleared (a room's changing, a moment's missed sight of the owner) needn't change either, so the list never
+  came again: the follower's traps stayed with it, unsent, for the place's whole stay - and one set in the
+  moment before the owner's first list arrived was taken away again when it did (the follower's own copy, not
+  in it and not yet told). A follower now tells its own changes whether or not it has seen the owner's list:
+  the owner's copy is made from the telling. And a change of theirs the owner can't take - a role disagreed, a
+  place moved on - is said, now and then, why. Nothing sent between games changed.
 - **Fixed: the priest appearing and disappearing in the ritual's circle - the village routine's
   hide-and-show, run against the ritual's own word every turn of the ritual.** The traces settled
   it: not the sharing's (it came back on the host alone), but the game's own logic against itself.

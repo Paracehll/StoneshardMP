@@ -14,7 +14,10 @@ namespace StoneshardMP.Features.Traps;
 // - The place's owner (AreaOwnership) has the real ones: its list - each trap, armed or spent, its uses left - goes to
 //   everyone there as it changes, and their games match it: made, armed, spent or taken away.
 // - A follower setting one down, re-arming, disarming or picking one up tells the owner, which does the same; till its
-//   list says so, the follower's stays as the follower left it.
+//   list says so, the follower's stays as the follower left it. The telling of one set down waits on no list: the
+//   owner's copy is made from it, and a follower that never saw the owner's list - the owner sends one only when its
+//   own view of the place changes, and a follower's cleared view needn't change it - tells its own changes all the
+//   same. (Before, it told nothing at all: its traps stayed with it, unsent, for the place's whole stay.)
 // - They catch enemies only: never a player (anyone's, nor another player's stand-in), and in a follower's game nothing
 //   at all - the owner's units walk into the owner's, and what they do there (a trap sprung, a caltrop's last use) comes
 //   back in the list.
@@ -39,6 +42,8 @@ public sealed class PlacedTrapSync
     private string _sent = "";
     private Dictionary<string, string>? _owner;
     private readonly Dictionary<string, long> _pending = new();
+    // (When a change of theirs we can't take was last said - now and then, not with every packet.)
+    private long _nextRefusalSay;
 
     public PlacedTrapSync(ModContext context, Session session, AreaOwnership ownership, PlayerManager players, Func<bool> inSharedWorld)
     {
@@ -61,6 +66,7 @@ public sealed class PlacedTrapSync
         _sent = "";
         _owner = null;
         _pending.Clear();
+        _nextRefusalSay = 0;
     }
 
     private bool Shared => _session.Connected && _inSharedWorld() && Gm.InGame;
@@ -132,21 +138,24 @@ public sealed class PlacedTrapSync
     // Follower: ours as the owner has them - but for our own changes, which go to the owner first.
     private void Follow(List<string> gone)
     {
-        if (_owner == null)
-            return;
         long now = Environment.TickCount64;
-        // (Ours picked up: away on the owner too.)
-        foreach (string key in gone)
-            if (_owner.ContainsKey(key) && !_pending.ContainsKey(key))
-            {
-                _pending[key] = now;
-                _session.Send(new PlacedTrapChangePacket(_place!, _owner[key], false), _ownership.Owner);
-            }
-        // (Ours set down, re-armed, disarmed: the same on the owner.)
+        // (Ours picked up: away on the owner too - where it heard of it, from its list.)
+        if (_owner != null)
+            foreach (string key in gone)
+                if (_owner.ContainsKey(key) && !_pending.ContainsKey(key))
+                {
+                    _pending[key] = now;
+                    _session.Send(new PlacedTrapChangePacket(_place!, _owner[key], false), _ownership.Owner);
+                }
+        // (Ours set down, re-armed, disarmed: the same on the owner. Told all the same without the owner's list -
+        // one lost to a room's changing, or none sent since ours was cleared: the owner's copy is made from the
+        // telling. Before, a follower without the list said nothing at all - it waits on a list the owner sends
+        // only when its own view of the place changes, and a follower's cleared view needn't change it: its traps
+        // stayed with it, unsent, for the place's whole stay.)
         bool match = false;
         foreach (var (key, (_, entry)) in _local)
         {
-            if (_owner.TryGetValue(key, out string? theirs) && Armed(theirs) == Armed(entry))
+            if (_owner is { } list && list.TryGetValue(key, out string? theirs) && Armed(theirs) == Armed(entry))
                 continue;
             if (_pending.TryGetValue(key, out long since))
             {
@@ -160,6 +169,8 @@ public sealed class PlacedTrapSync
             }
             _pending[key] = now;
             _session.Send(new PlacedTrapChangePacket(_place!, entry, true), _ownership.Owner);
+            string waiting = _owner == null ? " (no list of theirs yet)" : "";
+            _context.Log($"Telling the owner our {key}: {(Armed(entry) ? "set" : "spent")}{waiting}.");
         }
         foreach (string key in _pending.Keys.ToList())
             if (now - _pending[key] > PendingMs)
@@ -217,7 +228,20 @@ public sealed class PlacedTrapSync
     private void ReceiveChange(RemotePlayer from, PlacedTrapChangePacket packet)
     {
         if (!Shared || packet.Place != _place || _ownership.Role != AreaRole.Owner || !_ownership.Others.Contains(from.Slot))
+        {
+            // (Why, now and then: the place agreeing but the role not - the sender takes us for the owner when we're
+            // not - or a sender our place no longer counts.)
+            if (Shared && packet.Place == _place)
+            {
+                long now = Environment.TickCount64;
+                if (now >= _nextRefusalSay)
+                {
+                    _nextRefusalSay = now + 5000;
+                    _context.Log($"{from.Name}'s trap change is turned away: we're {_ownership.Role} of {packet.Place}, and the others are {string.Join(",", _ownership.Others)}.");
+                }
+            }
             return;
+        }
         Look();
         string key = KeyOfEntry(packet.Trap);
         _local.TryGetValue(key, out var local);

@@ -112,6 +112,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private LootSync _loot = null!;
     private GatherSync _gather = null!;
     private QuestSync _quests = null!;
+    private BlackTabletRitualGuard _blackTabletRitual = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
@@ -302,6 +303,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // road-side chapel's ambush - stops the cutscene on it, closes its own window of that dialogue, and
         // enters the battle the story ends in over its own bandits (DialogueEndSync).
         new DialogueEndSync(context, _session);
+        // And the BlackTablet ritual's logic runs in the place's game alone - a follower's ritual
+        // controller stays quiet, its tick and its wave alarm skipped while it follows - and the
+        // priest going missing mid-ritual is traced: his own check's destruction, the quest's
+        // kill_npcs, his leaving the owner's roster, and the owner finding none of him (BlackTabletRitualGuard).
+        _blackTabletRitual = new BlackTabletRitualGuard(context, _session, _ownership, () => _join.InSharedWorld);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
@@ -471,6 +477,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _itemRetention.Clear();
         _gather.Clear();
         _quests.Clear();
+        _blackTabletRitual.Clear();
         _contracts.Clear();
         _situations.Clear();
         _frameLog.Clear();
@@ -531,6 +538,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "map markers", _markers.Tick);
             Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);
             Profiler.Measure(_context, "quests", _quests.Tick);
+            Profiler.Measure(_context, "black tablet ritual", _blackTabletRitual.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);
             Profiler.Measure(_context, "frame log", _frameLog.Tick);

@@ -12,6 +12,23 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the pockets' ghost item after a spatial swap - picking an item up (the trap net among them) and swapping
+  it with another in the pockets left one of them invisible while its cells stayed blocked, taking puts, moves and
+  takes away for good, till the game's restart.** The swap's handoff lays the dropped item on its cell with the
+  game's own attaching (scr_item_attach_to_cell), but that attaching says nothing of how the item stands:
+  scr_inventory_add makes a thing seen, gives up the offsets it carried from where it was last laid and lays it on
+  its cell before it attaches, while the drag's drop and the swap's handoff attach with no such saying. So an item
+  carrying an offset from where it was last laid (an equipment slot's centring, a window's place) stands told in its
+  cells yet drawn away from them - the cells read as its while the eye finds no item there: the ghost. The sweep's
+  saying over never put it right - it stands, it is told, the cells read as theirs - so it stayed. Now every attach
+  says it (AttachedToCell): the thing is made seen, the offsets from its cell given up and it is laid on its cell at
+  once (SetStanding) - scr_inventory_add's saying, given for every attach alike, so what stands in a cell is drawn
+  on it. And the pockets' and windows' sweeps no longer endorse a standing thing whose drawn place or seeing
+  disagrees with its marked cells while its holder is open (DrawnOnCell, in RepairPockets' and RepairCells'): such a
+  thing is made to stand on its cells and kept with them - the thing real and owned, only its place gone wrong - not
+  destroyed. The stutter reported with the swap is not pinned to the attach's state here - the mod's own hooks and
+  the turn's scripts were ruled out as its cause - but the ghost, the lasting harm, is put right at the attach and
+  caught by the sweep if it ever stands. Nothing sent between games changed.
 - **Fixed: a follower's placed traps staying with it - never reaching the place's owner.** A follower tells the
   owner of its traps as it sets, re-arms, disarms or picks them up, and the owner's list - the real ones - goes
   to all there; but the follower's telling waited on that list first: a follower that never saw one said nothing

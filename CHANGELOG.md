@@ -29,6 +29,20 @@ releases them: the release workflow titles that section with the version, sets i
   destroyed. The stutter reported with the swap is not pinned to the attach's state here - the mod's own hooks and
   the turn's scripts were ruled out as its cause - but the ghost, the lasting harm, is put right at the attach and
   caught by the sweep if it ever stands. Nothing sent between games changed.
+- **Fixed: the dodge pinned at its floor - Pathfinder's marks stacking on the character, one per meeting.** The
+  survival passive's Pathfinder's mark (o_db_trailblazer) is a permanent marker the game puts on a tracked enemy:
+  -5 EVS and +5% damage taken per stack, never expiring, and nothing dedupes it when it lands. The game's hearing
+  and Pathfinder code marks anything is_player does not know, and a player's stand-in is an o_enemy child that
+  is_player does not know: out of vision and within sight, a stand-in takes the mark like any enemy - and the mark
+  is forwarded to the real player, permanent, one stack per meeting, per room change, per re-meeting. Nineteen such
+  stacks took the buffs' EVS share to -100 and left the dodge at its floor (-25), with +95% damage taken to match.
+  The mark is no longer sent off a stand-in (SendPlayerEffect keeps it off, as it does the darkness), and no longer
+  taken on receipt either - so a host on an older build still cannot stack it on us. The stand-in keeps what the
+  game's own code put on it (a stand-in's stats are its owner's game's alone); nothing sent between games changed.
+- The debug dump (Ctrl+Shift+D) has an EVS line: where the character sheet's dodge comes from - the live EVS and the
+  sheet's reading of it, the character's base (bEVS; a "-" when a save never had the key, which the load path doesn't
+  backfill), the buffs' merged share and the agility bonus - and every EVS source the game recorded for its last
+  recalculation (buffs, attitudes, passives, perks and gear alike), which state or item puts the dodge where it is.
 - **Fixed: a follower's placed traps staying with it - never reaching the place's owner.** A follower tells the
   owner of its traps as it sets, re-arms, disarms or picks them up, and the owner's list - the real ones - goes
   to all there; but the follower's telling waited on that list first: a follower that never saw one said nothing

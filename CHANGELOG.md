@@ -9,6 +9,13 @@ releases them: the release workflow titles that section with the version, sets i
   character in the way does (the menu's case "swap") - our half runs here, theirs from the SwapPacket's word of the
   cell we've just left, and the turn it costs counted as any action's.
 
+- **Fixed: Verren didn't take his place at Gwynnel's door in Brynn, and the main quest couldn't go on** (#104), and
+  **most town NPCs stood in their plain pose instead of working, sitting or leaning** (#103). The fix for the
+  Mannshire smith's crash in 0.7.0 (#86) skipped the work routine of every NPC without a work spot, which is most of
+  them, and that routine is what plays the pose an NPC's spot gives it. Verren's waiting pose at the door is what the
+  dialogue that opens it looks for. Now only the smiths and carpenters, whose routines walk to their spot, skip it
+  when it's missing.
+
 ## 0.7.1
 
 - **StoneshardMP now needs StoneForge 1.0.** StoneForge 1.0 passes a door's change and a save's details as a single

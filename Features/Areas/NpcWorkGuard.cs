@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using StoneForge;
 
@@ -16,10 +17,23 @@ namespace StoneshardMP.Features.Areas;
 // it (our copy of the owner's unit, or one the game made itself) had work as noone, and the game stopped: "Unable to
 // find any instance for object index '-4'", a client entering Mannshire (#86). Such an NPC skips its work routine - it
 // stands where it is - and one whose temp_work is gone works at work instead.
+// Only those walk to their spot: the smiths' do_smith_work and the carpenters' do_carpenter_work (target = work). Every
+// other town NPC's routine checks its spot is there first, and most have none - o_village_standing's work = noone - so
+// skipping theirs left them all in their plain standing sprite, never playing the pose a target gives them: Verren at
+// Gwynnel's door never took his waiting pose, which the dialogue that opens it looks for, and the main quest stopped
+// there (#103, #104).
 public sealed class NpcWorkGuard
 {
     // (The objects already said to have no spot to work at, once each.)
     private readonly HashSet<int> _reported = new();
+
+    // The NPCs whose work routine walks them onto their spot (target = work / temp_work), and whether each object is one.
+    private static readonly GameObjectId[] WalksToSpot =
+    {
+        GameObjectId.o_npc_smith_mannshire, GameObjectId.o_npc_smith_son_mannshire, GameObjectId.o_npc_smith_osbrook,
+        GameObjectId.o_npc_carpenter_mannshire, GameObjectId.o_npc_carpenter_osbrook,
+    };
+    private readonly Dictionary<int, bool> _walksToSpot = new();
 
     public NpcWorkGuard(ModContext context)
     {
@@ -34,7 +48,7 @@ public sealed class NpcWorkGuard
                 context.Log($"{Gm.ObjectGetName(npc.Get("object_index").AsInt)} had no work flag: given the game's default");
             }
             GmValue work = npc.Get("work");
-            if (work.IsUndefined)
+            if (work.IsUndefined || !WalksToItsSpot(npc.Get("object_index").AsInt))
                 return false;
             if (!Here(work))
             {
@@ -46,6 +60,13 @@ public sealed class NpcWorkGuard
                 npc["temp_work"] = work;
             return false;
         });
+    }
+
+    private bool WalksToItsSpot(int obj)
+    {
+        if (!_walksToSpot.TryGetValue(obj, out bool walks))
+            _walksToSpot[obj] = walks = Array.Exists(WalksToSpot, o => obj == (int)o || Gm.ObjectIsAncestor(obj, (int)o));
+        return walks;
     }
 
     // Whether a spot an NPC was given is in the room (an instance, or an object with one: the game reads its first).

@@ -5,9 +5,9 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **"Swap" on another player's right-click menu**: trade places with them, as the game's own swap with a
-  character in the way does (the menu's case "swap") - our half runs here, theirs from the SwapPacket's word of the
-  cell we've just left, and the turn it costs counted as any action's.
+- **Swap places with another player** (thanks Paracehll, #100). Right-click a player standing next to you and choose
+  "Swap", the way the game lets you swap with a character in your way. It takes a turn, as any action does, and isn't
+  offered during a turn round or while either of you is talking or trading.
 
 - **Fixed: Verren didn't take his place at Gwynnel's door in Brynn, and the main quest couldn't go on** (#104), and
   **most town NPCs stood in their plain pose instead of working, sitting or leaning** (#103). The fix for the
@@ -15,6 +15,8 @@ releases them: the release workflow titles that section with the version, sets i
   them, and that routine is what plays the pose an NPC's spot gives it. Verren's waiting pose at the door is what the
   dialogue that opens it looks for. Now only the smiths and carpenters, whose routines walk to their spot, skip it
   when it's missing.
+
+- **Protocol 54**: the swap is a new message, so every player needs this version.
 
 ## 0.7.1
 

@@ -3,7 +3,7 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
-## Unreleased
+## 0.8.0
 
 - **Swap places with another player** (thanks Paracehll, #100). Right-click a player standing next to you and choose
   "Swap", the way the game lets you swap with a character in your way. It takes a turn, as any action does, and isn't

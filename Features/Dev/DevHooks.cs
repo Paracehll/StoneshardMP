@@ -26,6 +26,8 @@ public sealed class DevHooks
     public required Action RepairFees { get; init; }
     /// <summary>The debug dump (Ctrl+Shift+D's), written now.</summary>
     public required Action Dump { get; init; }
+    /// <summary>What the player carries - each item and its whole data map - written to a file of its own, now.</summary>
+    public required Action InventoryDump { get; init; }
     /// <summary>Every player's dropped item on this place's ground destroyed now (what the place was made with,
     /// or a creature left, stays): how many went.</summary>
     public required Func<int> ForceCleanDrops { get; init; }

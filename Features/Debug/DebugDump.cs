@@ -13,7 +13,8 @@ namespace StoneshardMP.Features.Debug;
 
 // Diagnostics: Ctrl+Shift+D writes what's around the player (Nearby) with this game's role, place and clock to
 // %LOCALAPPDATA%\StoneShard\stoneshardmp-dump-<role>-<process>.txt - one file per game, so two games on one PC can be
-// compared side by side.
+// compared side by side. And the dev tools' button writes what the player carries (WriteInventory) - each item and its
+// whole data map - to stoneshardmp-inventory-<role>-<process>.txt beside it.
 public sealed class DebugDump
 {
     // (Every instance within this many cells of the player.)
@@ -41,16 +42,10 @@ public sealed class DebugDump
     {
         try
         {
-            string role = _session.Mode switch
-            {
-                Session.SessionMode.Host => "host",
-                Session.SessionMode.Client => $"client{_session.Slot}",
-                _ => "solo",
-            };
+            string role = Role();
             var state = OurPlayer.State();
             var items = GroundItems.All();
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoneShard");
-            Directory.CreateDirectory(folder);
+            string folder = Folder();
             string file = Path.Combine(folder, $"stoneshardmp-dump-{role}-{Environment.ProcessId}.txt");
             File.WriteAllText(file, $"{DateTime.Now:HH:mm:ss} {role} place={state?.Place} cell={state?.CellX},{state?.CellY} clock={GameClock.Snapshot()}"
                 + $" busy={Game.IsBusy}\n{Input()}\n{Evs()}\nground items: {items.Count} ({items.Count(i => i.Instance.IsCulled)} off screen)\n"
@@ -63,6 +58,74 @@ public sealed class DebugDump
         {
             _context.Log("Dump failed: " + e.Message);
         }
+    }
+
+    /// <summary>What the player carries now - worn and in hand, as the game's save counts them (scr_save_item) - each
+    /// item's name and state and its whole data map as the game writes it, to
+    /// %LOCALAPPDATA%\StoneShard\stoneshardmp-inventory-<role>-<process>.txt, written now (the dev tools' button). A
+    /// look at the items' own data - the numbers and values a save, or another game's word, carries - without digging
+    /// through a save.</summary>
+    public void WriteInventory()
+    {
+        try
+        {
+            Instance owner = Inventory.Owner;
+            if (owner.IsNone)
+            {
+                _context.Log("Inventory dump: no game (no inventory to dump)");
+                return;
+            }
+            var state = OurPlayer.State();
+            string role = Role();
+            var lines = new List<string> { $"{DateTime.Now:HH:mm:ss} {role} place={state?.Place} cell={state?.CellX},{state?.CellY}" };
+            int count = 0;
+            // (o_inv_slot and its kinds - a weapon, a consumable - as the game's own save walks them, what the player's
+            // inventory owns. Read off the instances rather than Inventory.Items to keep each item's whole data map.)
+            foreach (Instance item in Instances.All(GameObjectId.o_inv_slot))
+            {
+                if (!Instance.Of(item.Get("owner")).Persist().Equals(owner.Persist()) || item.Get("data").AsDsMap is not { } data)
+                    continue;
+                lines.Add(ItemLine(++count, item, data));
+            }
+            lines.Insert(1, $"items: {count}");
+            string file = Path.Combine(Folder(), $"stoneshardmp-inventory-{role}-{Environment.ProcessId}.txt");
+            File.WriteAllText(file, string.Join("\n", lines) + "\n");
+            _context.Log($"Inventory dump written: {file} ({count} item(s))");
+        }
+        catch (Exception e)
+        {
+            _context.Log($"Inventory dump failed: {e.Message}");
+        }
+    }
+
+    // One item: its name (its data's idName, or its object's), what it is and how it's kept - worn or carried, its
+    // stack, its cell's index, its charge - and its whole data map as the game writes it (json_encode): nested maps and
+    // lists as objects and arrays, a number held by number alone as the number it is.
+    private static string ItemLine(int index, Instance item, DsMap data)
+    {
+        int obj = item.Get("object_index").AsInt;
+        string objName = Gm.ObjectGetName(obj);
+        GmValue idName = data["idName"];
+        string name = idName.Kind == GmKind.String && idName.AsString.Length > 0 ? idName.AsString : objName;
+        string where = item.Get("equipped").AsBool ? "worn" : "carried";
+        string stack = item.Get("stack") is { Kind: GmKind.Real } s && s.AsReal > 0 ? $" x{(int)s.AsReal}" : "";
+        string idx = item.Get("i_index") is { Kind: GmKind.Real } i ? $" idx={(int)i.AsReal}" : "";
+        string charge = item.Get("charge") is { Kind: GmKind.Real } c && c.AsReal != 0 ? $" charge={(int)c.AsReal}" : "";
+        return $"[{index}] {name}  obj={objName}  {where}{stack}{idx}{charge}\n  data: {data.ToJson()}";
+    }
+
+    private string Role() => _session.Mode switch
+    {
+        Session.SessionMode.Host => "host",
+        Session.SessionMode.Client => $"client{_session.Slot}",
+        _ => "solo",
+    };
+
+    private static string Folder()
+    {
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoneShard");
+        Directory.CreateDirectory(folder);
+        return folder;
     }
 
     // Every instance within Radius cells of the player - object, cell, sprite and frame, visible, depth, and for units

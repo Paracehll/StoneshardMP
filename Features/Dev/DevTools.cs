@@ -21,8 +21,8 @@ namespace StoneshardMP.Features.Dev;
 // - Desync: compare our units with the other games' here (DesyncCheck), differences listed and marked on the map.
 // - Log: what the dev tools and the desync check noted (DevLog).
 // - Tools: the world overlay's parts (sync ids over units, the cell under the mouse, desync marks), the debug dump,
-//   starting the place's syncing over, teleporting (to the mouse, to a player), passing a turn, clearing the
-//   place's player drops.
+//   the inventory dump, starting the place's syncing over, teleporting (to the mouse, to a player), passing a turn,
+//   clearing the place's player drops.
 // Every tab has Copy: its lines to the clipboard, to paste somewhere.
 public sealed class DevTools
 {
@@ -113,6 +113,8 @@ public sealed class DevTools
                 actions.Add(new(Toggle("Cell", _overlay.ShowCell), () => _overlay.ShowCell = !_overlay.ShowCell, "The cell under the mouse"));
                 actions.Add(new("Write dump", () => { _hooks.Dump(); DevLog.Add("Dump written (see the log for where)"); },
                     "What's around us, to a file per game (Ctrl+Shift+D)"));
+                actions.Add(new("Inventory dump", () => { _hooks.InventoryDump(); DevLog.Add("Inventory written (see the log for where)"); },
+                    "What we carry - each item and its whole data - to a file per game"));
                 actions.Add(new("Resync area", Resync, "Drop what every feature holds for this place: each asks the owner again"));
                 actions.Add(new("Sync stash", () => { _hooks.SyncStash(); DevLog.Add("The caravan storage's word asked of the host anew"); },
                     "Ask the host's word of the caravan storage again and take it over - this game's snapshot of it made the host's (a client's ask; the host's word is its own)"));
@@ -274,6 +276,7 @@ public sealed class DevTools
         new($"  {Toggle("Sync ids over units", _overlay.ShowUnits)}   {Toggle("cell under the mouse", _overlay.ShowCell)}   {Toggle("desync marks", _overlay.ShowFindings)}", Text),
         new("", Text),
         new("Write dump: what's around us to %LOCALAPPDATA%\\StoneShard\\stoneshardmp-dump-<role>-<pid>.txt", Text),
+        new("Inventory dump: what we carry - each item and its whole data - to %LOCALAPPDATA%\\StoneShard\\stoneshardmp-inventory-<role>-<pid>.txt", Text),
         new("Resync area: every feature drops what it holds for this place and asks again.", Text),
         new("Teleport here: to the cell under the mouse. To <name>: next to that player, same place.", Text),
         new("Pass a turn: one idle world turn.", Text),

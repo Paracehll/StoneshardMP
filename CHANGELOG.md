@@ -12,6 +12,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: the dev tools' "Inventory dump" button.** The Tools tab's new button writes what this game's player carries
+  - worn and in hand, as the game's save counts them (scr_save_item) - to a file of its own, one per game, beside the
+  debug dump: each item and its whole data map as the game writes it (json_encode), with its name, whether it's worn
+  or carried, its stack, its cell's index and its charge. A look at the items' own data - the numbers and values a
+  save, or another game's word, carries - without digging through a save. Nothing sent between games changed.
 - **Fixed: the caravan camp's crash as it rose reading a saved item that wasn't one of this game's ("undefined value"
   in `scr_inv_container_add` - a coop's eggs among the reads).** A container's saved items are kept by the numbers of
   their lists, and a number left over from another game - a camp saved before ItemLists made its items this game's

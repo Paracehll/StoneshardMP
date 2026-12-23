@@ -12,6 +12,26 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: kill-triggered effects not firing when a player one-shots an enemy - Headshot's mana restore and crossbow
+  reload among them.** A follower's blow is rolled against its copy of the owner's unit, and the copy was held at one
+  health till the owner's roster said otherwise - the owner's word the one on whether it lives or dies, a copy dying
+  here while its real one stood there (on its own cheat-death passive's roll) having been the desync, and the
+  Destroy event's crash with it. But the game's kill checks read the target's health where the blow lands - a
+  kill-rewarding skill's (o_headshot's and its kin, their `target.HP < 1` at the arrow's or the skill's resolving),
+  and the passives and states a kill sets off (triumph, heroism and its kin), which o_enemy's Destroy runs for the
+  last attacker when it is a player - and a copy held at one reads alive to all of them: the one-shot's rewards were
+  lost with the blow that landed it, on both sides - the follower's, the copy standing at one; the owner's, the last
+  attacker a follower's stand-in, no player to it, the kill block skipped. Now a blow that truly leaves the copy at
+  no health - it standing above none before, and no cheat-death's hand in it (a blow its own passive held up or
+  restored is still sent as one, the real unit's passive taking over on the owner) - leaves the copy dead: marked,
+  the game's own checks read it dead where the blow lands and the rewards run; its death sequence (o_enemy's user
+  event 6) is skipped, so it stands for the owner's word and its XP (the kill's XP still read off the copy), the
+  owner's roster taking it when it says so. The follower's game runs the player-kill part of o_enemy's Destroy on it
+  - the killer's kill-trigger passives and states, the killed unit as their target - and a crit death's blow_after_blow
+  on the copy's step, where the blow's crit outcome has run; what the dying unit's own passives do on its death and
+  the kill speeches are left to the owner's game on the real unit's death, not doubled. A copy left at no health by a
+  blow no packet carries (one we couldn't attribute, a replayed attack's window, a roster going in) still stands at
+  one health, the owner's word the one on it. Nothing sent between games changed.
 - **Fixed: the pockets' ghost item after a spatial swap - picking an item up (the trap net among them) and swapping
   it with another in the pockets left one of them invisible while its cells stayed blocked, taking puts, moves and
   takes away for good, till the game's restart.** The swap's handoff lays the dropped item on its cell with the

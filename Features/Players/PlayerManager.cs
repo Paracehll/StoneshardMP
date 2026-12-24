@@ -214,8 +214,10 @@ public sealed class PlayerManager
     /// while they arrange the travel or ride with it - or null if they aren't.</summary>
     public Func<int, Cell?>? CaravanReach { get; set; }
 
-    /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
-    /// where everyone stands.</summary>
+    /// <summary>Whether a turn round is on (TurnRounds): our own player is not stepped aside across a cell then -
+    /// StepAside's and Yield's wait it out - a round's turns are where everyone stands. An area unit on a
+    /// stand-in's cell is still pushed off (PushOff): a round's enemy phase is where the race onto one cell most
+    /// often happens.</summary>
     public Func<bool> RoundActive { get; set; } = () => false;
 
     /// <summary>A summon's stand-in - the same object, marked mp_summon (SummonSync) - stepped and drawn by SummonSync.</summary>
@@ -502,11 +504,17 @@ public sealed class PlayerManager
     // holding the owner's copies off our player's cell (AreaUnits). The unit is pushed off to the free cell nearest
     // it, as the game pushes an NPC off a tile taken from under it (scr_unit_push_from_tile), and the stand-in takes
     // the cell once it's free (Step). Not stand-ins - players' own, StepAside's and Yield's to settle - nor our own
-    // player, whose cell a stand-in waits out rather than displaces us from; and nobody's pushed in a round or a
-    // room's change, as nowhere else here.
+    // player, whose cell a stand-in waits out rather than displaces us from. A round no longer holds it back: the
+    // round's enemy phase is where this race most often happens - the round moves on and lets the enemies' turn go
+    // as soon as every player has acted, before the stand-in's cell has caught up with a player who just walked
+    // (their state still in flight), so the enemy steps onto the cell there as anywhere else, and there the
+    // player's cell wins as anywhere else. Only a room's change holds it back. Mid-round the push is as safe as
+    // elsewhere: the unit's step ends where it was put (force_stop below), its next turn starting from there, and
+    // the stand-in taking the cell seals it - scr_turn reads the position grid as it walks, so no unit steps back
+    // onto a cell the stand-in is registered on.
     private void PushOff(View view, Cell cell)
     {
-        if (Rooms.IsChanging || RoundActive())
+        if (Rooms.IsChanging)
             return;
         Instance occupant = Units.At(cell);
         if (occupant.IsNone || occupant.IsGone || !occupant.Exists || IsStandIn(occupant)

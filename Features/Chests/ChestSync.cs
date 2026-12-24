@@ -3648,7 +3648,13 @@ public sealed class ChestSync
     // window: a cell of the grid can be left reading as a thing that's gone - occupied, showing empty,
     // nothing put in, moved or taken from it - when an item is picked up out of the pockets at a measure
     // other than the one it was laid there at (its cells untold at the smaller measure), or taken off the
-    // player by a word from another game (Revert, a refused put's answer) with its cells untold no better.
+    // player by a word from another game (Revert, a refused put's answer) with its cells untold no better. Or a
+    // thing of no owner of ours stands in the grid - a handoff's leftover, a copy a race's word left behind ("it
+    // has already moved on"), a thing made and never told: its own telling re-marks its cells whatever the
+    // freeing says, and the ghost stands for good, the freeing never lasting. The cell's claim is asked for where
+    // no thing standing covers it: a thing of no owner of ours is taken off with its claims (its own game has its
+    // copy), a cell saying no number at all is made to say the empty - the game counts any mark that isn't -4 as
+    // taken (scr_inventory_cells_get_items).
     // Left alone it stands: the empty cell takes nothing, however often it is asked. Only the grid itself
     // is put right - the equipment slots beside it are not its cells, and a worn thing's cell is an
     // equipment slot's, not the grid's to clear under it. Throttled: the look is a few times a second,
@@ -3698,7 +3704,7 @@ public sealed class ChestSync
         // standing thing, not the seeing.)
         bool pocketsOpen = owner.Get("active").AsBool && owner.Get("visible").AsBool;
         var standing = new List<(double Id, int Column, int Row, int Wide, int Tall)>();
-        int repaired = 0, misplaced = 0;
+        int repaired = 0, misplaced = 0, purged = 0, unmarked = 0;
         foreach (InventoryItem item in Inventory.Items())
         {
             Instance slot = item.Slot;
@@ -3742,8 +3748,19 @@ public sealed class ChestSync
             if (found.Kind != GmKind.Real || found.AsReal < 0)
                 continue;
             Instance cell = Instance.Of(found);
-            if (cell.IsNone || !cell.Exists || cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+            if (cell.IsNone || !cell.Exists)
                 continue;
+            if (cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+            {
+                // (A cell saying no thing at all - no id, or none the game's numbers read: the game's own looking
+                // for a free cell counts any mark that isn't the empty's -4 as a thing's (scr_inventory_cells_get_items
+                // reads the id and asks nothing of the thing behind it), so a cell left saying no number takes no
+                // put, move or take-away either, empty on the screen. The empty is the -4 every untelling leaves;
+                // said so here, whatever way the saying went.)
+                cell["itemID"] = -4;
+                unmarked++;
+                continue;
+            }
             int column = cell.Get("column").AsInt, row = cell.Get("row").AsInt;
             double? covering = null;
             foreach (var (id, atColumn, atRow, wide, tall) in standing)
@@ -3767,13 +3784,31 @@ public sealed class ChestSync
             }
             else if (mark.AsReal != -4)
             {
+                // (A cell saying a thing that doesn't stand here: the thing it says may yet stand - an item of no
+                // owner of ours laid in the grid by a handoff that never came of it, a thing made and never told,
+                // a copy a race's word left behind ("it has already moved on"): such a thing's own telling re-marks
+                // its cells whatever this freeing says, and the ghost stands for good, the freeing never lasting -
+                // the mark's thing gone, the freeing is the last of it; the mark's thing standing and no one's of
+                // ours, the two say against each other every breath. The thing is asked for and taken off with its
+                // claims here - an item of no owner of ours has no standing in our grid, and its own game has its
+                // copy. What's gone needs no taking off: the cell is simply given up.)
+                Instance claim = Instance.Of(mark);
+                Instance holder = Instance.Of(claim.Get("owner"));
+                if (!claim.IsNone && !claim.IsGone && !holder.IsNone && !holder.Equals(owner))
+                {
+                    _context.Log($"Containers here: {new InventoryItem(claim).Name} stood in our pockets owned by no one of ours - taken off with its claims");
+                    ItemDestroy(claim);
+                    purged++;
+                }
                 cell["itemID"] = -4;
                 repaired++;
             }
         }
         if (repaired > 0 || misplaced > 0)
         {
-            string said = misplaced > 0 ? $"; {misplaced} thing(s) stood told in their cells yet drawn away from them, made to stand on them" : "";
+            string said = purged > 0 ? $"; {purged} thing(s) of no owner of ours stood in the grid, taken off with their claims" : "";
+            said += unmarked > 0 ? $"; {unmarked} cell(s) said no thing at all, made to say the empty" : "";
+            said += misplaced > 0 ? $"; {misplaced} thing(s) stood told in their cells yet drawn away from them, made to stand on them" : "";
             _context.Log($"Containers here: {repaired} pockets cell(s) read as gone or empty under what stands there, put right{said}");
         }
     }

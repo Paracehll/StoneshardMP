@@ -73,6 +73,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
+    private CaravanCommCutscene _caravanComm = null!;
     private LeifTraining _leifTraining = null!;
     private ShrineSync _shrines = null!;
     private CartTravel _cartTravel = null!;
@@ -238,6 +239,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
         // draws its own race's in the camp (a client asks the host for them).
         _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);
+        // Verren's caravan talk: the game's one-time cutscene, made again here where its trigger never ran or
+        // its talk was refused - the camp looked over while Verren stands in it.
+        _caravanComm = new CaravanCommCutscene(context, _session, () => _join.InSharedWorld);
         // Verren's cart and the carriage rides: the players within reach of the rider ride along in the dark, and
         // come out where it arrives.
         _cartTravel = new CartTravel(context, _session, () => _join.InSharedWorld);
@@ -384,6 +388,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("units", () => _areaUnits.DevSummary),
                 ("ambushes", () => _ambush.DevSummary),
                 ("cutscene triggers", () => _cutsceneTriggers.DevSummary),
+                ("caravan comm", () => _caravanComm.DevSummary),
                 ("viper traps", () => _snakeTrap.DevSummary),
                 ("placeables", () => _placeables.DevSummary),
                 ("ground effects", () => _groundEffects.DevSummary),
@@ -442,6 +447,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _traps.Clear();
         _snakeTrap.Clear();
         _cutsceneTriggers.Clear();
+        _caravanComm.Clear();
         _placedTraps.Clear();
         _corpses.Clear();
         _placeables.Clear();
@@ -514,6 +520,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "traps", _traps.Tick);
             Profiler.Measure(_context, "viper traps", _snakeTrap.Tick);
             Profiler.Measure(_context, "cutscene triggers", _cutsceneTriggers.Tick);
+            Profiler.Measure(_context, "caravan comm", _caravanComm.Tick);
             Profiler.Measure(_context, "placed traps", _placedTraps.Tick);
             Profiler.Measure(_context, "corpses", _corpses.Tick);
             Profiler.Measure(_context, "placeables", _placeables.Tick);

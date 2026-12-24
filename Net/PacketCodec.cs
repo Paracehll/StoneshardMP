@@ -170,6 +170,7 @@ public static class PacketCodec
             LeifTrainingPacket.PacketId => LeifTrainingPacket.Read(ref reader),
             CutsceneReleasePacket.PacketId => CutsceneReleasePacket.Read(ref reader),
             DialogueEndedPacket.PacketId => DialogueEndedPacket.Read(ref reader),
+            GamekeepersBrewPacket.PacketId => GamekeepersBrewPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

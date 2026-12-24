@@ -75,6 +75,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private CaravanSync _caravan = null!;
     private CaravanCommCutscene _caravanComm = null!;
     private LeifTraining _leifTraining = null!;
+    private GamekeepersBrew _gamekeepersBrew = null!;
     private ShrineSync _shrines = null!;
     private CartTravel _cartTravel = null!;
     private CartRide _cartRide = null!;
@@ -236,6 +237,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Leif's Personal Training: whoever pays him for it trains the whole party - each player's training, the
         // payer's own included, their own local setting's (LeifTraining).
         _leifTraining = new LeifTraining(context, _session, settings, () => _join.InSharedWorld);
+        // The gamekeeper's brew (Ranger Brew): whoever drinks it strengthens the whole party - the drink's own game
+        // says it on once the drink is done, and every other gives its own player the buff (GamekeepersBrew).
+        _gamekeepersBrew = new GamekeepersBrew(context, _session, () => _join.InSharedWorld);
         // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
         // draws its own race's in the camp (a client asks the host for them).
         _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);

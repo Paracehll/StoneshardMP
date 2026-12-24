@@ -258,6 +258,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
+        // The caravan's backpacks: no one-off stock, but restocking goods of their followers' shops (UniqueRestock).
+        new UniqueRestock(context);
         // An NPC's word of the world data (the hostage's following among them): what one game's dialogue says, all say.
         _npcData = new NpcDataSync(context, _session, () => _join.InSharedWorld);
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,

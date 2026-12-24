@@ -12,6 +12,30 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: the dev tools' "Clear comm marks" button.** The Tools tab's new button takes Verren's caravan talk's marks
+  off - the two tellings (`verrenCommA00`, `verrenCommB00`), what a talk's telling sets and the trigger's counts ask
+  of, and the two tellings' first-talk flags (`Dialogue_FirstTalk_verren_comm1`, `Dialogue_FirstTalk_verren_comm2`),
+  which the trigger and the watch ask of before a walk is made - so his comm1 and comm2 talks can be told again after
+  a test has spent them. Each clear is a `scr_dialogue_complete` set, shared as any mark is (QuestSync): one press,
+  in any one game, clears every game's - alone, this game's own. The watch picks the talk up on its next look while
+  we stand at the camp with Verren in it.
+- **Changed: the dev tools' "Caravan upgrades" check says a talk's state as it stands.** A talk told - its mark on,
+  spent for good - read "not yet" with the told buried inside, and is now said told and spent; one whose counts are
+  met but whose telling's first-talk flag is marked - the game's trigger and the watch both pass it by - is now said
+  passed by, the flag read as they read it, so a "due" here is a due there too; and the final upgrade's cutscene's
+  four gates (the quest CaravanUpgrades active, the Flagpole built, the upgrade task's progress at none left, its own
+  mark `upgradeVerren06` off) are listed one by one where it's not yet. A check only; nothing built or sent.
+- **Changed: the caravan's backpacks restock like their followers' other goods - one is on offer at every restock,
+  where once they were bought, gone for good.** Alda's camping backpack and Leif's treasure hunter's backpack are
+  each offered as a one-of-a-kind item (once that follower's loyalty is 75 or more): the buying writes its name to
+  the trader's saved singular_stock, and a restock leaves a saved name out - bought once, gone for good. The
+  backpacks now belong to the game's other stock, the one laid in full at every restock with no one-of-a-kind gate
+  (selling_loot_object_persistence - the stock Denbrie's captain keeps his 3217 in): as soon as a follower's shop is
+  set up (their user event 9, run each time a trade window opens with them, before a restock reads the lists), the
+  backpack is taken out of the one-of-a-kind stock and put into that one, one at every restock (UniqueRestock).
+  The buying then writes no name - it reads the one-of-a-kind list, and the backpack is out of it - so the next
+  restock brings it back; names already written in an old save stay written, and unused. Each follower's loyalty 75
+  stands: under it, no backpack in their shop, as ever. Nothing sent between games changed.
 - **Added: the dev tools' "Caravan upgrades" button.** The Tools tab's new button checks Verren's caravan upgrades now
   and says it to the log: what's built (every upgrade key on the caravan's list, and how many of them aren't basic),
   the three shrines and which our race's is, and what that leaves open for Verren's talk - the first (four upgrades

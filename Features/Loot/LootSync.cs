@@ -24,7 +24,9 @@ namespace StoneshardMP.Features.Loot;
 // - A follower takes it: twins from the same save are bound, the rest made from the owner's data, anything else
 //   removed. Its own pickups go to the owner, which removes them too. Its own drops go to the owner, which makes
 //   them; they come back in its changes, and the follower's own copy becomes the one synced item. Its own drops are
-//   what it drops by itself, the ammo its arrows leave by their target or by the unit one struck, and the items it throws.
+//   what it drops by itself, the ammo its arrows leave by their target or by the unit one struck, and the items it
+//   throws - an item in one of our player's throws (an o_throwed_loot shell of ours carrying it) is ours from the
+//   throw's resolution on (Threw), its flight left out of the ground while it's in the air (Carried).
 // - Throws are shared: loot goes out the moment it appears, with its throw if it's in the air, and the other game flies
 //   its copy along the same arc to the same tile (GroundItem.Flight / Fly).
 // Ground items come from StoneForge's GroundItems, off-screen (culled) ones too; the tables are by instance id.
@@ -159,6 +161,13 @@ public sealed class LootSync
                 _shots.Add((self.Get("x").AsReal, self.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
             return false;
         });
+        // One of our throws resolving (o_skill_throw_item's user event 3 - the throw skill's resolution, where the
+        // item is laid in the air at its target and the shell o_throwed_loot takes it there): the item the shell
+        // carries is our drop, decided and ours at the throw's resolution (Threw). A throw's flight is a few breaths and the
+        // deciding runs every few frames, and a stackable item's throw (ammo) never opens the drop window - it lays the
+        // loot by the throw's own hand, with no event_user(15) for the window's hooks to ride - so the window-and-near
+        // deciding alone took what the flight landed away from us for not ours and removed it: the thrown item, gone.
+        context.OnCode("gml_Object_o_skill_throw_item_Other_13", after: (_, _) => Threw());
         // Our player butchering a corpse (o_flaying's user event 0: its meat, hides, extra loot and - Jorgrim's Gore and
         // Glory - a mini-boss's trophy, each made by the corpse with scr_loot): what turns up there is our drop too. Not
         // one, it was removed as not the owner's, and a client's butchering gave nothing (#58).
@@ -418,6 +427,19 @@ public sealed class LootSync
             _dropUntil = Environment.TickCount64 + DropWindowMs;
     }
 
+    // One of our throws resolved (o_skill_throw_item's user event 3): every shell of ours in the air - the one just
+    // thrown, and any still flying from an earlier throw - carries an item of ours: decided and ours (the marks),
+    // wherever the flight lands. The shells of a game are that game's player's throws and the enemies' - another
+    // game's player's throw runs in that game alone, its item coming here as the owner's loot - and the enemies'
+    // are not IsPlayer, so what is marked is only what our player threw. (The flight loop in FollowerStep marks
+    // the same items while they fly; this says them at the throw's own resolution, whatever the flight's length.)
+    private void Threw()
+    {
+        foreach (Instance shell in Shells())
+            if (IsPlayer(shell.Get("owner")) && Carrying(shell) is { IsNone: false } item)
+                Set(item, Mark.Decided | Mark.OurDrop);
+    }
+
     // Ground data still broken even repaired: told once per item (Entry/FollowerStep would otherwise retry silently forever).
     private void LogBroken(Instance item, string name)
     {
@@ -546,11 +568,22 @@ public sealed class LootSync
         return isStatic;
     }
 
-    // The items in the air in a throw (o_physical_shell carries its item as loot_object).
+    // The shells a throw flies by, each carrying its item as loot_object: o_throwed_loot - the throw skill's shell,
+    // where a player's or an enemy's thrown item flies (the one the game's throws fly by) - and o_physical_shell,
+    // the older shell, kept for whatever still flies one.
+    private static IEnumerable<Instance> Shells()
+    {
+        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+            yield return shell;
+        foreach (Instance shell in Instances.All(GameObjectId.o_throwed_loot))
+            yield return shell;
+    }
+
+    // The items in the air in a throw.
     private static HashSet<Instance> Carried()
     {
         var carried = new HashSet<Instance>();
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        foreach (Instance shell in Shells())
             if (Carrying(shell) is { IsNone: false } item)
                 carried.Add(item);
         return carried;
@@ -964,8 +997,10 @@ public sealed class LootSync
     //   owner's list decides what lies here.
     // A drop is decided once, when we first see the loot: it must turn up next to our player while dropWindow is open
     // (our player just dropped something: the game's "dropped" log line), or by where one of our arrows just landed or
-    // hit (an arrow drops its ammo by its target, or by the unit it struck), or have flown there in one of our own throws (an o_physical_shell of ours
-    // carrying it: marked our drop while it's still in the air). Any other unbound loot isn't ours to add - the game
+    // hit (an arrow drops its ammo by its target, or by the unit it struck), or have been thrown by our player (one of
+    // our o_throwed_loot shells carrying it - marked our drop at the throw's resolution, Threw, and again while it
+    // flies; a stackable item's throw, ammo among them, lays its loot by the throw's own hand, no window ever opening
+    // for it). Any other unbound loot isn't ours to add - the game
     // swapping an item for a new one (food changing), loot made here that the owner makes too - and is removed: the
     // owner's list decides what lies here (reporting those made the owner create copies endlessly). Except while settling
     // (the first seconds after the snapshot: loot still turning up is the area finishing loading here).
@@ -987,8 +1022,9 @@ public sealed class LootSync
                 _pending.Remove(token);
                 _takenPending.Add(token);
             }
-        // Items in our throws: ours.
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        // Items in our throws: ours. (Threw says them at the throw's resolution; this says any still flying that
+        // wasn't - a shell that turned up between resolutions, say.)
+        foreach (Instance shell in Shells())
             if (Carrying(shell) is { IsNone: false } item && IsPlayer(shell.Get("owner")) && !Has(item, Mark.Decided))
                 Set(item, Mark.OurDrop);
         // Where loot can be our drop: by our player while the drop window is open, by our arrows' landing spots.

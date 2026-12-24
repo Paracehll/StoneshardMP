@@ -13,8 +13,9 @@ using StoneshardMP.Net.Packets;
 // The game scripts the pocket's putting-right rides: the one whose untelling of a thing's cells the origin sweep
 // rides (CellsUntold) - wherever the game gives a thing's cells up by its own hand, every cell of its container
 // still reading as the thing goes with them - and the one whose putting of a thing on a cell the standing saying
-// rides (AttachedToCell): whatever the game lays on a cell by its own hand, the thing is said seen on it there (the
-// patcher makes them hookable).
+// and the move's end's own ghost check ride (AttachedToCell, RepairPockets forced): whatever the game lays on a
+// cell by its own hand, the thing is said seen on it there, and the move that ends with the laying looks every
+// cell of the pockets' and the open windows' over once, at once (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_item_cells_update))]
 [assembly: HookScript(nameof(Scripts.scr_item_attach_to_cell))]
 
@@ -400,14 +401,22 @@ public sealed class ChestSync
         // was told at, the cells go with it as it moves.
         Scripts.scr_item_cells_update.After(context, CellsUntold);
         // The game's own putting of a thing on a cell (scr_item_attach_to_cell - the drop, the swap's handoff, the
-        // loader's and scr_inventory_add's alike) run: the thing is said seen as it stands, its offsets from its
-        // cell given up, and it is laid on its cell at once (AttachedToCell). scr_inventory_add says all this before
-        // it attaches; the drag's drop and the swap's handoff attach with no such saying - so a thing that carried
-        // an offset from where it was last laid (an equipment slot's centring, a window's place) stands told in its
-        // cells yet drawn away from them, out of the pocket's sight: the ghost - cells occupied by a thing the eye
-        // can't find, put right never by the sweep's saying over alone (it stands, it is told, the cells read as
-        // theirs). Said here for every attach, so what stands in a cell is drawn on it.
-        Scripts.scr_item_attach_to_cell.After(context, AttachedToCell);
+        // loader's and scr_inventory_add's alike - and the sort's and the quick-shift's, which lay by it too) run:
+        // the thing is said seen as it stands, its offsets from its cell given up, and it is laid on its cell at
+        // once (AttachedToCell) - and the move's end is the ghost check too (RepairPockets, forced past its
+        // throttle): a move ends with this attaching, and whatever the move left reading as a gone thing - a ghost
+        // cell, taking no put, move or take-away - is put right the breath the thing stands, not at the sweep's
+        // next throttled look. scr_inventory_add says all this before it attaches; the drag's drop and the swap's
+        // handoff attach with no such saying - so a thing that carried an offset from where it was last laid (an
+        // equipment slot's centring, a window's place) stands told in its cells yet drawn away from them, out of
+        // the pocket's sight: the ghost - cells occupied by a thing the eye can't find, put right never by the
+        // sweep's saying over alone (it stands, it is told, the cells read as theirs). Said here for every attach,
+        // so what stands in a cell is drawn on it.
+        Scripts.scr_item_attach_to_cell.After(context, call =>
+        {
+            AttachedToCell(call);
+            RepairPockets(true);
+        });
     }
 
     public string DevSummary
@@ -3643,7 +3652,9 @@ public sealed class ChestSync
     // Left alone it stands: the empty cell takes nothing, however often it is asked. Only the grid itself
     // is put right - the equipment slots beside it are not its cells, and a worn thing's cell is an
     // equipment slot's, not the grid's to clear under it. Throttled: the look is a few times a second,
-    // and a cell put right here is right until the next move makes another.
+    // and a cell put right here is right until the next move makes another - forced past the throttle at
+    // the pockets' opening (PocketsOpened) and at every attach, the end of every move (the attach's hook):
+    // a move's own ghost goes the breath the move ends, not at the next throttled look.
     // The same for every open window: a window of our own (a backpack, a bag - no shared reconcile ever
     // looks at it: not shared, and alone here its tick stops before the shared looks), and a shared window
     // while nobody else is here to run them - a thing moved in one at a measure other than the one it was

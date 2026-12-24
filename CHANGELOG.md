@@ -12,6 +12,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: ghost cells outlasting the move that made them - the pockets' and windows' ghost check now runs at the
+  end of every move.** The check (RepairPockets) ran a few times a second and at the pockets' opening; between
+  those looks a ghost cell - one reading as a gone thing's, taking no put, move or take-away - stands and blocks.
+  A move ends with the game's own putting of a thing on a cell (scr_item_attach_to_cell - the drop, the swap's
+  handoff, the quick-shift's and the sort's, the loader's and scr_inventory_add's alike), and that attaching's
+  after now says the thing's standing over (AttachedToCell, as ever) and then looks every cell of the pockets' and
+  the open windows' over once (RepairPockets, forced past its throttle): whatever the move left reading as a gone
+  thing is put right the breath the thing stands. The throttled look and the opening's forced one stay - the
+  backstops for what no move ends (a thing taken off by another game's word, a room's changing). Nothing sent
+  between games changed.
 - **Added: the gamekeeper's brew (Ranger Brew) now strengthens the whole party in multiplayer - whoever drinks it,
   everyone is strengthened by it.** The drinker's game runs the game's own use event - the brew spent, its buff made
   on the drinker, the turn taken, all as the game has them - and, once the event is done, says it on

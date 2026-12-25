@@ -12,13 +12,56 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a magic shell's block - a fireball, a lightning bolt - left the blocked player's block power untouched.**
+  A magic shell's landing (`o_shell_damage`) rolls the target's block itself (`scr_attack_shot_block_chance`) and
+  `scr_skill_damage` carries the target's Block_Power into scr_damage_calculation, where the block's spending happens -
+  never an attack's block result (`scr_attack_result_block`), so the block sync never saw it: the spending stayed on
+  the stand-in in the game the shell flew in, put back over at the stand-in's next step (its Block_Power is re-put from
+  the player's profile every step), while the player's real character kept their whole block power - the client's
+  block value untouched by a block that had spent it. FriendlyFire now hooks scr_skill_damage too (its first argument
+  is the target, as the attack path's is) and measures the stand-in's Block_RecoveryStatus around it, sending what the
+  block spent as ever (PlayerBlockPacket) and the player's game spending it the game's way. The spending stays
+  scr_damage_calculation's own, measured and not worked out again: each damage type's reduction is min(its damage,
+  k * Block_Power * its share of the whole), k = 1 for the four physical types and 0.66 for the nine magic ones, and
+  the recovery comes down by round(physical reductions + magic reductions * 2) - a full magic block spends twice the
+  recovery its own reductions show, the game's own doing, which the sync now carries back to its owner. Nothing sent
+  between games changed.
+- **Added: the dev capture says the options a talk offers, not only the money check's answer.** The money check says
+  whether the pay gate answered yes; this says whether the pay option was among what the talk then offered - a talk's
+  builder hands its option list to the renderer, and every list is said to the log: each option, in order, and whether
+  Verren's comm1 pay (`verrenCommA03a_pc`) and wait (`verrenCommA03b_pc`) options were among them. So a missing pay
+  option is told apart from a missing gate - the builder leaving it out, from the renderer dropping it. The talk's own
+  builder and the condition's evaluator aren't scripts the game makes hookable, so the button list - the builder's
+  work, handed to the renderer - is the closest witness there is. A hook on the game's script (declared hookable, the
+  game data rebuilt with it so at the next start); nothing built or sent, and the list goes on untouched - the capture
+  watches, it does not change what a talk offers.
+- **Added: a dev capture on the dialogue's money check.** With the dev tools armed, every `scr_dialogue_check_money`
+  made with a dialogue window up - a talk's condition, Verren's comm1 pay option's gate among them - is said to the
+  log: what it was asked and what it answered, and, when the answer isn't yes, where every gold stack and moneybag
+  sat and by whom it was owned at that moment. The Gold audit's snapshot is taken apart from the talk; this catches
+  the check in the act, with the world as the talk saw it - and a talk's line says whether the check was made at
+  all. A hook on the game's script (declared hookable, the game data rebuilt with it so at the next start); nothing
+  built or sent, and the talk's own flow is untouched should a line fail.
+- **Added: the dev tools' "Gold audit" button.** The Tools tab's new button says where this game's player's gold
+  sits and what the caravan talk's pay check makes of it, to the log: every gold stack and moneybag and by whom
+  each is owned, and the pay check's answer. That check is the one Verren's comm1 pay option's condition runs
+  (`scr_dialogue_check_money` 1000): it counts gold items - loose gold whose owner is the player's inventory,
+  closed moneybags owned by the inventory or a container - then puts the HUD's caches (`o_player.gold`,
+  `all_money`) back as they were, so it never reads the gold the HUD shows. When the counted items and the HUD's
+  cache part company - gold packed in a bag or a pack the count doesn't read, an open moneybag, or a cache left
+  over from a count that isn't - the pay option hides though the HUD says 1000, and this says which of the two it
+  is. A check only; nothing built or sent.
 - **Added: the dev tools' "Clear comm marks" button.** The Tools tab's new button takes Verren's caravan talk's marks
   off - the two tellings (`verrenCommA00`, `verrenCommB00`), what a talk's telling sets and the trigger's counts ask
-  of, and the two tellings' first-talk flags (`Dialogue_FirstTalk_verren_comm1`, `Dialogue_FirstTalk_verren_comm2`),
-  which the trigger and the watch ask of before a walk is made - so his comm1 and comm2 talks can be told again after
-  a test has spent them. Each clear is a `scr_dialogue_complete` set, shared as any mark is (QuestSync): one press,
-  in any one game, clears every game's - alone, this game's own. The watch picks the talk up on its next look while
-  we stand at the camp with Verren in it.
+  of, the two tellings' first-talk flags (`Dialogue_FirstTalk_verren_comm1`, `Dialogue_FirstTalk_verren_comm2`),
+  which the trigger and the watch ask of before a walk is made, and comm1's two A03 choice lines (the pay
+  `verrenCommA03a_pc` and the wait `verrenCommA03b_pc`): the click that takes a choice line marks it complete, and a
+  complete Player line is skipped by the renderer as seen once a talk holds more than one option - so the pay line,
+  once taken, stays hidden on the telling after though the gold is there and the talk's builder offers it; cleared,
+  the choice is the talk's to offer again. So his comm1 and comm2 talks can be told again after a test has spent
+  them, the pay choice among them. Each clear is a `scr_dialogue_complete` set, shared as any mark is (QuestSync):
+  one press, in any one game, clears every game's - alone, this game's own. The press says which marks were on. The
+  watch picks the talk up on its next look while we stand at the camp with Verren in it.
 - **Changed: the dev tools' "Caravan upgrades" check says a talk's state as it stands.** A talk told - its mark on,
   spent for good - read "not yet" with the told buried inside, and is now said told and spent; one whose counts are
   met but whose telling's first-talk flag is marked - the game's trigger and the watch both pass it by - is now said

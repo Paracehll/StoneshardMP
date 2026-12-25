@@ -47,6 +47,17 @@ public sealed class DevTools
         _overlay = new DevOverlay(hooks.Ownership, hooks.AreaUnits, _desync);
         _panel = context.UI.Always.Add(new DevPanel(TabNames, Lines, Actions));
         DevLog.Echo = context.Log;
+        // (The money check's capture - the caravan talk's pay option's gate - armed with the tools: every check made
+        // with a dialogue window up is said to the log, what it saw of the gold and what it answered. A hook on a
+        // script the game data doesn't make hookable throws at registration - said, not left to take the tools down.)
+        try
+        {
+            new GoldCheckCapture(_context);
+        }
+        catch (Exception e)
+        {
+            DevLog.Add($"Gold capture: not armed - {e.Message}");
+        }
         hooks.Session.On<StatusesClearPacket>((_, _) => WipeStatuses());
         hooks.Session.On<EnemiesClearPacket>((_, _) => WipeEnemies());
         context.DrawGui += () =>
@@ -121,7 +132,9 @@ public sealed class DevTools
                 actions.Add(new("Caravan upgrades", CaravanUpgrades,
                     "Check Verren's caravan upgrades now - what's built, the shrines, and what's open for his talk (said to the log)"));
                 actions.Add(new("Clear comm marks", ClearCommMarks,
-                    "Take Verren's caravan talk's marks off - the two tellings (verrenCommA00, verrenCommB00) and the two first-talk flags - so his comm1 and comm2 talks can be told again (a mark cleared here is cleared in every game, as any mark is)"));
+                    "Take Verren's caravan talk's marks off - the two tellings (verrenCommA00, verrenCommB00), the two first-talk flags, and comm1's two A03 choice lines (the pay and the wait), which a taken talk's click leaves marked complete and the renderer skips as seen - so his comm1 and comm2 talks can be told again, the pay choice among them (a mark cleared here is cleared in every game, as any mark is)"));
+                actions.Add(new("Gold audit", GoldAudit,
+                    "Where the player's gold sits and what the caravan talk's pay check (1000 gold) makes of it - every gold stack and moneybag by its owner, and the check's answer, to the log (the pay option hides when the check's count of gold items parts from the gold the HUD shows)"));
                 actions.Add(new("Repair fees", () => { _hooks.RepairFees(); DevLog.Add("The officials' fee quests repaired (see the log)"); },
                     "A save stuck at the officials' fees (A 'Fee' for the Official and its ruby and wine siblings) repaired: every fee quest the book has started but not complete set paid and complete, told to every game in the world. One press, in any one game, mends everyone"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
@@ -449,11 +462,16 @@ public sealed class DevTools
             : $"not yet ({counts})";
 
     // Verren's caravan talk's marks taken off: the two tellings' marks - what a talk's telling sets, and what the
-    // hub's Communications branch and the trigger's counts ask of - and the two tellings' first-talk flags, which the
-    // trigger and the watch ask of before a walk is made: so his comm1 and comm2 talks can be told again after a test
-    // has spent them. Each clear is a scr_dialogue_complete set, shared as any mark is (QuestSync): one press, in any
-    // one game, is every game's. The watch picks the talk up on its next look - two seconds - while we stand at the
-    // camp with Verren in it.
+    // hub's Communications branch and the trigger's counts ask of - the two tellings' first-talk flags, which the
+    // trigger and the watch ask of before a walk is made, and comm1's two A03 choice lines, the pay
+    // (verrenCommA03a_pc) and the wait (verrenCommA03b_pc). The click that takes a choice line marks it complete
+    // (o_contract_button's own hand), and a complete Player line is skipped by the renderer as seen once a talk
+    // holds more than one option - unless generic or technical - so the pay line, once taken, stays hidden on the
+    // telling after though the gold is there and the builder offers it; the wait line is technical and the skip
+    // can't take it, and is cleared all the same so the spent A03 choice is spent no more. So his comm1 and comm2
+    // talks can be told again after a test has spent them. Each clear is a scr_dialogue_complete set, shared as any
+    // mark is (QuestSync): one press, in any one game, is every game's. The watch picks the talk up on its next
+    // look - two seconds - while we stand at the camp with Verren in it.
     private void ClearCommMarks()
     {
         if (!Gm.InGame)
@@ -461,17 +479,104 @@ public sealed class DevTools
             DevLog.Add("Caravan talk marks: not in the game");
             return;
         }
-        string[] keys = { "verrenCommA00", "verrenCommB00", "Dialogue_FirstTalk_verren_comm1", "Dialogue_FirstTalk_verren_comm2" };
-        int on = 0;
+        string[] keys = { "verrenCommA00", "verrenCommB00", "Dialogue_FirstTalk_verren_comm1", "Dialogue_FirstTalk_verren_comm2", "verrenCommA03a_pc", "verrenCommA03b_pc" };
+        var on = new List<string>();
         foreach (string key in keys)
         {
             if (Game.CallScript("scr_dialogue_complete", default, key).AsBool)
-                on++;
+                on.Add(key);
             Game.CallScript("scr_dialogue_complete", default, key, false);
         }
-        DevLog.Add($"Verren's caravan talk marks: {on} of {keys.Length} were on, all {keys.Length} set off"
+        DevLog.Add($"Verren's caravan talk marks: {on.Count} of {keys.Length} were on"
+            + (on.Count == 0 ? "" : $" ({string.Join(", ", on)})")
+            + $", all {keys.Length} set off"
             + (_hooks.InSharedWorld() ? " - as any mark is, told to every game in the world" : " - not in a shared world, this game's own"));
     }
+
+    // Where the player's gold actually is, and what the caravan talk's pay check makes of it. The pay option's
+    // condition (scr_dialogue_check_money 1000) counts gold items - loose o_inv_gold whose owner is the player's
+    // inventory (or its quick-slot kind), and closed moneybags owned by the inventory or a container - and then puts
+    // the HUD's caches back as they were; it does not read the gold the HUD shows (o_player.gold / all_money, the
+    // last count's cache). When the two part company - gold packed in a bag or a pack the count doesn't read, an open
+    // moneybag, or a cache left over from a count that isn't - the pay option hides though the HUD says 1000. This
+    // says what the check sees now, and where every gold stack and moneybag sits and by whom it's owned, to the log.
+    private void GoldAudit()
+    {
+        if (!Gm.InGame)
+        {
+            DevLog.Add("Gold audit: not in the game");
+            return;
+        }
+        var looseByOwner = new Dictionary<string, int>();
+        var bagByOwner = new Dictionary<string, int>();
+        int looseTotal = 0, looseStacks = 0, bagTotal = 0, bags = 0, bagsOpen = 0;
+        string walkError = "";
+        try
+        {
+            // (-3: GameMaker's all - a gold stack or a bag is an instance wherever it sits, carried or packed.)
+            foreach (Instance instance in Instances.All(-3))
+            {
+                string name = Gm.ObjectGetName(instance.Get("object_index").AsInt);
+                if (name != "o_inv_gold" && !name.Contains("moneybag"))
+                    continue;
+                Instance owner = Instance.Of(instance.Get("owner"));
+                string ownerName = owner.Exists ? Gm.ObjectGetName(owner.Get("object_index").AsInt) : "(no owner)";
+                if (name == "o_inv_gold")
+                {
+                    int stack = instance.Get("stack") is { Kind: GmKind.Real } s ? (int)s.AsReal : 0;
+                    looseTotal += stack;
+                    looseStacks++;
+                    looseByOwner[ownerName] = looseByOwner.GetValueOrDefault(ownerName) + stack;
+                }
+                else
+                {
+                    bags++;
+                    if (instance.Get("is_open").AsBool)
+                        bagsOpen++;
+                    int stack = instance.Get("data").AsDsMap is { } data && data["Stack"].Kind == GmKind.Real ? (int)data["Stack"].AsReal : 0;
+                    bagTotal += stack;
+                    bagByOwner[ownerName] = bagByOwner.GetValueOrDefault(ownerName) + stack;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            walkError = e.Message;
+        }
+        double goldCache = 0, allMoney = 0;
+        try
+        {
+            Instance player = OurPlayer.Instance;
+            if (player.Exists)
+            {
+                goldCache = player.Get("gold").AsReal;
+                allMoney = player.Get("all_money").AsReal;
+            }
+        }
+        catch (Exception e)
+        {
+            walkError = walkError.Length > 0 ? walkError : e.Message;
+        }
+        string check;
+        try
+        {
+            check = Game.CallScript("scr_dialogue_check_money", default, 1000).AsBool ? "yes" : "NO";
+        }
+        catch (Exception e)
+        {
+            check = "the check failed: " + e.Message;
+        }
+        DevLog.Add($"Gold audit: pay check (has 1000?) says {check}; HUD cache gold={goldCache}, all_money={allMoney}.");
+        DevLog.Add($"  Loose gold: {looseStacks} stack(s), {looseTotal} total - by owner: {Owners(looseByOwner)}.");
+        DevLog.Add($"  Moneybags: {bags} ({bagsOpen} open), {bagTotal} total - by owner: {Owners(bagByOwner)}.");
+        if (walkError.Length > 0)
+            DevLog.Add($"  (the walk hit an error: {walkError})");
+        DevLog.Add("  The check counts loose gold owned by your inventory, and closed bags owned by it or a container - not open bags, not gold packed away.");
+    }
+
+    // Gold by owner, richest first, for the audit's line.
+    private static string Owners(Dictionary<string, int> byOwner)
+        => byOwner.Count == 0 ? "none" : string.Join(", ", byOwner.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key}={pair.Value}"));
 
     private void SetDelay(int ms)
     {

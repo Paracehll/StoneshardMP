@@ -1587,6 +1587,22 @@ releases them: the release workflow titles that section with the version, sets i
   in `CorpseSync.Apply`, as when a golem's death burst left two on the same tile). A corpse's key is its kind and
   tile, so two could share one: a follower now takes the snapshot's entries in order instead of filing them by key
   alone, and makes a corpse for every entry left over.
+- **Fixed: the caravan camp's crash as it rose at its destination ("Data structure with index does not exist", in
+  `scr_inv_container_add` - the coop's eggs among the reads).** The game keeps a camp's saved items by the numbers of
+  their lists, and the numbers are shared between the camp's state (global.caravanRoomMap) and the containers built
+  of it: a container's list is a clone of the state's, the same numbers (ds_list_clone keeps values, not marks). Our
+  sync made those numbers' lists the state's own - nested, owned, so the save's json_encode writes the items whole
+  (ItemLists.Take) - and the game saves the camp every time a room changes (`o_caravanSaver`): it clears the state's
+  roomMap (ds_map_clear, destroying what its entries owned - the taken lists among them), and writes the camp afresh
+  from the containers standing in it, whose clones now hold numbers of lists gone. The next camp built read those
+  numbers as its containers rose (the coop's eggs: scr_container_add_new_item reads every item list's container, cell
+  and stack), and the game crashed on a number of a list gone - on the host and the client alike. A window's opening
+  was spared by GuardLoading's cleaning (#82); the loader's egg loop was not. Now nothing is destroyed while a number
+  still points at it: what isn't one of this game's items is taken out of the state's lists as the camp is built from
+  them, and of containers' as they're laid into them (the fire's items poured into the pot on arrival among the
+  reads), and in the camp each container and the state are given item lists of their own - deep copies, the state's
+  marked so the save keeps them whole - so however one is destroyed, a container with the camp it stood in, the state
+  with the entry it was saved in, the other's stay good. Nothing sent between games changed.
 
 ## 0.7.0
 

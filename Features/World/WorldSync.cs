@@ -106,6 +106,7 @@ public sealed class WorldSync
         SharedWorld.Logger = context;
         session.On<WorldDataPacket>(Receive);
         ItemLists.GuardLoading(context);
+        ItemLists.GuardCamp(context);
         new PlaceRepair(context);
         new NpcDoorGuard(context);
         new NpcWorkGuard(context);

@@ -7,6 +7,10 @@ using StoneForge;
 
 // A container's items loaded into its window (the patcher makes it hookable).
 [assembly: HookScript(nameof(Scripts.scr_loadContainerContent))]
+// A caravan camp's containers as they're built and as the camp is saved (the patcher makes them hookable).
+[assembly: HookScript(nameof(Scripts.scr_locationRoomEntityContainersSaveDataSet))]
+[assembly: HookScript(nameof(Scripts.scr_caravanRoomEntitySaveDataGet))]
+[assembly: HookScript(nameof(Scripts.scr_caravanRoomEntitySaveDataSet))]
 
 namespace StoneshardMP.Features.World;
 
@@ -27,6 +31,15 @@ namespace StoneshardMP.Features.World;
 //   the item lists are ours - nested, owned - not held by their numbers: the game writes its save as json_encode,
 //   which writes what a list owns nested in it and numbers as numbers, so held by numbers alone a save keeps the
 //   numbers, and loaded again they're nothing (Take).
+// - And a caravan camp's as it's built and saved: the game keeps a camp's saved items by their numbers, shared -
+//   a container built of the state's list is a clone of it, the numbers the same (ds_list_clone keeps the values,
+//   not the marks), and the game's own saving destroys what the state owns while the containers built of it (and
+//   the next save's copy) still go by those numbers - the next camp built then reads numbers of lists gone, and the
+//   game crashes where it reads them as the camp rises ("Data structure with index does not exist", the coop's
+//   eggs among them). So what isn't one of this game's items is taken out as the camp is built and as the fire's
+//   items are poured into the pot, and in the camp each container and the state are given item lists of their own
+//   (deep copies, the state's marked so the save keeps them whole): nothing is destroyed while a number still
+//   points at it (GuardCamp).
 internal static class ItemLists
 {
     // Corpse loot_list_meat / loot_list_add are NOT inventory items: they hold
@@ -57,12 +70,105 @@ internal static class ItemLists
         });
     }
 
+    /// <summary>Guards a caravan camp's item lists as the camp is built and saved: the game keeps a camp's saved
+    /// items by numbers shared between the state (global.caravanRoomMap) and the containers built of it (its own
+    /// clone shares them), and our sync makes those numbers' lists the state's own - owned, destroyed when the
+    /// state is taken afresh (ItemLists.Take) or the game saves the camp (every room change saves it, and what the
+    /// state owned is destroyed with its old entry) - while the containers built of them (and the next save's
+    /// copy) still go by those numbers: the next camp built reads numbers of lists gone, and the game crashes
+    /// where it reads them as the camp rises. So what isn't one of this game's items is taken out as it's read,
+    /// and in the camp each container and the state are given item lists of their own (deep copies): nothing is
+    /// destroyed while a number still points at it.</summary>
+    public static void GuardCamp(ModContext context)
+    {
+        // (The camp's containers as they're built - scr_locationRoomEntityContainersSaveDataSet lays a container's
+        // saved items into it (a clone of the state's list, the numbers shared with it), and the game reads every
+        // one as the camp rises (the coop's eggs: scr_container_add_new_item): what's gone is taken out, and in
+        // the camp the container is given lists of its own - the state's and the container's sharing no number,
+        // however either is destroyed after.)
+        Scripts.scr_locationRoomEntityContainersSaveDataSet.After(context, call =>
+        {
+            if (call.Args.Length < 1 || Instance.Of(call.Args[0]) is not { Exists: true } container
+                || DsList.From(container.Get("loot_list")) is not { Exists: true } items)
+                return;
+            CleanItems(items);
+            if (Camp())
+                OwnItems(items);
+        });
+        // (The state's read as the camp is built from it (scr_caravanRoomEntitySaveDataGet): the fire's items
+        // poured into the pot on arrival are read off the state's list directly (the game's own scr_loot_drop_
+        // saved reads every number), so the numbers gone are taken out there too.)
+        Scripts.scr_caravanRoomEntitySaveDataGet.After(context, call =>
+        {
+            if (DsMap.From(call.Result) is { Exists: true } map && map.GetList("loot_list") is { } items)
+                CleanItems(items);
+        });
+        // (The state's written as the camp is left (scr_caravanRoomEntitySaveDataSet): the container's items made
+        // the state's own - deep copies, marked - so what the save is written of keeps them (the game writes its
+        // save as json_encode, which writes what a list owns nested in it), and the container's own lists (the
+        // game marks what it adds to a container, and destroys them with it) are not what the state holds: the
+        // container dying with the camp leaves the state's good, and the next camp built of them has its items.)
+        Scripts.scr_caravanRoomEntitySaveDataSet.Before(context, call =>
+        {
+            if (call.Args.Length >= 2 && DsMap.From(call.Args[1]) is { Exists: true } map)
+            {
+                if (map.GetList("loot_list") is { } items)
+                {
+                    CleanItems(items);
+                    OwnItems(items);
+                }
+                // (The coop keeps its container's items one map down.)
+                if (map.GetMap("containerDataMap") is { } coop && coop.GetList("loot_list") is { } coopItems)
+                {
+                    CleanItems(coopItems);
+                    OwnItems(coopItems);
+                }
+            }
+            return false;
+        });
+    }
+
+    // Every item in a live list of items made a list of this list's own (a deep copy, marked in it): what reads
+    // the list and what it was copied from share no number, so however one is destroyed - a container with the
+    // camp it stood in, the state with the entry it was saved in - the other's stay good.
+    private static void OwnItems(DsList items)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (DsList.From(items[i]) is not { Exists: true } source)
+                continue;
+            var made = DsList.Create();
+            made.AssignFrom(source);
+            items[i] = made.Id;
+            Game.CallBuiltin("ds_list_mark_as_list", items.Id, i);
+        }
+    }
+
+    // Whether a caravan camp stands in our game (its loader or saver with it): the copies are made for the camp's
+    // containers alone - a dungeon's, a house's keep sharing what the game's own saves hold, as they do.
+    private static int _campLoader = -2, _campSaver = -2;
+    private static bool Camp()
+    {
+        if (_campLoader == -2)
+            _campLoader = Gm.AssetGetIndex("o_caravanLoader");
+        if (_campSaver == -2)
+            _campSaver = Gm.AssetGetIndex("o_caravanSaver");
+        return (_campLoader >= 0 && Game.CallBuiltin("instance_number", _campLoader).AsInt > 0)
+            || (_campSaver >= 0 && Game.CallBuiltin("instance_number", _campSaver).AsInt > 0);
+    }
+
     /// <summary>A container's or corpse's live list of items (its loot_list...) with what isn't one of this game's items
     /// taken out; how many were.</summary>
     public static int CleanList(GmValue list)
+        => DsList.From(list) is { Exists: true } items ? CleanItems(items) : 0;
+
+    // What isn't an item of this game's taken out of a live list of items; how many were. A number whose list is
+    // gone (destroyed with what owned it, or another game's) is: the game reads every one as it lays items back
+    // (scr_inv_container_add reads an item list's third element - which container's, which cell - as a camp rises,
+    // the coop's eggs among the reads), and a number gone there crashes the game ("Data structure with index does
+    // not exist").
+    private static int CleanItems(DsList items)
     {
-        if (DsList.From(list) is not { Exists: true } items)
-            return 0;
         int removed = 0;
         for (int i = items.Count - 1; i >= 0; i--)
             if (!IsItem(items[i]))

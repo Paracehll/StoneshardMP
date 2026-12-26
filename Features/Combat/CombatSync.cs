@@ -646,6 +646,15 @@ public sealed class CombatSync
         // till their first step. Left to every game's own light.)
         if (name == "o_db_dark")
             return;
+        // (Pathfinder's mark - o_db_trailblazer, what the survival passive tags a tracked enemy with - is no player's
+        // to carry. The game's own hearing and Pathfinder code (scr_hearing_indicator_create) puts it on anything
+        // is_player does not know, and a player's stand-in is an o_enemy child that is_player does not know: out of
+        // our vision and within VSN a stand-in takes the mark off like any enemy. Sent on, it is permanent and
+        // undeduped on the real character - it stacks for every meeting the two have, and the evasion it eats takes
+        // EVS down to its floor. The stand-in keeps it (the game's own doing, and a stand-in's stats are the owner's
+        // game's alone); it is not sent.)
+        if (name == "o_db_trailblazer")
+            return;
         double length = duration.AsReal;
         double stacks = stage.IsUndefined ? 1 : stage.AsReal;
         GmValue summon = standIn.Get("mp_summon");
@@ -1080,6 +1089,11 @@ public sealed class CombatSync
     private void ReceivePlayerEffect(RemotePlayer from, PlayerEffectPacket effect)
     {
         if (!_inSharedWorld() || !Gm.InGame || (!effect.FromUnit && !_allowTeamkill()))
+            return;
+        // (Pathfinder's mark - o_db_trailblazer - is no player's to carry, and none is made to send (SendPlayerEffect
+        // keeps it off). A game that has not learnt that yet still sends it, off a stand-in it has tracked as an
+        // enemy; it is not taken here either, so a player is no worse for the sending game's version.)
+        if (effect.Effect == "o_db_trailblazer")
             return;
         Instance target = effect.SummonId >= 0 ? Instance.FromId((int)effect.SummonId) : OurPlayer.Instance;
         if (target.IsNone || !target.Exists || (effect.SummonId >= 0 && !SummonSync.IsOurs(target)))

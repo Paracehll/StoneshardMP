@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using StoneForge;
@@ -52,7 +53,7 @@ public sealed class DebugDump
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, $"stoneshardmp-dump-{role}-{Environment.ProcessId}.txt");
             File.WriteAllText(file, $"{DateTime.Now:HH:mm:ss} {role} place={state?.Place} cell={state?.CellX},{state?.CellY} clock={GameClock.Snapshot()}"
-                + $" busy={Game.IsBusy}\n{Input()}\nground items: {items.Count} ({items.Count(i => i.Instance.IsCulled)} off screen)\n"
+                + $" busy={Game.IsBusy}\n{Input()}\n{Evs()}\nground items: {items.Count} ({items.Count(i => i.Instance.IsCulled)} off screen)\n"
                 + Timings()
                 + string.Join("\n", Nearby().OrderBy(line => line, StringComparer.Ordinal)) + "\n");
             _context.Log("Dump written: " + file);
@@ -97,6 +98,61 @@ public sealed class DebugDump
         var lines = Profiler.Timings.Select(t => $"  {t.Mod} {(t.Section ? "- " : "")}{t.Name}: {t.Average:0.000} ms/frame, worst {t.Worst:0.000} ms,"
             + $" {t.CallsPerFrame:0.###} runs/frame, {(t.CallsPerFrame > 0 ? t.Average / t.CallsPerFrame : 0):0.000} ms/run");
         return $"profiler ({Profiler.Fps:0} fps, worst frame {Profiler.WorstFrameMs:0} ms):\n{string.Join("\n", lines)}\n";
+    }
+
+    // Where the character sheet's dodge comes from: the live EVS and the sheet's own reading of it (rounded, with
+    // magalomania), the character's base (bEVS in characterDataMap - a "-" when the save never had the key, which
+    // the load path doesn't backfill), the buffs' merged share (buffer_buff_data, what scr_buff_param reads) and
+    // the agility bonus the formula adds (scr_atr_calc: five a threshold over 15, 20, 25 and 30). Then every EVS
+    // source the game recorded for its last recalculation - which state or item puts the dodge where it is.
+    private static string Evs()
+    {
+        try
+        {
+            Instance player = OurPlayer.Instance;
+            if (player.IsNone)
+                return "evs: no player";
+            double evs = player.Get("EVS").AsReal;
+            GmValue mania = Game.Global["magalomania_value"];
+            double maniaValue = mania.IsUndefined ? 0 : mania.AsReal;
+            string bEvs = Game.Global["characterDataMap"].AsDsMap is { Exists: true } character && character.Has("bEVS")
+                ? Text(character["bEVS"])
+                : "-";
+            string buffEvs = player.Get("buffer_buff_data").AsDsMap is { Exists: true } buffer && buffer.Has("EVS")
+                ? Text(buffer["EVS"])
+                : "-";
+            double agl = player.Get("AGL").AsReal;
+            int bonus = (agl >= 15 ? 1 : 0) + (agl >= 20 ? 1 : 0) + (agl >= 25 ? 1 : 0) + (agl >= 30 ? 1 : 0);
+            return $"evs: EVS={evs:0.###} sheet={Math.Round(evs + maniaValue, MidpointRounding.AwayFromZero):0}"
+                + $" bEVS={bEvs} buffEVS={buffEvs} magalomania={maniaValue:0.###} AGL={agl:0.###} aglBonus={bonus} (x5 each)"
+                + $" sources:{Sources(player.Get("buffer_buff_list"))}";
+        }
+        catch (Exception e)
+        {
+            return "evs: read failed - " + e.Message;
+        }
+    }
+
+    // The EVS quadruples of the game's own source list (buffer_buff_list - what scr_add_atr_source fills: attribute,
+    // value, kind, source name; buffs, attitudes, passives, perks and gear alike), as "name value (kind)": the kind
+    // is -4 for gear and a buff's duration for the rest. The list is from the last recalculation - the same one that
+    // set the EVS above.
+    private static string Sources(GmValue list)
+    {
+        if (list.IsUndefined)
+            return " none";
+        int size = (int)Game.CallBuiltin("ds_list_size", list).AsReal;
+        var found = new List<string>();
+        for (int i = 0; i + 3 < size; i += 4)
+        {
+            if (Game.CallBuiltin("ds_list_find_value", list, i).AsString != "EVS")
+                continue;
+            string name = Game.CallBuiltin("ds_list_find_value", list, i + 3).AsString;
+            string value = Text(Game.CallBuiltin("ds_list_find_value", list, i + 1));
+            string kind = Text(Game.CallBuiltin("ds_list_find_value", list, i + 2));
+            found.Add($"{name} {value} ({kind})");
+        }
+        return found.Count == 0 ? " none" : " " + string.Join(", ", found);
     }
 
     // A host's world that didn't read here (JoinManager kept it): the game's json_decode tried on it whole, without

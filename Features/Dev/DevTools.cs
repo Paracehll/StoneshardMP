@@ -118,6 +118,10 @@ public sealed class DevTools
                 actions.Add(new("Resync area", Resync, "Drop what every feature holds for this place: each asks the owner again"));
                 actions.Add(new("Sync stash", () => { _hooks.SyncStash(); DevLog.Add("The caravan storage's word asked of the host anew"); },
                     "Ask the host's word of the caravan storage again and take it over - this game's snapshot of it made the host's (a client's ask; the host's word is its own)"));
+                actions.Add(new("Caravan upgrades", CaravanUpgrades,
+                    "Check Verren's caravan upgrades now - what's built, the shrines, and what's open for his talk (said to the log)"));
+                actions.Add(new("Clear comm marks", ClearCommMarks,
+                    "Take Verren's caravan talk's marks off - the two tellings (verrenCommA00, verrenCommB00) and the two first-talk flags - so his comm1 and comm2 talks can be told again (a mark cleared here is cleared in every game, as any mark is)"));
                 actions.Add(new("Repair fees", () => { _hooks.RepairFees(); DevLog.Add("The officials' fee quests repaired (see the log)"); },
                     "A save stuck at the officials' fees (A 'Fee' for the Official and its ruby and wine siblings) repaired: every fee quest the book has started but not complete set paid and complete, told to every game in the world. One press, in any one game, mends everyone"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
@@ -282,6 +286,7 @@ public sealed class DevTools
         new("Pass a turn: one idle world turn.", Text),
         new("Clean drops: every player's dropped item on this place's ground destroyed; the place's own, and what creatures left, stay.", Text),
         new("Clear enemies: every enemy on this floor removed, in every game (stand-ins and summons stay).", Text),
+        new("Caravan upgrades: Verren's caravan upgrades checked now - what's built, the shrines, what's open for his talk (to the log).", Text),
         new("", Text),
         new("Hotkeys: Ctrl+Shift+M this window, Ctrl+Shift+D the dump, Ctrl+Shift+P StoneForge's profiler.", Dim),
     };
@@ -372,6 +377,100 @@ public sealed class DevTools
         DevLog.Add(cleared > 0
             ? $"Cleaned {cleared} player-dropped item(s) from this place's ground"
             : "No player-dropped items on this place's ground");
+    }
+
+    // Verren's caravan upgrades checked now: what's built, the shrines, and what that leaves open for his talk. The
+    // caravan's upgrade list is the host's, kept alike in every game (CaravanSync); read here whole, as it stands -
+    // what's built doesn't depend on where we are, and the game's own is-open reads false everywhere on the world map.
+    // (The talk's gates - the trigger's counts and marks, and the tellings' first-talk flags - said the same way
+    // CaravanCommCutscene and the game's own trigger read them.)
+    private void CaravanUpgrades()
+    {
+        if (!Gm.InGame)
+        {
+            DevLog.Add("Caravan upgrades: not in the game");
+            return;
+        }
+        // (The caravan's upgrade list as it stands: what's built, each a key.)
+        var built = new List<string>();
+        if (Game.Global["caravanUpgradesList"].AsDsList is { Exists: true } upgrades)
+            for (int i = 0; i < upgrades.Count; i++)
+                if (upgrades[i].Kind == GmKind.String)
+                    built.Add(upgrades[i].AsString);
+        int basic = Game.Global["caravanUpgradesBasicList"].AsDsList is { Exists: true } basics ? basics.Count : 0;
+        int open = Math.Max(0, built.Count - basic);
+        // (Where the caravan is, and whether we're at it with Verren in it.)
+        int cx = Game.CallScript("scr_caravanPositionGetX", default).AsInt;
+        int cy = Game.CallScript("scr_caravanPositionGetY", default).AsInt;
+        bool atCaravan = cx != -1 && cy != -1 && Game.Global["playerGridX"].AsInt == cx && Game.Global["playerGridY"].AsInt == cy;
+        bool verren = Gm.InstanceExists(GameObjectId.o_verren_brynn);
+        DevLog.Add($"Caravan upgrades ({_hooks.Session.Mode}, caravan at {(cx == -1 || cy == -1 ? "nowhere set" : cx + "," + cy)},"
+            + $" we're {(atCaravan ? "at it" : "elsewhere")}, Verren {(verren ? "here" : "not here")}):");
+        DevLog.Add($"  {built.Count} built, {open} non-basic: {(built.Count == 0 ? "none" : string.Join(", ", built))}");
+        // (The shrines - the caravan's upgrades that stand as altars in the camp - and ours by race.)
+        string race = Game.Global["characterDataMap"].AsDsMap is { Exists: true } data && data.Has("raceKey")
+            ? data["raceKey"].AsString
+            : "Human";
+        string Built(string key) => built.Contains(key) ? "built" : "not built";
+        DevLog.Add($"  shrines: human {Built("ShrineHuman")}, elf {Built("ShrineElf")}, dwarf {Built("ShrineDwarf")}"
+            + $"; ours ({race}): {Built("Shrine" + race)}");
+        // (What's open for Verren's talk - the trigger's own counts and marks, and the tellings' first-talk flags the
+        // trigger and the watch ask of before a walk is made: a talk told is spent, and one whose telling's flag is
+        // marked is passed by with its counts met - said as it stands, not a bare "not yet".)
+        bool a00 = Game.CallScript("scr_dialogue_complete", default, "verrenCommA00").AsBool;
+        bool b00 = Game.CallScript("scr_dialogue_complete", default, "verrenCommB00").AsBool;
+        bool tell1 = Game.CallScript("scr_dialogue_is_first_talk", default, "verren_comm1").AsBool;
+        bool tell2 = Game.CallScript("scr_dialogue_is_first_talk", default, "verren_comm2").AsBool;
+        bool pigeon = built.Contains("Pigeon"), network = built.Contains("Network");
+        DevLog.Add($"  Verren's talk: comm1 {Talk(open >= 4, a00, tell1, $"{open}/4 open")}; comm2"
+            + $" {Talk(open >= 10 && pigeon && network, b00, tell2, $"{open}/10 open, pigeon {Built("Pigeon")}, network {Built("Network")}")}");
+        // (The final upgrade's cutscene - the trigger's own four gates, listed one by one where it's not yet.)
+        var missing = new List<string>();
+        if (!Game.CallScript("scr_quest_get_active", default, "CaravanUpgrades").AsBool)
+            missing.Add("the quest CaravanUpgrades isn't active");
+        if (!built.Contains("Flagpole"))
+            missing.Add("the Flagpole isn't built");
+        double progress = Game.CallScript("scr_quest_get_progress", default, "CaravanUpgrades", "CaravanUpgrades_Upgrade").AsReal;
+        if (progress > 0)
+            missing.Add($"its upgrade task's progress {progress:0.##}, none left needed");
+        if (Game.CallScript("scr_dialogue_complete", default, "upgradeVerren06").AsBool)
+            missing.Add("its own mark (upgradeVerren06) is on - it's had its run");
+        DevLog.Add("  the final upgrade's cutscene"
+            + (missing.Count == 0 ? " stands between, left to the game's own trigger" : " not yet - " + string.Join("; ", missing)));
+    }
+
+    // One of Verren's talks' state, as the trigger and the watch read it: due when its counts are met and its telling
+    // unmarked and unmade; told - spent for good - with its mark on; passed by with its counts met but its telling's
+    // first-talk flag marked; or not yet, with what's still wanting.
+    private static string Talk(bool enough, bool told, bool telling, string counts) => told
+        ? "told - its mark's on, spent for good"
+        : enough
+            ? telling ? "due" : "its counts met, but its telling's first-talk flag is marked - passed by"
+            : $"not yet ({counts})";
+
+    // Verren's caravan talk's marks taken off: the two tellings' marks - what a talk's telling sets, and what the
+    // hub's Communications branch and the trigger's counts ask of - and the two tellings' first-talk flags, which the
+    // trigger and the watch ask of before a walk is made: so his comm1 and comm2 talks can be told again after a test
+    // has spent them. Each clear is a scr_dialogue_complete set, shared as any mark is (QuestSync): one press, in any
+    // one game, is every game's. The watch picks the talk up on its next look - two seconds - while we stand at the
+    // camp with Verren in it.
+    private void ClearCommMarks()
+    {
+        if (!Gm.InGame)
+        {
+            DevLog.Add("Caravan talk marks: not in the game");
+            return;
+        }
+        string[] keys = { "verrenCommA00", "verrenCommB00", "Dialogue_FirstTalk_verren_comm1", "Dialogue_FirstTalk_verren_comm2" };
+        int on = 0;
+        foreach (string key in keys)
+        {
+            if (Game.CallScript("scr_dialogue_complete", default, key).AsBool)
+                on++;
+            Game.CallScript("scr_dialogue_complete", default, key, false);
+        }
+        DevLog.Add($"Verren's caravan talk marks: {on} of {keys.Length} were on, all {keys.Length} set off"
+            + (_hooks.InSharedWorld() ? " - as any mark is, told to every game in the world" : " - not in a shared world, this game's own"));
     }
 
     private void SetDelay(int ms)

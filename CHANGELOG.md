@@ -27,6 +27,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: the dev tools' "Caravan upgrades" button.** The Tools tab's new button checks Verren's caravan upgrades now
+  and says it to the log: what's built (every upgrade key on the caravan's list, and how many of them aren't basic),
+  the three shrines and which our race's is, and what that leaves open for Verren's talk - the first (four upgrades
+  open, the telling untold), the second (ten open with the pigeon and the network), and the final upgrade's cutscene.
+  The caravan's list is the host's, kept alike in every game, so the check reads it whole as it stands - not by the
+  game's is-open, which reads false everywhere on the world map - and says where the caravan is and whether we're at
+  it with Verren in it. A check only; nothing built or sent.
 - **Fixed: a client's thrown item vanished where it landed.** A throw's flight shell is `o_throwed_loot` - the throw
   skill lays the item in the air at its target, and the shell takes it there - but the loot sync knew the throws by
   `o_physical_shell`, an object no game script makes any more, so the shell was never seen: the item in the air read

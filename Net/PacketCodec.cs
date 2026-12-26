@@ -128,6 +128,7 @@ public static class PacketCodec
             CaravanMovedPacket.PacketId => CaravanMovedPacket.Read(ref reader),
             ShrineRequestPacket.PacketId => ShrineRequestPacket.Read(ref reader),
             ShrineStatePacket.PacketId => ShrineStatePacket.Read(ref reader),
+            ShrineBuildPacket.PacketId => ShrineBuildPacket.Read(ref reader),
             CartRidePacket.PacketId => CartRidePacket.Read(ref reader),
             CartRideEndPacket.PacketId => CartRideEndPacket.Read(ref reader),
             NoisePacket.PacketId => NoisePacket.Read(ref reader),

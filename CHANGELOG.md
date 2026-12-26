@@ -48,6 +48,16 @@ releases them: the release workflow titles that section with the version, sets i
   them as the game made them, as it leaves the ones that damage by the turn and the caravan's settling cooldown
   (StatusLength): the drug's own effect still stretches, only its withdrawal doesn't, and the ones already on are
   left as they are when the rule changes. Nothing sent between games changed.
+- **Changed: the caravan's prayer altar is each player's own race's, and stands only once it's built.** The camp's
+  loader draws one shrine - the first open in the game's order, human before dwarf before elf - and the mod answered
+  those asks with the player's own race's shrine only when it was built, leaving the game's choice otherwise: an elf
+  without a shrine at a camp with a human one still had the human's altar to pray at. Now the asks are answered by
+  race alone: the player's own shrine if it's built, and no altar at all if it isn't (ShrineSync).
+- **New: building your race's shrine tells the host at once (ShrineBuildPacket).** The shrine upgrade is bought in the
+  player's own game, and the camp is rebuilt the moment it is - before the caravan's state has made its round through
+  the host, so the rebuilt camp could come up without the new altar. The builder now asks the host to count the
+  shrine built as it buys it: the host's caravan upgrades list gets it, its word (ShrineStatePacket) goes out to
+  everyone, and the camp being rebuilt has the altar (ShrineSync). Protocol 5015, so every player needs this version.
 - **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
   for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
   which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a

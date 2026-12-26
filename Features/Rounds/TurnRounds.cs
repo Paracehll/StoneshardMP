@@ -30,13 +30,14 @@ namespace StoneshardMP.Features.Rounds;
 //   turn, so the gate is held open around that event too - only while there is a path to cancel.
 // - The enemies: the owner's own action would set them off at once (its player's alarm 4: the units' turns). It's held
 //   till every player has acted; then they all move. A round where the owner was skipped has its world turn run then.
-// - A player who hasn't acted in 30 s is skipped, so nobody holds a round up for good.
+// - A player who hasn't acted within the "Turn timeout" (the host's rule: 30 s by default) is skipped, so
+//   nobody holds a round up for good; at -1 nobody is ever skipped - the round waits however long it takes.
 // - Others' actions aren't world turns of their own in a place with a round: the round's is (WorldClock asks Active) - a
 //   player elsewhere would otherwise move the round's enemies mid-round.
 // A new owner (the old one left mid-round) starts the rounds afresh.
 public sealed class TurnRounds
 {
-    private const long TimeoutMs = 30000, StatusEveryMs = 1000;
+    private const long StatusEveryMs = 1000;
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -44,6 +45,9 @@ public sealed class TurnRounds
     private readonly Func<bool> _inSharedWorld;
     // Whether a turn-burning status effect of ours holds the round too (the host's "Status effects force turns").
     private readonly Func<bool> _dotsForceTurns;
+    // How long (in seconds) a player may go without acting before they're skipped (the host's "Turn timeout";
+    // -1: never - the round waits however long the player takes).
+    private readonly Func<int> _turnTimeout;
     // A player's stand-in in our game (none if they've none here).
     private readonly Func<int, Instance> _standIn;
 
@@ -72,7 +76,7 @@ public sealed class TurnRounds
     private int _cancel;
 
     public TurnRounds(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
-        Func<int, Instance> standIn, Func<bool> dotsForceTurns)
+        Func<int, Instance> standIn, Func<bool> dotsForceTurns, Func<int> turnTimeout)
     {
         _context = context;
         _session = session;
@@ -80,6 +84,7 @@ public sealed class TurnRounds
         _inSharedWorld = inSharedWorld;
         _standIn = standIn;
         _dotsForceTurns = dotsForceTurns;
+        _turnTimeout = turnTimeout;
         ownership.Changed += (_, _) => Restart();
         Scripts.scr_unitTurnGetTime.After(context, call =>
         {
@@ -361,11 +366,12 @@ public sealed class TurnRounds
         }
         if (acted < Seats.Count)
         {
-            // (Waited long enough for whoever's turn it is: skipped.)
-            if (now - _progressAt > TimeoutMs && Current is { } late)
+            // (Waited long enough for whoever's turn it is: skipped. At a timeout of -1, never.)
+            int timeout = _turnTimeout();
+            if (timeout >= 0 && now - _progressAt > (long)timeout * 1000 && Current is { } late)
             {
                 _skipped.Add(late);
-                _context.Log($"Round {Round}: {NameOf(late)} didn't act in {TimeoutMs / 1000} s - skipped");
+                _context.Log($"Round {Round}: {NameOf(late)} didn't act in {timeout} s - skipped");
                 _progressAt = now;
             }
         }

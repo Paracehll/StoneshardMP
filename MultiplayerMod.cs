@@ -23,7 +23,6 @@ using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Caravan;
 using StoneshardMP.Features.Music;
 using StoneshardMP.Features.Npcs;
-using StoneshardMP.Features.Ores;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
@@ -72,7 +71,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
     private ShrineSync _shrines = null!;
-    private CartTravel _cartTravel = null!;
     private CartRide _cartRide = null!;
     private LuteSync _lute = null!;
     private SoundSync _sounds = null!;
@@ -93,7 +91,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private BombSync _bombs = null!;
     private ChestSync _chests = null!;
     private BreakableSync _breakables = null!;
-    private OreSync _ores = null!;
     private PersonalStash _stash = null!;
     private WorldSlots _slots = null!;
     private SlotRoster _roster = null!;
@@ -216,18 +213,18 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // morale and sanity change on their own.
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
-        _caravan = new CaravanSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
+        _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
         // draws its own race's in the camp (a client asks the host for them).
         _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);
-        // Verren's cart and the carriage rides: the players within reach of the rider ride along in the dark, and
-        // come out where it arrives.
-        _cartTravel = new CartTravel(context, _session, () => _join.InSharedWorld);
+        // Verren's cart: the players where it leaves ride along. A coachman's paid ride: the players around its
+        // rider ride along in the dark, and come out where it arrives.
+        new CartTravel(context, _session, () => _join.InSharedWorld);
         _cartRide = new CartRide(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
-        _battleMusic = new BattleMusic(context, () => _join.InSharedWorld, () => _rounds.InCombat);
+        _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
@@ -265,11 +262,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // A room change the game refused (another still under way) leaves the next arrival's placement set:
         // watched, and put back before anything spends it.
         _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
-        // A cutscene must not outlive its room: a room's end stops one that's on (its controller is persistent -
-        // it would carry cutscene_on into the next room and block every input for good, the cutscene's own
-        // stopper gone with the room it played in), and a room change asked for under one is said in the log
-        // (CutsceneGuard).
-        new CutsceneGuard(context);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
@@ -311,9 +303,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The chest by the bed: each player's own stash in it, kept in the host's world.
         // Crates, barrels and furniture where players are together: one health pool each, broken for everyone.
         _breakables = new BreakableSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // Ore veins where players are together: the place owner's roster, and mining damage shared - the ore a
-        // follower mines out is its drop (LootSync).
-        _ores = new OreSync(context, _session, _ownership, () => _join.InSharedWorld);
         _stash = new PersonalStash(context, _session, () => _join.WorldSlot, _slots, () => _join.InSharedWorld);
         // One set of markers on the world map for everyone in the world.
         _markers = new MapMarkerSync(context, _session, () => _join.InSharedWorld);
@@ -349,7 +338,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
                 ("chests", () => _chests.DevSummary),
-                ("ores", () => _ores.DevSummary),
                 ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
@@ -368,14 +356,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 _groundEffects.Clear();
                 _chests.Clear();
                 _breakables.Clear();
-                _ores.Clear();
                 _traps.Clear();
                 _placedTraps.Clear();
                 _doors.Clear();
                 _entrances.Clear();
             },
             SyncStash = () => _chests.SyncStash(),
-            RepairFees = () => _quests.RepairFees(),
         });
         context.Log($"StoneshardMP {context.Manifest.Version} (protocol {Session.Protocol}), LiteNetLib networking");
     }
@@ -413,13 +399,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _sounds.Clear();
         _caravan.Clear();
         _shrines.Clear();
-        _cartTravel.Clear();
         _cartRide.Clear();
         _merchants.Clear();
         _npcData.Clear();
         _chests.Clear();
         _breakables.Clear();
-        _ores.Clear();
         _stash.Clear();
         _slots.Clear();
         _roster.Clear();
@@ -478,7 +462,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
             Profiler.Measure(_context, "shrines", _shrines.Tick);
-            Profiler.Measure(_context, "cart travel", _cartTravel.Tick);
             Profiler.Measure(_context, "cart ride", _cartRide.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
             Profiler.Measure(_context, "sounds", _sounds.Tick);
@@ -486,7 +469,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "map fog", _mapFog.Tick);
             Profiler.Measure(_context, "chests", _chests.Tick);
             Profiler.Measure(_context, "breakables", _breakables.Tick);
-            Profiler.Measure(_context, "ores", _ores.Tick);
             Profiler.Measure(_context, "stash", _stash.Tick);
             Profiler.Measure(_context, "map markers", _markers.Tick);
             Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);

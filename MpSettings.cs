@@ -99,8 +99,7 @@ public sealed class MpSettings
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
-    // either way they're spared the game's wipe of dropped loot where a place respawns it. Changed in play, the
-    // new length is put on the things already lying there too, counted from each one's drop. The host's word
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
     // (ServerSettings): one rule for the session, wherever the drops are made.
     public NumberSetting ItemRetention { get; }
 
@@ -222,9 +221,9 @@ public sealed class MpSettings
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
-        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
-        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 60, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
+        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 30, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
         // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },

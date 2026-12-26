@@ -27,6 +27,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: the gamekeeper's brew (Ranger Brew) now strengthens the whole party in multiplayer - whoever drinks it,
+  everyone is strengthened by it.** The drinker's game runs the game's own use event - the brew spent, its buff made
+  on the drinker, the turn taken, all as the game has them - and, once the event is done, says it on
+  (GamekeepersBrewPacket); every other game then gives its own player the buff that drink made - the game's own
+  making of it, its turns and the buff's own doings (its data, its turns' tick) as the game writes them. The drink's
+  own doings - the item spent, the log line, the turn - stay the drinker's; what travels is the benefit alone. The
+  brews are the drinker's own items, so only the one who holds one can start this. Alone, the drink is as the game
+  wrote it. Protocol 5019, so every player needs this version.
 - **Fixed: Verren's caravan talk - the Communications branch of his caravan hub - never opening in a shared world.**
   The talk is the game's one-time cutscene (Verren walking over to the player, the conversation that follows), and
   its trigger runs once, only in the game that bought the upgrade, where the caravan's rebuild leaves it: a trigger

@@ -5,13 +5,14 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP;
 
-// The rules of the game as the host's settings have them. "Allow teamkill", "Player intercept projectiles" and
-// "Enable Container Mutex Lock" are the server's to set: every game runs them as the host has them, so a session
-// behaves the same on every screen and one player's toggle can't quietly differ from another's. The settings
-// themselves carry the word: the host puts a change of one out as it's applied, and to each player as they join;
-// a client that receives it has the same value put in its own settings - its page shows the session's rules, and
-// one of those rules touched while we're in the host's game goes back to the host's word. When the session is
-// over, what the settings hold is ours again.
+// The rules of the game as the host's settings have them. "Allow teamkill", "Player intercept projectiles",
+// "Enable Container Mutex Lock", "Status effects force turns" and the two lengths (the day's, and the long
+// statuses') are the server's to set: every game runs them as the host has them, so a session behaves the same
+// on every screen and one player's toggle can't quietly differ from another's. The settings themselves carry the
+// word: the host puts a change of one out as it's applied, and to each player as they join; a client that
+// receives it has the same value put in its own settings - its page shows the session's rules, and one of those
+// rules touched while we're in the host's game goes back to the host's word. When the session is over, what the
+// settings hold is ours again.
 public sealed class ServerSettings
 {
     private readonly Session _session;
@@ -19,24 +20,38 @@ public sealed class ServerSettings
     private readonly ToggleSetting _playerInterceptProjectiles;
     private readonly ToggleSetting _containerMutex;
     private readonly NumberSetting _itemRetention;
+    private readonly ToggleSetting _dotForcesTurns;
+    private readonly SliderSetting _dayLength;
+    private readonly SliderSetting _statusLength;
+    private readonly ChoiceSetting _turnMultiplier;
+    private readonly ChoiceSetting _sharedIntel;
     private readonly Action<string> _log;
     // The host's last word on each rule, as a client heard it - nothing until the first packet comes (ours till
     // then). It is what a touched rule goes back to, so our touch of it never stands.
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention)? _heard;
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,
+        bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel)? _heard;
     // What we've put out as the host (also what a joiner is told): our settings as of the last look.
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) _published;
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,
+        bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel) _published;
     // (Putting the host's word into the settings raises their Changed: not the host applying one - nothing to put
     // out, and none to go back.)
     private bool _syncing;
 
     public ServerSettings(Session session, ToggleSetting allowTeamkill, ToggleSetting playerInterceptProjectiles,
-        ToggleSetting containerMutex, NumberSetting itemRetention, Action<string> log)
+        ToggleSetting containerMutex, NumberSetting itemRetention, ToggleSetting dotForcesTurns,
+        SliderSetting dayLength, SliderSetting statusLength, ChoiceSetting turnMultiplier, ChoiceSetting sharedIntel,
+        Action<string> log)
     {
         _session = session;
         _allowTeamkill = allowTeamkill;
         _playerInterceptProjectiles = playerInterceptProjectiles;
         _containerMutex = containerMutex;
         _itemRetention = itemRetention;
+        _dotForcesTurns = dotForcesTurns;
+        _dayLength = dayLength;
+        _statusLength = statusLength;
+        _turnMultiplier = turnMultiplier;
+        _sharedIntel = sharedIntel;
         _log = log;
         _published = Current();
         // (A joiner starts the rules fresh: the host's word, before their first tick with us is done. Ours to
@@ -45,19 +60,49 @@ public sealed class ServerSettings
         {
             if (session.Mode == Session.SessionMode.Host)
                 session.Send(new HostSettingsPacket(_published.AllowTeamkill, _published.PlayerInterceptProjectiles,
-                    _published.ContainerMutex, _published.ItemRetention), player.Slot);
+                    _published.ContainerMutex, _published.ItemRetention, _published.DotForcesTurns,
+                    (float)_published.DayLength, (float)_published.StatusLength, _published.TurnMultiplier,
+                    _published.SharedIntel), player.Slot);
         };
         session.On<HostSettingsPacket>((_, packet) =>
         {
-            _heard = (packet.AllowTeamkill, packet.PlayerInterceptProjectiles, packet.ContainerMutex, packet.ItemRetention);
+            _heard = (packet.AllowTeamkill, packet.PlayerInterceptProjectiles, packet.ContainerMutex,
+                packet.ItemRetention, packet.DotForcesTurns, packet.DayLength, packet.StatusLength,
+                packet.TurnMultiplier, packet.SharedIntel);
             Sync();
-            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}");
+            _log($"The host's rules: teamkill {(packet.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(packet.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(packet.ContainerMutex ? "on" : "off")}, player items kept {(packet.ItemRetention < 0 ? "forever" : $"{packet.ItemRetention} turns")}, status effects force turns {(packet.DotForcesTurns ? "on" : "off")}, day length {packet.DayLength:0.0}x, status length {packet.StatusLength:0.0}x, turn multiplier {(packet.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(packet.SharedIntel == 2 ? "full" : packet.SharedIntel == 1 ? "partial" : "none")}");
         });
         // A rule applied - by the host's player or put in as theirs: the host's goes out, ours goes back.
         _allowTeamkill.Changed += _ => RuleChanged();
         _playerInterceptProjectiles.Changed += _ => RuleChanged();
         _containerMutex.Changed += _ => RuleChanged();
         _itemRetention.Changed += _ => RuleChanged();
+        _dotForcesTurns.Changed += _ => RuleChanged();
+        _dayLength.Changed += _ => RuleChanged();
+        _statusLength.Changed += _ => RuleChanged();
+        _turnMultiplier.Changed += _ =>
+        {
+            // (Into automatic, what the sliders hold is kept for Manual to find again; out of it, back they go -
+            // before the change is put out, so the one packet carries the restored values with the mode.)
+            if (AutomaticLengths)
+            {
+                if (!_keeping)
+                {
+                    _keptDayLength = _dayLength.Value;
+                    _keptStatusLength = _statusLength.Value;
+                    _keeping = true;
+                }
+            }
+            else if (_keeping)
+            {
+                _dayLength.Value = _keptDayLength;
+                _statusLength.Value = _keptStatusLength;
+                _keeping = false;
+                _log($"Turn multiplier: manual - the day's length back at x{_keptDayLength:0.0#}, the long statuses' at x{_keptStatusLength:0.0#}.");
+            }
+            RuleChanged();
+        };
+        _sharedIntel.Changed += _ => RuleChanged();
     }
 
     // Whether players may harm players. The setting holds it: ours till the host's first word, theirs after.
@@ -75,6 +120,41 @@ public sealed class ServerSettings
     // on every screen.
     public int ItemRetention => _itemRetention.Value;
 
+    // Whether a turn-burning status effect (a bleed, a burn, a poison...) holds play in the turn phase while it
+    // lasts (TurnReasons.Dots): the same, so nobody's ticks are hurried along by another's moves.
+    public bool DotForcesTurns => _dotForcesTurns.Value;
+
+    // The "Turn multiplier" choice's automatic option - its first (MpSettings registers them in this order).
+    private const int Automatic = 0;
+
+    // How many players are in the world now: us, and everyone else in it with a state (as TurnTime counts them
+    // for the sharing of a turn's time).
+    private int Players => 1 + _session.Players.Count(p => p.State != null);
+
+    // Whether the two lengths follow the party: "Turn multiplier" set to its automatic option. Each of them is
+    // then the count of players in the world now - with three, x3 - written into the settings themselves as the
+    // session's size moves, and back to what was there the moment Manual is chosen or the session is over.
+    private bool AutomaticLengths => _turnMultiplier.Value == Automatic;
+
+    // What the two lengths were before automatic took them over, kept for Manual to find again.
+    private double _keptDayLength, _keptStatusLength;
+    private bool _keeping;
+
+    // How many turns a day takes, over the game's own 2880 (TurnTime scales each world turn's 30 seconds by it):
+    // the same, so the sun sets for everyone at the same move. Automatic, the count of players now is what the
+    // setting itself holds (Tick), so the page shows the rule as it runs.
+    public double DayLength => _dayLength.Value;
+
+    // How many turns the long-lasting statuses (food, prayers, drugs, medicines, training, the sleep's vigor...)
+    // take, over their own (StatusLength): the same, so a meal feeds everyone alike - and stretches with the day
+    // when the multiplier is automatic, the players now.
+    public double StatusLength => _statusLength.Value;
+
+    // How much of what players sense is shared ("Shared intel"): 0 none, 1 partial - the game's "?" over what
+    // another player sees - 2 full, what another player sees showing plainly (SenseSync). The same everywhere,
+    // so nobody's screen knows more than the rule allows.
+    public int SharedIntel => _sharedIntel.Value;
+
     // The host's word made ours: each rule's setting takes the value heard, so the settings page shows the
     // session's rules, and every game runs them off the same values.
     private void Sync()
@@ -88,6 +168,11 @@ public sealed class ServerSettings
             _playerInterceptProjectiles.Value = heard.PlayerInterceptProjectiles;
             _containerMutex.Value = heard.ContainerMutex;
             _itemRetention.Value = heard.ItemRetention;
+            _dotForcesTurns.Value = heard.DotForcesTurns;
+            _dayLength.Value = heard.DayLength;
+            _statusLength.Value = heard.StatusLength;
+            _turnMultiplier.Value = heard.TurnMultiplier;
+            _sharedIntel.Value = heard.SharedIntel;
         }
         finally { _syncing = false; }
     }
@@ -109,19 +194,53 @@ public sealed class ServerSettings
     {
         if (_session.Mode != Session.SessionMode.Host || _syncing)
             return;
-        (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) now = Current();
+        (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,
+            bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel) now = Current();
         if (now == _published)
             return;
         _published = now;
         _session.Send(new HostSettingsPacket(now.AllowTeamkill, now.PlayerInterceptProjectiles, now.ContainerMutex,
-            now.ItemRetention));
-        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}");
+            now.ItemRetention, now.DotForcesTurns, (float)now.DayLength, (float)now.StatusLength,
+            now.TurnMultiplier, now.SharedIntel));
+        _log($"Rules now: teamkill {(now.AllowTeamkill ? "on" : "off")}, players intercept projectiles {(now.PlayerInterceptProjectiles ? "on" : "off")}, the container mutex lock {(now.ContainerMutex ? "on" : "off")}, player items kept {(now.ItemRetention < 0 ? "forever" : $"{now.ItemRetention} turns")}, status effects force turns {(now.DotForcesTurns ? "on" : "off")}, day length {now.DayLength:0.0}x, status length {now.StatusLength:0.0}x, turn multiplier {(now.TurnMultiplier == Automatic ? "automatic" : "manual")}, shared intel {(now.SharedIntel == 2 ? "full" : now.SharedIntel == 1 ? "partial" : "none")}");
     }
 
-    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention) Current()
-        => (_allowTeamkill.Value, _playerInterceptProjectiles.Value, _containerMutex.Value, _itemRetention.Value);
+    private (bool AllowTeamkill, bool PlayerInterceptProjectiles, bool ContainerMutex, int ItemRetention,
+        bool DotForcesTurns, double DayLength, double StatusLength, int TurnMultiplier, int SharedIntel) Current()
+        => (_allowTeamkill.Value, _playerInterceptProjectiles.Value, _containerMutex.Value, _itemRetention.Value,
+            _dotForcesTurns.Value, _dayLength.Value, _statusLength.Value, _turnMultiplier.Value, _sharedIntel.Value);
 
     // Host or client, a look as each tick goes by finds a change of ours the events missed (none, as they're made:
-    // the settings' own Changed says so).
-    public void Tick() => Publish();
+    // the settings' own Changed says so). The host's automatic lengths ride here: the players now written into the
+    // two settings as the session's size moves - what was there first kept for Manual, and given back when the
+    // session is over (the rules ours again) or automatic is off. A client leaves its sliders as the host's word
+    // put them (Sync) while the session stands.
+    public void Tick()
+    {
+        if (_session.Mode == Session.SessionMode.Host && AutomaticLengths)
+        {
+            int players = Math.Max(1, Players);
+            if (!_keeping)
+            {
+                _keptDayLength = _dayLength.Value;
+                _keptStatusLength = _statusLength.Value;
+                _keeping = true;
+                _log($"Turn multiplier: automatic - the day's and the long statuses' lengths follow the players in the world (x{players} now).");
+            }
+            if (_dayLength.Value != players || _statusLength.Value != players)
+            {
+                _dayLength.Value = players;
+                _statusLength.Value = players;
+                _log($"Automatic turn multiplier now x{players}: {players} in the world - the day and the long statuses stretched {players} over the game's own, {2880 * players} turns of a day to each player.");
+            }
+        }
+        else if (_keeping && (_session.Mode == Session.SessionMode.Idle || !AutomaticLengths))
+        {
+            _dayLength.Value = _keptDayLength;
+            _statusLength.Value = _keptStatusLength;
+            _keeping = false;
+            _log($"The session over - the day's length back at x{_keptDayLength:0.0#}, the statuses' at x{_keptStatusLength:0.0#}.");
+        }
+        Publish();
+    }
 }

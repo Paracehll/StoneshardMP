@@ -131,13 +131,20 @@ public sealed class AreaOwnership
     {
         AreaRole role = place == null || owner < 0 ? AreaRole.Alone : owner == _session.Slot ? AreaRole.Owner : AreaRole.Follower;
         bool changed = role != Role || owner != Owner;
+        bool moved = place != Place;
         AreaRole was = Role;
         int wasOwner = Owner;
         Place = place;
         Role = role;
         Owner = owner;
         if (!changed)
+        {
+            // (A move that changes neither role nor owner - alone into a dungeon floor, say - still says where we are:
+            // the place is what groups players together, and a dungeon entered alone reads otherwise from the log.)
+            if (moved && place != null)
+                _context.Log($"Area {place}: {Describe(role, owner)} (moved, was {Describe(was, wasOwner)})");
             return;
+        }
         if (place != null)
             _context.Log($"Area {place}: {Describe(role, owner)} (was {Describe(was, wasOwner)})");
         Changed?.Invoke(was, wasOwner);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using StoneForge;
+using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
@@ -143,6 +144,9 @@ public sealed class SummonSync
                 made["mp_slot"] = slot;
                 made["mp_summon"] = summon.Id;
                 _proxies[key] = made;
+                // (In both grids at its cell (UnitGrids): made on it, nothing registers it - its Step's
+                // move to its cell is none at all - and every unit here could walk onto it.)
+                UnitGrids.Register(made);
             }
         }
         foreach (var (key, proxy) in _proxies.ToList())
@@ -170,7 +174,10 @@ public sealed class SummonSync
             return;
         Cell cell = Cell.At(summon.X, summon.Y);
         if (Units.CellOf(proxy) != cell && Units.CanTake(proxy, cell))
+        {
             Units.Move(proxy, cell, snap: true);
+            UnitGrids.Register(proxy);
+        }
         Instance me = proxy.Persist();
         Units.RemoveFromTurns(listed => listed.Equals(me));
         proxy["ai_is_on"] = false;

@@ -494,6 +494,38 @@ public sealed class PlayerManager
         _context.Log($"Stepped aside to {free} for {pushing.Name}, who came in on our cell");
     }
 
+    // An area unit standing on the cell a player's stand-in is drawn on: the unit stepped there in the race its step
+    // and the player's walk onto one cell allow (scr_turn reads the position grid as it walks, and the stand-in's cell
+    // hadn't caught up with where its player was - the state still in flight, or the unit on the cell all along), and
+    // the stand-in - drawn where their player is - can't take the cell while the unit's on it (CanTake), so it stays
+    // registered where it was while the two are drawn on one tile, the host's end only: their end never shows it,
+    // holding the owner's copies off our player's cell (AreaUnits). The unit is pushed off to the free cell nearest
+    // it, as the game pushes an NPC off a tile taken from under it (scr_unit_push_from_tile), and the stand-in takes
+    // the cell once it's free (Step). Not stand-ins - players' own, StepAside's and Yield's to settle - nor our own
+    // player, whose cell a stand-in waits out rather than displaces us from; and nobody's pushed in a round or a
+    // room's change, as nowhere else here.
+    private void PushOff(View view, Cell cell)
+    {
+        if (Rooms.IsChanging || RoundActive())
+            return;
+        Instance occupant = Units.At(cell);
+        if (occupant.IsNone || occupant.IsGone || !occupant.Exists || IsStandIn(occupant)
+            || occupant.Equals(OurPlayer.Instance))
+            return;
+        if (FreeCellAround(cell, occupant) is not { } free)
+            return;
+        // (Units.Move, snapped: it writes both grids for whatever stands there - a walk left mid-step included, its
+        // drawn x / y set with its cell - where the game's own scr_change_coordinat leaves an NPC's new cell out of
+        // the position grid unless asked for it, and CombatSync reads that call for displacements of its own.)
+        Units.Move(occupant, free, snap: true);
+        // (Its walk stopped as any forced move stops one (scr_change_coordinat sets these on whatever it moves, and
+        // CombatSync's Swapped with it): mid-step, the step it was on ends here, its next turn starting from where
+        // it was put. Its sprite's own walk frames settle as any unit's do.)
+        occupant["force_stop"] = true;
+        occupant["is_moving"] = true;
+        _context.Log($"Pushed a unit off {cell} to {free} - {view.Player.Name}'s stand-in is drawn on it");
+    }
+
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
     // steady walk however the states come - and at once for jumps.
     internal void Step(Instance self)
@@ -532,7 +564,8 @@ public sealed class PlayerManager
         // Keep the real unit in the occupancy grids too. That lets the game recognize a player as a character,
         // while Draw deliberately uses the remote player's smoother visual position instead. Only onto a free cell (or
         // its own): our player, or an area unit, may be there for a moment - taking it would overwrite that unit in the
-        // position grid, and the game crashes on it. It catches up once the cell's free. Snapped there, never walked: a
+        // position grid, and the game crashes on it. It catches up once the cell's free - an area unit on it is pushed
+        // off instead, the cell being the player's (PushOff). Snapped there, never walked: a
         // walking unit clears the cell it leaves as it starts, whoever's come onto it since (it's drawn from VisX / VisY).
         // Only across cells, or now and then for one it couldn't take before. An action such as a client's pickup passes
         // a turn without moving them; needlessly moving the stand-in again read its old cell while that turn was under way.
@@ -540,6 +573,19 @@ public sealed class PlayerManager
         {
             if (Units.CanTake(self, state.Cell))
                 Units.Move(self, state.Cell, snap: true);
+            // (An area unit on the cell their player is on: it stepped there in the race its step and the player's
+            // walk onto one cell allow - the host's end of it, their end holding the copy off (AreaUnits). The
+            // stand-in, drawn where their player is, can't take the cell while the unit's on it, so the two would be
+            // drawn on one tile for as long as it stands there; the unit is pushed off, as the game pushes an NPC off
+            // a tile taken from under it (PushOff).)
+            else
+                PushOff(view, state.Cell);
+            // (In both grids at its player's cell (UnitGrids): made on that very cell, the move above is
+            // no move at all to Units.Move - nothing written - and the stand-in stood in neither grid,
+            // its cell free for the owner's units to walk onto, ours drawn through theirs. Guarded there:
+            // whoever stands on the cell here keeps it.)
+            if (Units.CellOf(self) == state.Cell)
+                UnitGrids.Register(self);
         }
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).

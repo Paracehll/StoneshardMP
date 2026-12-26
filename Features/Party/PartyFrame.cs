@@ -381,6 +381,14 @@ internal sealed class PartyFrame : UIElement
             return;
         _buffOwner = owner.Persist();
         _hoverEffect = effect;
+        // (Its target - the unit a real state sits on: none, as the game spells noone (-4). The game's own
+        // walks of c_abstract_states read target bare - o_enemy's Destroy (is_player(target)), o_player's
+        // Create (instance_exists(target)) and Destroy, the state's own Destroy and alarm 2 - and an unset
+        // variable takes the game down on the read: any enemy destroyed under this hover (the game's death
+        // sequence, its Destroy event) crashed on it. Noone reads as no unit to every one of them, and the
+        // state's own walks skip it. A real instance's is never set here: o_player's Create would take the
+        // hover for the player's buff and list it among them.)
+        _buffOwner["target"] = -4;
         // A passive, invisible, unowned instance: it draws nothing, ticks nothing, and is saved nowhere.
         _buffOwner["visible"] = false;
         _buffOwner["persistent"] = false;

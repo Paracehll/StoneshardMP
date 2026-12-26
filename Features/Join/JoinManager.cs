@@ -326,6 +326,8 @@ public sealed class JoinManager
             if (_hostLoadCalm >= CalmFrames)
             {
                 _hostLoading = false;
+                FixFloorCounter();
+                RefreshMusic();
                 _context.Log("The loaded save is up: letting everyone back in");
             }
             else
@@ -334,6 +336,8 @@ public sealed class JoinManager
         if (_respawnLanded && inWorld && !Gm.InstanceExists(GameObjectId.o_smoothRoomChanger) && !Game.IsBusy)
         {
             _respawnLanded = false;
+            FixFloorCounter();
+            RefreshMusic();
             _context.Log($"Respawned: we're in {JoinSave.PlayerWhere()}, our character says {JoinSave.Where(JoinSave.CharacterJson())}");
         }
         if (_hostWasInWorld && !inWorld && Gm.InMainMenu)
@@ -790,6 +794,44 @@ public sealed class JoinManager
         Status = Texts.Get("world.received", HostName);
     }
 
+    // (The floor counter a load brought (scr_loadGame: the save's groundLevel): -1 where the save has none - or
+    // was made with the counter there, as a client's is once it has: it hands -1 on forever. No floor is
+    // negative, and the counter is how the door counts up: from -1 the surface reads as no floor, and a dungeon's
+    // first floor as floor 0 where the host's reads 1 (the entrance's +1 from -1) - two places, never the same
+    // one, though the seed and the floor are the same: at the Bandit Fortress (31_24) the host stood in
+    // r_dungeon_generate#f1 and the client in r_dungeon_generate, alone each. Corrected at the landings here, at
+    // the entrance door and at a floor's generation (WorldSync), so a game carrying -1 is set right wherever it
+    // next counts floors.) Ground level (0), or the first floor when the load put us straight into the generated
+    // dungeon. Said when it fires.
+    private void FixFloorCounter()
+    {
+        if (Game.Global["floor_counter"] is not { Kind: GmKind.Real } counter)
+            return;
+        double fix = counter.AsReal;
+        if (fix < 0)
+            fix = 0;
+        if (fix < 1 && Rooms.CurrentName == "r_dungeon_generate")
+            fix = 1;
+        if (fix == counter.AsReal)
+            return;
+        Game.Global["floor_counter"] = fix;
+        _context.Log($"The load's floor counter was {counter.AsReal:0} - no floor is negative: corrected to {fix:0}");
+    }
+
+    // (The area music's own room-start update - o_music_controller's user event 4: its place type from the
+    // dungeon, house or village we're in, the old area's music stopped when the area changed - can be missed
+    // on a load like the light actualize above: the controller made again by the load (or carried over from
+    // the game before it) with the last area's place type and music still standing, so a dungeon's music
+    // plays on in the open. Asked again here, with the stop an area change asks for: the area we're put in
+    // is the one heard. No music controller (mid-load): nothing to ask.)
+    private static void RefreshMusic()
+    {
+        if (Instances.All(GameObjectId.o_music_controller).FirstOrDefault() is not { IsNone: false } music)
+            return;
+        music["stop_music"] = true;
+        Game.CallBuiltinAs("event_user", music, music, 4);
+    }
+
     private void ClientTick()
     {
         if (_startNew)
@@ -836,6 +878,8 @@ public sealed class JoinManager
                     // (global.__light_actualize, o_controller's end step: scr_light_actualize) redoes the lot once -
                     // the light grid, our attributes and the fog of sight.
                     Game.Global["__light_actualize"] = true;
+                    FixFloorCounter();
+                    RefreshMusic();
                     _nextRefresh = DateTime.UtcNow + RefreshEvery;
                     Status = Texts.Get("world.inWorld", HostName);
                 }

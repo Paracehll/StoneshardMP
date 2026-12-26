@@ -11,6 +11,18 @@ namespace StoneshardMP.Features.World;
 // saved state, and the weather. (Legacy: scr_mp_tile_*, scr_mp_dungeon_*, scr_mp_location_*, scr_mp_weather_*.)
 internal static class SharedWorld
 {
+    // (Where the world's words are logged - the world sync's context, given as it's made.)
+    internal static ModContext? Logger;
+
+    // (Applying another game's shared news - a tile, a shared call - nests: a depth, not a flag. While it's up,
+    // everything that shares writes holds them back: the news was written here by the same call the others make,
+    // and sent back it would be applied there, written, sent here - around forever. WorldSync's tile apply and
+    // QuestSync's shared calls raise it; every hook that shares a write reads it.)
+    private static int _applyingDepth;
+    internal static bool ApplyingNews => _applyingDepth > 0;
+    internal static void BeginApplying() => _applyingDepth++;
+    internal static void EndApplying() => _applyingDepth--;
+
     // Floors the game rejected and is building again: (cell, floor, day) -> attempts.
     private static readonly Dictionary<string, int> DungeonRetries = new();
 
@@ -128,9 +140,15 @@ internal static class SharedWorld
         // We're standing in it: our live copy is the current one.
         if (Locations.Here is var (location, room) && location == state.Location && room.AsString == state.Room.AsString)
             return "";
-        // (Its containers' and corpses' items made ours: ItemLists.)
+        // (Its containers' and corpses' items kept as items, never as this game's numbers for them: ItemLists.) The state
+        // is kept as the JSON text the game decodes when the room loads - and the game's decoder makes each item array a
+        // list of its own, marked, while a bare number stays a number. Ours would mean nothing there: another game's
+        // numbers, or our own gone with the room that held them, and the campfire's pot (its loot_list) is loaded as
+        // what it saved - its items checked and the dead numbers taken out, the wild campfire's contents disappearing
+        // across leaving the place and coming back. Portable keeps them as items (and takes in an older state still
+        // held by numbers: what's alive here made an item, what's dead left out).
         if (state.EntitiesJson is { } entities)
-            state = state with { EntitiesJson = ItemLists.Local(entities) };
+            state = state with { EntitiesJson = ItemLists.Portable(entities) };
         return Locations.Store(state) ? $"location {what}: stored" : $"location {what}: its state didn't read back - kept ours";
     }
 
@@ -163,11 +181,27 @@ internal static class SharedWorld
                 if (key.Kind != GmKind.String || TileSeeds.Names.Contains(key.AsString) || key.AsString == "dungeon")
                     continue;
                 GmValue value = saved[key.AsString];
-                // (A data structure's id - the enter markers' list, the game keeps one per location - is this
-                // game's own: the number means nothing to another game, and sent across it points their tile at
-                // a structure that isn't there. Theirs builds its own as its markers enter.)
-                if (LiveStructure(value))
+                // (A key the game marked as holding a structure - the enter markers' list, the settlement's npc
+                // data - travels as its contents, typed: a bare number naming one of ours would mean nothing to
+                // another game, and sent across it pointed their tile at a structure that isn't there. The marks
+                // are the game's own word (ds_map_is_list, ds_map_is_map) and the only word taken: everything the
+                // game writes by plain scr_globaltile_set is a value - a name, a faction, a room's rent and its
+                // days - and goes as it is. An older guess here (a number that merely named one of our live
+                // structures) held a room's rent home and the bed it paid for stayed shut to the others.)
+                if (saved.GetList(key.AsString) is { } list)
+                {
+                    data[key.AsString] = new JsonObject { ["l"] = list.ToJson() };
                     continue;
+                }
+                if (saved.GetMap(key.AsString) is { } map)
+                {
+                    data[key.AsString] = new JsonObject { ["m"] = map.ToJson() };
+                    continue;
+                }
+                // (A rent that isn't: every tile the game writes carries rentRoomDays = 0 and rentRoomTimestamp = 0,
+                // and each said at every tile's word was the log's bulk. A room actually booked is the news.)
+                if (key.AsString.StartsWith("rent") && value.Kind == GmKind.Real && value.AsReal != 0)
+                    Logger?.Log($"Tile {tile.Tag}: {key.AsString} = {value.AsReal:0} goes to the others");
                 if (value.ToJsonNode() is { } scalar)
                     data[key.AsString] = scalar;
             }
@@ -198,27 +232,69 @@ internal static class SharedWorld
     /// <summary>Another game's world-map tile (TileExport): its seeds (-1: not set there, ours kept) and its dungeon's
     /// values, so the areas and dungeon there are built and behave as theirs - a floor they've built is rebuilt from their
     /// saved graph. And its data keys - the location's name, its fraction, a room's rent - the writer's word, the tile
-    /// we're standing on included (a room booked here is this bed's business here). The seeds and dungeon of the tile
-    /// we're on are not taken: it's built here already, and we'd take it on our next visit.</summary>
-    public static void TileApply(string json)
+    /// we're standing on included (a room booked here is this bed's business here). The seeds of the tile we're on are
+    /// not taken: its area is built here already. Its dungeon is: taken whole whenever no floor of it is live here (on
+    /// the surface, at its door - there it's only read on entry); inside a live floor it's left alone - unless we have
+    /// no word of its type yet - but the per-floor seeds we have none of are taken (TakeMissingFloorSeeds).
+    /// False: not applied now - no player, or between rooms (no cell) - and the caller tries it again next frame.
+    /// A tile word arriving in the moment a room change has no player yet was dropped for good before, and a dungeon
+    /// floor seeded from the word it missed (the first player's visits) was built another dungeon's way.</summary>
+    public static bool TileApply(string json)
     {
         if (!Gm.InstanceExists(GameObjectId.o_player) || WorldMap.PlayerCell is not { } here)
-            return;
+            return false;
         if (JsonNode.Parse(json) is not JsonObject s || s["seeds"] is not JsonArray seeds || s["keys"] is not JsonArray keys)
-            return;
+            return true;
         var tile = new WorldTile(s["x"]!.GetValue<int>(), s["y"]!.GetValue<int>());
         bool standing = tile == here;
         if (tile.X < 0 || tile.Y < 0 || tile.X >= WorldMap.Width || tile.Y >= WorldMap.Height)
-            return;
+            return true;
         for (int i = 0; i < keys.Count && i < seeds.Count; i++)
             if (!standing && GmValue.FromJsonNode(seeds[i]) is { Kind: GmKind.Real } seed && seed.AsReal != -1)
                 tile[keys[i]!.GetValue<string>()] = seed;
         if (s["data"] is JsonObject data)
+        {
+            // if (data.Any(k => k.Key.StartsWith("rent")))
+            //     Logger?.Log($"Tile {tile.Tag}: the room's rent came from the writer - {string.Join(", ", data.Where(k => k.Key.StartsWith("rent")).Select(k => $"{k.Key}={k.Value?.ToJsonString()}"))}");
             foreach (var (key, value) in data.ToList())
+            {
+                // (A structure travels as its contents and is remade here - the game's own setters store it (a
+                // fresh one; the tile's stale one destroyed there), its contents the writer's.)
+                if (value is JsonObject { } typed)
+                {
+                    if (typed["l"] is { } listJson && DsList.FromJson(listJson.GetValue<string>()) is { } made)
+                    {
+                        Game.CallScript("scr_globaltile_set_list", default, key, made.Id, tile.X, tile.Y);
+                        continue;
+                    }
+                    if (typed["m"] is { } mapJson && DsMap.FromJson(mapJson.GetValue<string>()) is { } madeMap)
+                    {
+                        Game.CallScript("scr_globaltile_set_map", default, key, madeMap.Id, tile.X, tile.Y);
+                        continue;
+                    }
+                }
                 if (value is not (JsonObject or JsonArray) && GmValue.FromJsonNode(value) is { } set)
                     tile[key] = set;
-        if (standing || s["dungeon"] is not JsonObject dungeon)
-            return;
+            }
+        }
+        if (s["dungeon"] is not JsonObject dungeon)
+            return true;
+        // (The dungeon of the tile we're standing on is taken like any other whenever no floor of it is live here -
+        // on the surface, at its door, where the dungeon is only read when it's entered. Standing on its tile is just
+        // where we are, not the dungeon built: skipping the copy then kept our own dungeon there (its map came with
+        // the world copy), so the floor seeds a visit had written were never taken and entering built another dungeon
+        // under the same door - the same entrance, but each of us alone in our own copy of it. Inside a live floor
+        // the dungeon is left alone - the floor stands built from it - and only the per-floor seeds we have none of
+        // are taken, for the floors below (TakeMissingFloorSeeds) - unless we have no word of its type at all (the
+        // copy still in flight as we entered; WorldSync's catacombs fallback): then it's taken whole behind the live
+        // floor, so the floors after it are built as the dungeon really is.)
+        bool haveDungeon = tile.Dungeon is { } own && own["dungeon_type"].Kind == GmKind.String;
+        if (standing && haveDungeon && WorldMap.Floor > 0)
+        {
+            TakeMissingFloorSeeds(tile, dungeon);
+            return true;
+        }
+        string seedsBefore = standing ? DungeonSeedWord(tile) : "";
         // (Through the game's own setters - they make the dungeon if the tile has none yet.)
         foreach (var (key, value) in dungeon.ToList())
         {
@@ -235,7 +311,54 @@ internal static class SharedWorld
             else
                 tile.SetDungeonValue(key, GmValue.FromJsonNode(value));
         }
+        if (standing && DungeonSeedWord(tile) is { } now && now != seedsBefore)
+            Logger?.Log($"Tile {tile.Tag}: its dungeon taken from the copy (floor {WorldMap.Floor}) - DungeonSeed \"{seedsBefore}\" -> \"{now}\"");
+        return true;
     }
+
+    // (A tile dungeon's per-floor seed word ("" with none): what its floors are built from when entered.)
+    private static string DungeonSeedWord(WorldTile tile)
+        => tile.Dungeon is { } own && own["DungeonSeed"] is { Kind: GmKind.String } seed ? seed.AsString : "";
+
+    // (Inside a live floor of the standing tile's dungeon: its per-floor seeds - the copy's DungeonSeed, "<"-joined,
+    // one entry a floor - for the floors we have no seed of ours. A floor we have a seed for keeps ours: it's the
+    // floor we're on, or one already built here. The dungeon itself is left alone, the live floor being built from it.)
+    private static void TakeMissingFloorSeeds(WorldTile tile, JsonObject dungeon)
+    {
+        if (GmValue.FromJsonNode(dungeon["DungeonSeed"]) is not { Kind: GmKind.String } theirs)
+            return;
+        string ours = DungeonSeedWord(tile);
+        string merged = MergeFloorSeeds(ours, theirs.AsString);
+        if (merged != ours)
+        {
+            tile.SetDungeonValue("DungeonSeed", merged);
+            Logger?.Log($"Tile {tile.Tag}: inside its dungeon (floor {WorldMap.Floor}), the copy's floor seeds we had none of taken - DungeonSeed \"{ours}\" -> \"{merged}\"");
+        }
+    }
+
+    /// <summary>Two games' per-floor seed words ("<"-joined, one entry a floor) made one: each floor keeps ours where
+    /// we have a seed for it (a real number - "" and "-4", the game's cleared seed, are none), and takes theirs where
+    /// we have none. Trailing none entries say nothing and are dropped, as the game's own word ends at its last seed.</summary>
+    internal static string MergeFloorSeeds(string ours, string theirs)
+    {
+        string[] own = ours.Split('<');
+        string[] other = theirs.Split('<');
+        int count = Math.Max(own.Length, other.Length);
+        var merged = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            string keep = i < own.Length ? own[i] : "";
+            merged[i] = HasFloorSeed(keep) ? keep : i < other.Length ? other[i] : keep;
+        }
+        int last = count - 1;
+        while (last > 0 && !HasFloorSeed(merged[last]))
+            last--;
+        return string.Join("<", merged[..(last + 1)]);
+    }
+
+    // Whether a floor-seed entry is a seed: a number that isn't "-4" (the game's cleared/none seed).
+    private static bool HasFloorSeed(string entry)
+        => double.TryParse(entry, NumberStyles.Float, CultureInfo.InvariantCulture, out double seed) && seed != -4;
 
     // ---- the host's copy for a newcomer ----
 

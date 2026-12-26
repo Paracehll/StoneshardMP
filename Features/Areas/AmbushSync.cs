@@ -126,6 +126,9 @@ public sealed class AmbushSync
             if (unit.Get("idle_animation") is { Kind: GmKind.Real } idle)
                 Game.CallBuiltin("ds_list_clear", idle);
             Game.CallScript("scr_stateAttackAbs", unit);
+            // (Its cell blocked for a unit here too (UnitGrids): scr_enemy_create puts it in the position
+            // grid only, and its first turn - which registers the cell it steps to - may be a moment off.)
+            UnitGrids.Register(unit);
             let++;
         }
         _letOut++;

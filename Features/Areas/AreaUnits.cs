@@ -17,7 +17,9 @@ namespace StoneshardMP.Features.Areas;
 // follower that has no roster to go on asks for the whole of it (UnitsResyncPacket), and gets the full roster
 // (AreaUnitsPacket) once; from then on only the changes travel. Each of the owner's units a follower binds to its
 // twin here or makes, kept as the owner has it (cell, health, state, animation, the effects and skill cooldowns on
-// it), its own AI off, and anything the owner doesn't have removed. A copy has no turns of its own to tick a
+// it), its own AI off, and anything the owner doesn't have removed. A unit our own game lets out on a copy (a
+// hive's defenders, hatched, summoned by a death) the owner hasn't got is told to it (SpawnUnitPacket), which
+// makes it there as the game makes its own - left alone it stood here only, fought by nobody else. A copy has no turns of its own to tick a
 // cooldown down, so the icon over a skill would show the count it was made with, or one that never went down. What
 // a follower's own actions do to its copies - a knockback, a stun - goes to the owner (CombatSync), which does it to
 // the real ones: until the roster has caught up with it (Moved, EffectsChanged - a moment), the copy isn't put back
@@ -96,6 +98,13 @@ public sealed class AreaUnits
     private const long CatchUpMs = 1500;
     private readonly Dictionary<Instance, (Cell Cell, long Until)> _movedByUs = new();
     private readonly Dictionary<Instance, long> _effectsByUs = new();
+    // Follower: copies held off the owner's cell because a unit stands on it here (our player above all):
+    // their entry is applied - recorded as the owner's - so no roster word for them follows when the cell
+    // frees; retried here (RetryHeld) until it does.
+    private readonly Dictionary<Instance, JsonObject> _held = new();
+    // Follower: the units here at the last look - one made since (our own logic on a copy letting one out) isn't
+    // the owner's, and is told to it (LocalSpawns) rather than standing here alone.
+    private readonly HashSet<Instance> _localUnits = new();
     // Owner: units that stepped under their own power (scr_turn) since their entry was last built - carried as
     // "stepped" on the next entry, so a follower replays its attack of opportunity only for a unit's own step.
     // A displacement that took no step (a knockback, a pull, a teleport - scr_change_coordinat) provokes none,
@@ -134,6 +143,7 @@ public sealed class AreaUnits
         session.On<AreaUnitsPacket>(Receive);
         session.On<AreaUnitsDeltaPacket>(ReceiveDelta);
         session.On<UnitsResyncPacket>(ReceiveResync);
+        session.On<SpawnUnitPacket>(ReceiveSpawn);
         ownership.Changed += RoleChanged;
         // A room's end, before the game tears its instances down: the units we stream - ours (the owner's) and the
         // copies (a follower's) - removed quietly, their Destroy events skipped. The destruction's cascade ran the
@@ -243,10 +253,12 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _held.Clear();
         _stepped.Clear();
         _sentUnits.Clear();
         _needsFull.Clear();
         _followers.Clear();
+        _localUnits.Clear();
         _seen.Clear();
         _changed.Clear();
         _removedIds.Clear();
@@ -340,6 +352,10 @@ public sealed class AreaUnits
             // before it knew it runs this place, or our place's word may have been stale when its roster came.
             // The owner sends only changes now - without the ask again, we'd wait for ever.)
             AskForRoster();
+        if (_ownership.Role == AreaRole.Follower && _session.Connected && Gm.InGame && _frame % 6 == 0)
+            LocalSpawns();
+        if (_ownership.Role == AreaRole.Follower && Gm.InGame && _frame % 6 == 0 && _roster == null && _waiting == null)
+            RetryHeld();
         if (!_session.Connected || !Gm.InGame || _ownership.Role != AreaRole.Owner || _ownership.Place is not { } place
             || _frame % 6 != 0)
             return;
@@ -396,6 +412,62 @@ public sealed class AreaUnits
         if (_ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place)
             return;
         _needsFull.Add(sender.Slot);
+    }
+
+    // Follower: a unit our own game let out since the last look - a copy's passive skill (a hive's defenders),
+    // an egg hatching, a death's making - that the owner hasn't got: told to the owner, which makes it there
+    // as the game makes its own (ReceiveSpawn); its roster then binds ours to it, and it stands in every game
+    // as one unit. Only once a full roster is in (till then what stands here is the room's own making, twin to
+    // the owner's, not a spawn to tell of), and never a copy (bound, or ever bound), a summon or a camp person.
+    private void LocalSpawns()
+    {
+        var current = Instances.All(GameObjectId.o_enemy).Select(u => u.Persist()).ToHashSet();
+        var fresh = current.Where(u => !_localUnits.Contains(u)).ToList();
+        _localUnits.Clear();
+        _localUnits.UnionWith(current);
+        if (!_hasFull || _roster != null || _waiting != null || _ownership.Place is not { } place
+            || OurPlayer.State()?.Place != place)
+            return;
+        int playerObject = _playerObject();
+        int sent = 0;
+        foreach (Instance unit in fresh)
+        {
+            if (!unit.Exists || _bound.Values.Contains(unit) || _everBound.Contains(unit))
+                continue;
+            int obj = ObjectOf(unit);
+            if (obj == playerObject || SummonSync.IsOurs(unit) || SummonSync.IsPlayers(unit) || IsCampPerson(unit))
+                continue;
+            var cell = Units.CellOf(unit);
+            _session.Send(new SpawnUnitPacket(place, Gm.ObjectGetName(obj), cell.X, cell.Y), _ownership.Owner);
+            sent++;
+        }
+        if (sent > 0)
+            _context.Log($"Units here our game let out alone: {sent} told to the place's owner to make");
+    }
+
+    // Owner: a follower's game let a unit out alone - made here as the game makes its own, at the cell it told:
+    // the roster sends it as any unit of ours, and the follower's binds to it there. Already here (the place's
+    // own logic reached it first): left, its roster binds the follower's twin.
+    private void ReceiveSpawn(RemotePlayer sender, SpawnUnitPacket packet)
+    {
+        if (_ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place || !_ownership.Others.Contains(sender.Slot)
+            || !Gm.InstanceExists(GameObjectId.o_player) || Rooms.IsChanging)
+            return;
+        int obj = Gm.AssetGetIndex(packet.Object);
+        if (obj < 0 || !Game.CallBuiltin("object_exists", obj).AsBool
+            || (obj != (int)GameObjectId.o_enemy && !Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_enemy)))
+            return;
+        var cell = new Cell(packet.CellX, packet.CellY);
+        if (Instances.All(GameObjectId.o_enemy).Any(u => ObjectOf(u) == obj && Units.CellOf(u) == cell))
+            return;
+        Instance made = Instance.Of(Game.CallScript("scr_enemy_create", default, cell.X * 26 + 13.0, cell.Y * 26 + 13.0, obj, true, true));
+        if (!made.IsNone && made.Exists)
+        {
+            // (scr_enemy_create puts it in the position grid only: its cell blocked for a unit here too
+            // (UnitGrids), or the other game - and this one's own units - walk onto it.)
+            UnitGrids.Register(made);
+            _context.Log($"A unit made as another game had it: {packet.Object} at {cell.X},{cell.Y} - its roster will bind theirs to it");
+        }
     }
 
     // Follower: the owner is asked for its whole roster. The changes only go on a roster - without one behind
@@ -474,6 +546,8 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _held.Clear();
+        _localUnits.Clear();
         _stepped.Clear();
         _hasFull = false;
         _pendingDeltas.Clear();
@@ -501,6 +575,8 @@ public sealed class AreaUnits
         _unbound = null;
         _movedByUs.Clear();
         _effectsByUs.Clear();
+        _held.Clear();
+        _localUnits.Clear();
         _stepped.Clear();
         _sentUnits.Clear();
         _needsFull.Clear();
@@ -755,7 +831,7 @@ public sealed class AreaUnits
         Instance unit = _bound.GetValueOrDefault(hostId);
         if (unit.IsNone || !unit.Exists)
         {
-            unit = Profiler.Measure(_context, "area units: bind", () => Bind(obj, cell));
+            unit = Profiler.Measure(_context, "area units: bind", () => Bind(obj, cell, grids));
             if (unit.IsNone || !unit.Exists)
                 return;
             _bound[hostId] = unit;
@@ -771,17 +847,23 @@ public sealed class AreaUnits
         long now = Environment.TickCount64;
         // Where the owner has it - wherever ours is now, not only when the owner's moved it: ours may have been moved here
         // (a knockback that didn't happen there). Unless we moved it, and the roster's not caught up yet.
-        bool hold = false;
+        bool hold = false, movedHold = false;
         if (_movedByUs.TryGetValue(unit, out var moved))
         {
             if (moved.Cell == cell || now >= moved.Until)
                 _movedByUs.Remove(unit);
             else
-                hold = true;
+                hold = movedHold = true;
         }
-        // (Never onto our own player: in our game we're there - the owner's unit took the cell before it knew. It stays
-        // where it was here; the owner moves it off ours - PlayerManager - and its next roster puts it there.)
-        if (!hold && OurPlayer.State()?.Cell == cell)
+        // (Never onto a unit standing on its cell here - our own player above all: in our game we're there, the
+        // owner's unit took the cell before it knew, in the race its step and our walk onto one cell allow; a
+        // client's stand-in registered in both grids there (UnitGrids) should keep it off ours altogether. A
+        // copy of the owner's standing there isn't one: two of its units trading cells overwrite each other in
+        // turn, as they always did. Held here, it stays where it was and is put there once the cell frees
+        // (RetryHeld) - its entry below already records the owner's cell, so no roster word follows to do it.)
+        Instance me = OurPlayer.Instance;
+        Instance standing = StandingOn(cell, grids);
+        if (!hold && !standing.IsNone && !standing.Equals(unit) && !_bound.Values.Contains(standing))
             hold = true;
         bool poly = false;
         if (!_poly.TryGetValue(unit, out poly))
@@ -801,7 +883,6 @@ public sealed class AreaUnits
             // from scr_turn alone, never runs). The owner carries its own steps as "stepped" on the entry; an
             // older owner's entries have no such word, and there every move counts, as it did. A unit the game
             // gives no penalty attack (the ancient troll: havePenaltyAttack false) provokes none, as on the owner.
-            Instance me = OurPlayer.Instance;
             bool ownerMoved = last != null && (Int(last["x"]) != cell.X || Int(last["y"]) != cell.Y);
             bool ownStep = u["stepped"]?.GetValue<bool>() != false;
             Cell from = Units.CellOf(unit), mine = Units.CellOf(me);
@@ -817,6 +898,15 @@ public sealed class AreaUnits
         // fills it on a move only, and a copy bound where it already stands never moves.)
         if (poly && (didMove || bodyChanged))
             PolyCells.Occupy(unit);
+        // (In both grids at the cell it stands on here (UnitGrids): a copy made or bound where the owner has it
+        // never moved above - scr_enemy_create (Bind's making) puts it in the position grid only, and a twin
+        // bound on its cell may never have been registered at all - so ours and the owner's other units could
+        // walk onto it, and it onto no grid at all once the unit it overwrote there stepped away.)
+        UnitGrids.Register(unit, grids);
+        if (hold && !movedHold && Units.CellOf(unit) != cell)
+            _held[unit.Persist()] = u;
+        else if (Units.CellOf(unit) == cell)
+            _held.Remove(unit.Persist());
         // Its effects as the owner has them - when they've changed there, or once ours have been left alone long enough
         // for the owner to have what we did.
         bool effectsDue = last == null || !JsonNode.DeepEquals(last["fx"], u["fx"]);
@@ -829,6 +919,57 @@ public sealed class AreaUnits
         if (effectsDue && u["fx"] is JsonArray effects)
             MatchEffects(unit, effects);
         _applied[unit] = u;
+    }
+
+    // The unit standing on a cell here, by the position grid (culled ones are in it still) - our own player
+    // included whether the grid has it or not. None where nobody, or a thing, stands there.
+    private Instance StandingOn(Cell cell, Units.Grids grids)
+    {
+        Instance me = OurPlayer.Instance;
+        if (!me.IsNone && me.Exists && Units.CellOf(me) == cell)
+            return me;
+        Instance occupant = Instance.Of(Game.CallScript("ds_grid_get_ext", grids.Controller, grids.Positions, cell.X, cell.Y, -4));
+        if (occupant.IsNone || occupant.IsGone
+            || !Gm.ObjectIsAncestor(occupant.Get("object_index").AsInt, (int)GameObjectId.o_unit))
+            return default;
+        return occupant;
+    }
+
+    // Follower: a copy held off the owner's cell (ApplyUnit: a unit stands on it here) put there once the
+    // cell is free - we stepped off it, the unit on it was taken away or walked off. Its entry was applied
+    // when it was held, so nothing tells us again: the owner sends only what changes there. A copy we
+    // moved ourselves meanwhile keeps the roster's word waiting (its hold above).
+    private void RetryHeld()
+    {
+        if (_held.Count == 0 || Units.Current() is not { } grids)
+            return;
+        long now = Environment.TickCount64;
+        foreach (var (unit, entry) in _held.ToList())
+        {
+            if (unit.IsGone)
+            {
+                _held.Remove(unit);
+                continue;
+            }
+            if (!unit.Exists)
+                continue;   // (culled: back when it's on screen again)
+            var cell = new Cell(Int(entry["x"]), Int(entry["y"]));
+            if (Units.CellOf(unit) == cell)
+            {
+                _held.Remove(unit);
+                continue;
+            }
+            if (_movedByUs.TryGetValue(unit, out var moved) && now < moved.Until && moved.Cell != cell)
+                continue;
+            Instance standing = StandingOn(cell, grids);
+            if (!standing.IsNone && !standing.Equals(unit))
+                continue;
+            Units.Move(unit, cell, grids, unit.Get("is_poly_cell").AsBool);
+            Combat.MarkStrikes.Arrived(unit, cell);
+            UnitGrids.Register(unit, grids);
+            _held.Remove(unit);
+            _context.Log($"Unit {Int(entry["id"])} put where the owner has it ({cell}) once its cell was free here");
+        }
     }
 
     // Owner: the effects on a unit that ride the roster (RosterEffects), as [name, duration] pairs.
@@ -927,7 +1068,7 @@ public sealed class AreaUnits
     // there's none, the nearest within TwinReach cells (one that's wandered a step or two here meanwhile: made anew beside
     // it, the two stood side by side) - from a table of our unbound units made once a pass; or a new one.
     private const int TwinReach = 4;
-    private Instance Bind(int obj, Cell cell)
+    private Instance Bind(int obj, Cell cell, Units.Grids grids)
     {
         if (_unbound == null)
         {
@@ -966,9 +1107,48 @@ public sealed class AreaUnits
             _unbound[(obj, nearCell)].Remove(nearest);
             return nearest;
         }
-        Instance made = Units.Create(obj, cell);
+        Instance made = Units.Create(obj, FreeCellNear(cell, grids));
         RoomDefaults(made);
         return made;
+    }
+
+    // The cell a new copy is made on: the owner's, unless a unit stands on it here - ours above all (the
+    // owner took the cell before it knew we're there: made on it, the copy stood on our player, its
+    // position-grid entry overwriting ours). scr_enemy_create takes its cell whoever's on it, so a taken
+    // cell's copy is made on the nearest free one round it and held there (ApplyUnit's hold) until the
+    // cell is ours to take. Free: no unit of ours on it (culled ones count - still in the world), and no
+    // wall or thing (1000000 in the cleangrid).
+    private Cell FreeCellNear(Cell cell, Units.Grids grids)
+    {
+        if (!CellTaken(cell, grids))
+            return cell;
+        for (int radius = 1; radius <= 3; radius++)
+            for (int dx = -radius; dx <= radius; dx++)
+                for (int dy = -radius; dy <= radius; dy++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+                        continue;
+                    var candidate = new Cell(cell.X + dx, cell.Y + dy);
+                    if (!CellTaken(candidate, grids))
+                        return candidate;
+                }
+        return cell;
+    }
+
+    // Whether a unit stands on a cell here, or a wall or a thing does.
+    private bool CellTaken(Cell cell, Units.Grids grids)
+    {
+        Instance me = OurPlayer.Instance;
+        if (!me.IsNone && me.Exists && Units.CellOf(me) == cell)
+            return true;
+        if (Instances.All(GameObjectId.o_enemy, includeCulled: true).Any(u => !u.IsGone && Units.CellOf(u) == cell))
+            return true;
+        GmValue clean = UnitGrids.CleanGrid(grids);
+        return clean.Kind != GmKind.Real
+            || cell.X < 0 || cell.Y < 0
+            || cell.X >= Game.CallBuiltin("ds_grid_width", clean).AsInt
+            || cell.Y >= Game.CallBuiltin("ds_grid_height", clean).AsInt
+            || Game.CallBuiltin("ds_grid_get", clean, cell.X, cell.Y).AsReal == 1000000;
     }
 
     // What a unit placed in a room gets from the room's creation code, and one we make has never had - given the game's
@@ -1068,6 +1248,7 @@ public sealed class AreaUnits
         _applied.Remove(gone);
         _objectOf.Remove(gone);
         _poly.Remove(gone);
+        _held.Remove(gone);
     }
 
     // A unit's Explore window - the one the game opens on a Shift-hover's click (o_enemy's Mouse: its

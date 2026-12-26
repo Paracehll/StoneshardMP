@@ -85,6 +85,8 @@ public sealed class LootSync
     private readonly HashSet<string> _takenPending = new();
     private readonly Dictionary<Instance, long> _sentAt = new();
     private readonly Dictionary<Instance, Mark> _marks = new();
+    // Follower/owner: ground items whose data stayed broken even repaired (told once each, not every pass).
+    private readonly HashSet<Instance> _brokenLogged = new();
     // What never changes about an item, read once: whether it's persistent, whether it's static. (Each read of a culled
     // item walks the room's deactivated instances - thousands - and a static one is woken to be read: every few frames
     // for every item, that was most of a frame.)
@@ -109,6 +111,13 @@ public sealed class LootSync
                 _dropUntil = Environment.TickCount64 + DropWindowMs;
             return false;
         });
+        // A drop from our own pockets (user event 15 on an inventory item - worn or carried, by the log line or
+        // forced): the window opens here too (a forced drop may never reach that line), and the item's data is
+        // made whole first - worn gear can carry a dead nested entry in its data, which the game's drop clone
+        // (ds_map_clone, a JSON walk) cannot copy: the clone comes back undefined, the drop aborts and the item
+        // is simply gone.
+        foreach (string drop in new[] { "gml_Object_o_inv_slot_Other_25", "gml_Object_o_inv_weapon_slot_Other_25", "gml_Object_o_inv_consum_Other_25" })
+            context.OnCode(drop, before: (self, _) => { Dropping(self); return false; });
         // One of our arrows landing (o_arrow's user event 1 drops its ammo by its target with scr_loot_drop): far from
         // us - our drop all the same.
         context.OnCode("gml_Object_o_arrow_Other_11", before: (self, _) =>
@@ -152,6 +161,11 @@ public sealed class LootSync
                 continue;
             if (HasData(item))
                 continue;
+            if (RepairData(item) && HasData(item))
+            {
+                _context.Log($"{Gm.ObjectGetName(obj)} on the ground had a dead part in its item data: repaired rather than removed");
+                continue;
+            }
             _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data, or part of it was gone: removed rather than picked up");
             Destroy(item);
         }
@@ -217,6 +231,104 @@ public sealed class LootSync
         return true;
     }
 
+    // Takes the dead entries out of an item's data (a nested map or list marked in it but destroyed - equipping
+    // can leave one on worn gear: the clone a drop makes of the data, ds_map_clone's JSON walk, comes back
+    // undefined at one and the item is gone at the drop; a ground item with one is never synced (Entry waits
+    // for data that reads whole) and is taken away at the next pickup attempt (DropBroken) - either way it
+    // vanishes). Deleting the dead key/element (ds_map_delete/ds_list_delete leave a nested one as it is - a
+    // gone one's already gone) makes the data whole again; the entry's already lost in the game either way.
+    // Whether anything was taken out.
+    private static bool RepairData(Instance item)
+    {
+        if (item.IsGone || item.Get("data").AsDsMap is not { } data)
+            return false;
+        return RepairMap(data, new HashSet<(int Id, int Type)>());
+    }
+
+    private static bool RepairMap(DsMap map, HashSet<(int Id, int Type)> seen)
+    {
+        if (!map.Exists || !seen.Add((map.Id, 1)))
+            return false;
+        bool changed = false;
+        foreach (GmValue key in map.Keys)
+        {
+            GmValue value = map[key];
+            if (Game.CallBuiltin("ds_map_is_map", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool)
+                {
+                    Game.CallBuiltin("ds_map_delete", map.Id, key);
+                    changed = true;
+                }
+                else
+                    changed |= RepairMap(new DsMap(value.AsInt), seen);
+            }
+            else if (Game.CallBuiltin("ds_map_is_list", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool)
+                {
+                    Game.CallBuiltin("ds_map_delete", map.Id, key);
+                    changed = true;
+                }
+                else
+                    changed |= RepairList(new DsList(value.AsInt), seen);
+            }
+        }
+        return changed;
+    }
+
+    private static bool RepairList(DsList list, HashSet<(int Id, int Type)> seen)
+    {
+        if (!list.Exists || !seen.Add((list.Id, 2)))
+            return false;
+        bool changed = false;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            GmValue value = list[i];
+            if (Game.CallBuiltin("ds_list_is_map", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool)
+                {
+                    Game.CallBuiltin("ds_list_delete", list.Id, i);
+                    changed = true;
+                }
+                else
+                    changed |= RepairMap(new DsMap(value.AsInt), seen);
+            }
+            else if (Game.CallBuiltin("ds_list_is_list", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool)
+                {
+                    Game.CallBuiltin("ds_list_delete", list.Id, i);
+                    changed = true;
+                }
+                else
+                    changed |= RepairList(new DsList(value.AsInt), seen);
+            }
+        }
+        return changed;
+    }
+
+    // An inventory item dropping (user event 15): its data made whole before the game's drop clones it, and -
+    // for our own pockets' items - the drop window opened here as well as at the log line.
+    private void Dropping(Instance self)
+    {
+        if (self.IsNone)
+            return;
+        if (RepairData(self))
+            _context.Log($"Repaired {Gm.ObjectGetName(self.Get("object_index").AsInt)}'s item data (dead nested entries removed) as it dropped");
+        Instance inventory = Instances.All(GameObjectId.o_inventory).FirstOrDefault();
+        if (!inventory.IsNone && Instance.Of(self.Get("owner")).Persist().Equals(inventory.Persist()))
+            _dropUntil = Environment.TickCount64 + DropWindowMs;
+    }
+
+    // Ground data still broken even repaired: told once per item (Entry/FollowerStep would otherwise retry silently forever).
+    private void LogBroken(Instance item, string name)
+    {
+        if (_brokenLogged.Add(item))
+            _context.Log($"{name} on the ground has no usable item data even after repair: not synced");
+    }
+
     public void Clear()
     {
         _place = null;
@@ -238,6 +350,7 @@ public sealed class LootSync
         _takenPending.Clear();
         _sentAt.Clear();
         _marks.Clear();
+        _brokenLogged.Clear();
         _persistent.Clear();
         _static.Clear();
         _present.Clear();
@@ -468,9 +581,19 @@ public sealed class LootSync
     // instead of getting a second}.
     private JsonObject? Entry(GroundItem item)
     {
-        // Static loot has no saved state by design. Dynamic loot whose data isn't there yet waits for another pass.
+        // Static loot has no saved state by design. Dynamic loot whose data isn't there yet waits for another
+        // pass - unless it's a dead entry in it (worn gear dropped): repaired first, so it can go out at all
+        // instead of waiting forever.
         if (!Static(item) && !HasData(item.Instance))
-            return null;
+        {
+            if (RepairData(item.Instance) && HasData(item.Instance))
+                _context.Log($"Repaired {item.ObjectName}'s item data (dead nested entries removed)");
+            else
+            {
+                LogBroken(item.Instance, item.ObjectName);
+                return null;
+            }
+        }
         return new()
         {
             ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = ItemJson(item) ?? "", ["f"] = Flight(item),
@@ -723,8 +846,14 @@ public sealed class LootSync
                 }
                 continue;
             }
+            if (!HasData(id) && RepairData(id) && HasData(id))
+                _context.Log($"Repaired {item.ObjectName}'s item data (dead nested entries removed)");
             if (!HasData(id) || ItemJson(item) is not { } json)
+            {
+                if (!HasData(id))
+                    LogBroken(id, item.ObjectName);
                 continue;
+            }
             string token = $"{++_nextToken}_{_random.Next(1000000)}";
             drops.Add(new JsonObject { ["j"] = json, ["f"] = Flight(item), ["t"] = token });
             Set(id, Mark.Sent);

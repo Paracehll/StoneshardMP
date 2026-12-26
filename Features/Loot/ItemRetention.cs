@@ -71,23 +71,20 @@ public sealed class ItemRetention
         _retention = retention;
 
         // (The same signals LootSync reads for a drop of ours - the log line, the arrow, the butchering - plus
-        // the inventory slots' forced drop, which is how a death, a wound and a full bag drop things unheard.)
+        // the inventory items' drop itself (user event 15: Other_25 - Other_15 is user event 5, equipping,
+        // which is not a drop), which is how a death, a wound and a full bag drop things unheard.)
         Scripts.scr_actionsLogItem.Before(context, call =>
         {
             if (call.Args.Length > 0 && call.Args[0].AsString == "playerDropItems")
                 OpenWindow();
             return false;
         });
-        context.OnCode("gml_Object_o_inv_slot_Other_15", before: (_, _) =>
-        {
-            OpenWindow();
-            return false;
-        });
-        context.OnCode("gml_Object_o_inv_weapon_slot_Other_15", before: (_, _) =>
-        {
-            OpenWindow();
-            return false;
-        });
+        foreach (string drop in new[] { "gml_Object_o_inv_slot_Other_25", "gml_Object_o_inv_weapon_slot_Other_25", "gml_Object_o_inv_consum_Other_25" })
+            context.OnCode(drop, before: (_, _) =>
+            {
+                OpenWindow();
+                return false;
+            });
         // One of our arrows landing (its user event 1 drops its ammo by its target with scr_loot_drop).
         context.OnCode("gml_Object_o_arrow_Other_11", before: (self, _) =>
         {

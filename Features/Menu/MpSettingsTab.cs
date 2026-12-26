@@ -13,5 +13,10 @@ public sealed class MpSettingsTab : GameObject
 
     public MpSettingsTab(ModLocalization texts) : base("mp_tab", "o_settings_tab") => _texts = texts;
 
-    protected override void OnCreate(Instance self) => self.Set("text", _texts.Get("menu.mpTab"));
+    protected override void OnCreate(Instance self)
+    {
+        // (By the id, not the borrowed pointer - see Effect.OnCreate.)
+        Instance me = self.Persist();
+        me.Set("text", _texts.Get("menu.mpTab"));
+    }
 }

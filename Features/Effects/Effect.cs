@@ -10,10 +10,14 @@ public sealed class Effect : GameObject
 
     public Effect(EffectManager manager) : base("effect", "") => _manager = manager;
 
+    // (The writes go by the echo's id, not the pointer this event borrowed: the engine's variable setter, run
+    // through a just-made instance's own pointer, read what it isn't given yet - the crash at 0x0 - where the
+    // id's setter is the engine's own, and the one every write EffectManager makes to the echo already goes.)
     protected override void OnCreate(Instance self)
     {
-        self["image_speed"] = 0;
-        self["mp_life"] = 60;
+        Instance me = self.Persist();
+        me["image_speed"] = 0;
+        me["mp_life"] = 60;
     }
 
     // A lit echo is in the game's light pass by now (SetLight listed its id); out it goes as it's destroyed, or the

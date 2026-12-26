@@ -52,8 +52,14 @@ public sealed class SoundSync
         // The Examine Surroundings skill (o_trap_search): its alarm plays snd_skill_search with a plain
         // audio_play_sound - nothing scr_audio_play_at would hear - and its searching sweep (o_search_effect) is
         // EffectManager's to stream. The alarm runs in the examiner's game alone: the sound goes out from it, to be
-        // heard in the others' games from where the examiner stood.
-        context.OnCode("gml_Object_o_trap_search_Alarm_0", after: (search, _) => Examined(search));
+        // heard in the others' games from where the examiner stood. Before the alarm runs, not after: its last act
+        // is the search object's own destroy, and an after-hook found only the gone shell of it - no sound ever
+        // went out.
+        context.OnCode("gml_Object_o_trap_search_Alarm_0", before: (search, _) =>
+        {
+            Examined(search);
+            return false;                        // (the alarm runs as ever: the sound here, the sweep, the destroy)
+        });
         // A bow or sling drawn (the Taking Aim buff on our player): the loop starts in the game's animation events,
         // so the buff starting is what we see - the others get the loop from the stand-in.
         context.OnCode("gml_Object_o_b_taking_aim_Other_15", after: (buff, _) => AimStarted(buff));
@@ -112,11 +118,13 @@ public sealed class SoundSync
         _session.Send(new SoundPacket(sound.AsInt, Play, x, y));
     }
 
-    // Where a sound was made: its maker's place, as scr_audio_play_at plays it from.
+    // Where a sound was made: its maker's place, as scr_audio_play_at plays it from. (Kept first, as IsOursDeep: a
+    // script's self can be a handle that isn't an instance - read as one, the engine's variable accessor takes the
+    // game down; kept, it's none, and none is made from nowhere.)
     private static (float X, float Y) Where(Instance thing)
-        => thing.IsNone || !thing.Exists
-            ? (0, 0)
-            : ((float)thing.Get("x").AsReal, (float)thing.Get("y").AsReal);
+        => Handles.Kept(thing) is { IsNone: false, Exists: true } maker
+            ? ((float)maker.Get("x").AsReal, (float)maker.Get("y").AsReal)
+            : (0, 0);
 
     // A sound was picked from a list for the caller: ours to send if the caller is ours (the shout's "hey").
     private void Rolled(ScriptCall call)

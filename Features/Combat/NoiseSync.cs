@@ -49,6 +49,8 @@ public sealed class NoiseSync
 
         // Determine the source of the noise.
         Instance source = call.Args.Length > 3 && !call.Args[3].IsUndefined ? Handles.Owner(call.Args[3]) : call.Self;
+        // (Kept, as IsOursDeep: what a script lends as its self can be a handle that isn't an instance.)
+        source = Handles.Kept(source);
         bool isOurNoise = CombatSync.IsOursDeep(source);
         bool isEnemy = !source.IsNone && source.Exists && Gm.ObjectIsAncestor(source.Get("object_index").AsInt, (int)GameObjectId.o_enemy);
 

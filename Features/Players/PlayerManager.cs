@@ -210,6 +210,10 @@ public sealed class PlayerManager
     /// aren't in one (TalkSync): the coachman ride's range draws around us too, while we're the one talking.</summary>
     public Func<Instance?>? OurDialogue { get; set; }
 
+    /// <summary>For the caravan's travel (CaravanSync): the cell to draw its reach around for a player (by slot) -
+    /// while they arrange the travel or ride with it - or null if they aren't.</summary>
+    public Func<int, Cell?>? CaravanReach { get; set; }
+
     /// <summary>Whether a turn round is on (TurnRounds): nobody is pushed across a cell then - a round's turns are
     /// where everyone stands.</summary>
     public Func<bool> RoundActive { get; set; } = () => false;
@@ -679,7 +683,7 @@ public sealed class PlayerManager
             }
             // Ours: the other games see the reach around the talker (above); our own talk draws it here too -
             // around us, as OurDialogue has it (a listener's window is no talk of ours: no range then).
-            if (OurDialogue?.Invoke() is { } ours && CartRide.IsCoachman(ours)
+            if (OurDialogue?.Invoke() is { } ours && (CartRide.IsCoachman(ours) || CartTravel.IsVerrenCart(ours))
                 && OurPlayer.State() is { Visible: true } mine)
                 DrawReach(mine.CellX, mine.CellY);
         }
@@ -740,14 +744,21 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
     }
 
-    // The coachman ride's range (CartRide): a paid ride carries the players within CartRide.Reach cells of the
-    // rider's cell, and while someone here is talking to the coachman, that reach shows around them - whoever
-    // stands in the square when the talk turns to a paid ride rides along in the dark. The game's tile distance
-    // (Cell.DistanceTo) counts a diagonal as one step, so the reach is a square, not a circle. From the talk
-    // they're in (TalkSync): no word of its own on the wire.
+    // The carriage rides' range (CartRide, CartTravel, and the caravan's travel - CaravanSync): a ride carries the
+    // players within CartRide.Reach cells of the rider's cell, and while someone here is talking to the coachman or
+    // to Verren's cart, that reach shows around them - whoever stands in the square when the talk turns to a ride
+    // rides along in the dark. The caravan's travel has no talk of its own: its host's reach comes as their word of
+    // it (CaravanReach). The game's tile distance (Cell.DistanceTo) counts a diagonal as one step, so the reach is a
+    // square, not a circle.
     private void DrawRange(View view)
     {
-        if (TalkingDialogue?.Invoke(view.Player.Slot) is not { } npc || !CartRide.IsCoachman(npc)
+        if (CaravanReach?.Invoke(view.Player.Slot) is { } caravan)
+        {
+            DrawReach(caravan.X, caravan.Y);
+            return;
+        }
+        if (TalkingDialogue?.Invoke(view.Player.Slot) is not { } npc
+            || !(CartRide.IsCoachman(npc) || CartTravel.IsVerrenCart(npc))
             || view.Player.State is not { } state)
             return;
         DrawReach(state.CellX, state.CellY);

@@ -27,6 +27,35 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the caravan's travel left the client behind, with nothing to show it was coming.** The move was taken only
+  by players in the exact room the game keeps the caravan's tile under - a field's players stand in the field's own
+  room, not that one, so at the camp they were passed over and stayed where they stood. Now whoever is riding along
+  comes with the caravan whatever the camp's room reads, a room change of their own under way is waited out (the dark
+  kept till it's done, then the move made), and only without a ride's word is the old camp checked - by the tile and
+  the surface alone (the room no longer asked). And the travel is shown as it goes, as a coachman's paid ride is:
+  while the host's confirm window for it stands, the reach square shows around the host (who'd ride along), everyone
+  within it goes into the dark when the host rides ("<name> rides with the caravan..."), and the move brings them out
+  at the new camp - the reach re-drawn as the travel goes on, and the dark let go if the ride's word stops coming (a
+  crash, an ambush). CaravanRidePacket. Protocol 5014, so every player needs this version.
+- **Fixed: Verren's cart left the client behind** - riding his free cart (scr_move_to_settlement) moved only the
+  rider: the others in the place were told nothing they could take, and a ride begun while their own room change
+  was under way was refused by it and dropped. The ride is a carriage ride now, as a coachman's is (CartRide): the
+  rider tells the others it began with where they stand (CartTravelPacket grown by their cell), whoever is within
+  the ride's reach (CartRide.Reach) of them in the same place goes into the dark ("<name> is taking Verren's
+  cart..."), and when the ride is under way (CartTravelEndPacket) they make the same travel by the game's own fast
+  travel - held in the dark till our own room change is free, instead of refused and left behind. The reach shows
+  around whoever talks to the cart, as around the coachman. And the story's ride to Brynn - the world-map carriage
+  (type 3) the brewery dialogue starts, which no word took at all - rides the same way (CartRide). Protocol 5013.
+- **Fixed: enemies let out by a follower's own game stood there alone** - a deathstinger hive's hornets (its
+  copy's defenders) showed on the client that let them out, and nowhere else: the owner's hive never had
+  them, and no change ever took the client's away (only a full roster's tidy does). A unit our game lets out
+  on a copy is now told to the place's owner, which makes it there as the game makes its own; its roster
+  binds ours to it (AreaUnits). Protocol 5012, so every player needs this version.
+- **Fixed: after loading a save, a client's area music could stay the dungeon's** - the music controller
+  (re-made by the load, or carried over from the game before it) kept the last area's place type and its
+  music still playing into the open (the same missed room-entry update as the light actualize on landing).
+  On landing the controller is asked its room-start update again, with the stop an area change asks for, so
+  the area put in is the one heard (JoinManager).
 - **Fixed: moving a thing in a client's own windows (a backpack, a bag) could leave ghost cells where it had
   stood - occupied, nothing put in, moved or taken from them, and the sort would not clear them.** A thing
   picked up at a measure other than the one it was laid there at (its look settling after it was put in, as a

@@ -142,6 +142,8 @@ public static class PacketCodec
             SituationsPacket.PacketId => SituationsPacket.Read(ref reader),
             EntranceUnlockedPacket.PacketId => EntranceUnlockedPacket.Read(ref reader),
             CartTravelPacket.PacketId => CartTravelPacket.Read(ref reader),
+            CartTravelEndPacket.PacketId => CartTravelEndPacket.Read(ref reader),
+            CaravanRidePacket.PacketId => CaravanRidePacket.Read(ref reader),
             LuteNotePacket.PacketId => LuteNotePacket.Read(ref reader),
             MapFogPacket.PacketId => MapFogPacket.Read(ref reader),
             StuckArrowPacket.PacketId => StuckArrowPacket.Read(ref reader),
@@ -161,6 +163,7 @@ public static class PacketCodec
             AreaUnitsDeltaPacket.PacketId => AreaUnitsDeltaPacket.Read(ref reader),
             UnitsResyncPacket.PacketId => UnitsResyncPacket.Read(ref reader),
             OrePacket.PacketId => OrePacket.Read(ref reader),
+            SpawnUnitPacket.PacketId => SpawnUnitPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

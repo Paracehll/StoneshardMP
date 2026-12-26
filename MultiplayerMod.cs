@@ -72,6 +72,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
     private ShrineSync _shrines = null!;
+    private CartTravel _cartTravel = null!;
     private CartRide _cartRide = null!;
     private LuteSync _lute = null!;
     private SoundSync _sounds = null!;
@@ -215,13 +216,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // morale and sanity change on their own.
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
-        _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
+        _caravan = new CaravanSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
         // The caravan's prayer altars: the host keeps which of the three (human, elf, dwarf) are built, and each game
         // draws its own race's in the camp (a client asks the host for them).
         _shrines = new ShrineSync(context, _session, () => _join.InSharedWorld);
-        // Verren's cart: the players where it leaves ride along. A coachman's paid ride: the players around its
-        // rider ride along in the dark, and come out where it arrives.
-        new CartTravel(context, _session, () => _join.InSharedWorld);
+        // Verren's cart and the carriage rides: the players within reach of the rider ride along in the dark, and
+        // come out where it arrives.
+        _cartTravel = new CartTravel(context, _session, () => _join.InSharedWorld);
         _cartRide = new CartRide(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
@@ -406,6 +407,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _sounds.Clear();
         _caravan.Clear();
         _shrines.Clear();
+        _cartTravel.Clear();
         _cartRide.Clear();
         _merchants.Clear();
         _npcData.Clear();
@@ -470,6 +472,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
             Profiler.Measure(_context, "shrines", _shrines.Tick);
+            Profiler.Measure(_context, "cart travel", _cartTravel.Tick);
             Profiler.Measure(_context, "cart ride", _cartRide.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
             Profiler.Measure(_context, "sounds", _sounds.Tick);

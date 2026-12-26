@@ -99,7 +99,8 @@ public sealed class MpSettings
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
-    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. Changed in play, the
+    // new length is put on the things already lying there too, counted from each one's drop. The host's word
     // (ServerSettings): one rule for the session, wherever the drops are made.
     public NumberSetting ItemRetention { get; }
 
@@ -108,6 +109,11 @@ public sealed class MpSettings
     // and skip the effect's ticks. On by default - the fix for a bleed ticking away whole turns while the party
     // hurried somewhere - and the host's word (ServerSettings): the session's phases are everyone's.
     public ToggleSetting DotForcesTurns { get; }
+
+    // How long (in seconds) a player in a shared round may go without acting before the round's owner skips
+    // them (TurnRounds), so nobody holds a round up for good; 30, the default it always was. -1 never skips
+    // anyone - the round waits however long the player takes. The host's word (ServerSettings).
+    public NumberSetting TurnTimeout { get; }
 
     // How much of what players sense is shared (SenseSync), the host's word (ServerSettings): none; or partial - the
     // game's own "?" over an enemy only another player sees or hears. (ChoiceSetting saves by the option's text, so a
@@ -216,8 +222,9 @@ public sealed class MpSettings
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
-        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
+        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 60, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
         // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
@@ -266,6 +273,7 @@ public sealed class MpSettings
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
+        _byKey["turnTimeout"] = TurnTimeout;
         _byKey["dayLength"] = DayLength;
         _byKey["statusLength"] = StatusLength;
         _byKey["turnMultiplier"] = TurnMultiplier;

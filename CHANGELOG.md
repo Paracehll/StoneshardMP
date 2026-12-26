@@ -27,6 +27,44 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Changed: "Player item retention" now re-applies to things already on the ground when it's changed.** Until
+  now the length was stamped on a thing only as it fell, so shortening the rule left what's lying there to the
+  old, longer turn (and lengthening it, or turning clearing back on, never reached it at all - turning it off
+  in play left the old turn clearing all the same). Each marked thing now also carries the turn it fell (or
+  last came back to the ground), and a change of the rule re-stamps the ones lying where the change is made
+  from that turn - the new length over the same drop, so a thing already older than the new length goes at
+  the next turn, and one the longer length saves goes at its drop plus the new length; -1 takes every timer
+  off, in the watch here as in the saved state. A place entered after the change takes the new length at its
+  load the same way, off the drop turn in its saved state, so where a thing lies doesn't matter: the rule as
+  it stands is the one it goes by (ItemRetention). No protocol change: the drop turn rides the item's own
+  data, which the loot sync already carries, and every game re-stamps by the host's rule where it runs the
+  place.
+- **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
+  empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
+  pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up
+  second - so a thing whose measure had changed since it was laid there (a sync-made thing's look settling after it
+  was put in, a stack re-sprited since) untold only its smaller rectangle, and the rest of where it had stood kept
+  reading as it. The pockets' and windows' periodic putting-right caught that within a tenth of a second
+  (RepairPockets), but in the breath before it the cells blocked: nothing could be laid in them, and a thing
+  dropped over them was refused. The game's own untelling (scr_item_cells_update) now gives up every cell of the
+  thing's container still reading as it, whatever measure it was told at - as the mod's own moves already gave them
+  up (ClearItemCells) - so the cells read empty the same breath the thing leaves them, wherever it was moving.
+- **Fixed: an enemy appearing could leave a ghost cell - blocked, shot-stopping, with nobody on it - and enemies
+  could stand on a client's cell.** A unit the mod makes or binds where it already stands was in the room's grids
+  at most in one of them: `scr_enemy_create` writes the position grid only, a stand-in's making neither, and
+  `Units.Move` writes both only for a unit moving - so a fresh copy's cell read free to pathing here (walked onto,
+  drawn through) and a client's stand-in's cell read free on the owner's screen (its units walked onto it, and
+  the roster then had the enemy on the client's cell, held off it on the client's screen: out of step either
+  way). A copy bound for a cell our player stands on was made on that very cell, overwriting the player in the
+  position grid. Units made, bound, spawned and settled are now registered in both grids at the cell they stand
+  on (UnitGrids: a follower's copies and the owner's spawn told of one, a player's stand-in and a summon's
+  proxy), a copy for a taken cell is made on the nearest free cell round it until the cell is free, and
+  GridRepair also puts the position grid right - a cell naming a unit that isn't there is cleared, and its
+  held cells are now only the cells a unit stands on (its reserved cell, the one it physically walks on, a big
+  one's footprint), not every cell beside a unit: a ghost one step behind a standing enemy was protected by
+  those neighbours until the enemy walked onto it again or away. A player moved by another's spell now moves
+  with `scr_change_coordinat` like the game's own swap (the `scr_invisible_teleport` it used touched neither
+  grid, leaving the cell it left naming the player).
 - **Fixed: a client could enter a different dungeon than the host through the same entrance.** A dungeon's floor seeds
   and levels live on its world-map tile, and the client took the host's copy of a tile only when it wasn't standing on
   it - or when it had no dungeon of its own there at all. Standing at the dungeon's door it already had its dungeon map

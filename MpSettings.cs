@@ -92,14 +92,6 @@ public sealed class MpSettings
     // A local look like the other two: off, and no icon instances are made for the frames at all.
     public ToggleSetting ShowPlayerSkillCooldowns { get; }
 
-    // Whether the ground loot's owner packets (LootSync: its snapshots of, and changes to, the loot sent to
-    // the followers) have their wire body - JSON document, gzip, packet layout - built on a worker thread
-    // off the game's (Net\Worker's ItemWorker), the game's thread only capturing the loot's state and
-    // sending what comes back. Off: built right on the game's thread, as it always was. A local performance
-    // option - what one screen spends its own CPU on is its own's to choose, and the packets sent are the
-    // same either way. On by default.
-    public ToggleSetting ItemWorker { get; }
-
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
@@ -235,7 +227,6 @@ public sealed class MpSettings
             defaultIndex: 2, texts.Get("showPlayerSkills.tooltip"));
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
-        ItemWorker = settings.Toggle("itemWorker", texts.Get("itemWorker"), true, texts.Get("itemWorker.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
@@ -286,7 +277,6 @@ public sealed class MpSettings
         _byKey["showPlayerSkills"] = ShowPlayerSkills;
         _byKey["showPlayerStatusEffects"] = ShowPlayerStatusEffects;
         _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
-        _byKey["itemWorker"] = ItemWorker;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;

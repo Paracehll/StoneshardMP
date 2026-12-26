@@ -41,7 +41,6 @@ using StoneshardMP.Features.Sounds;
 using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
-using StoneshardMP.Net.Worker;
 
 namespace StoneshardMP;
 
@@ -53,7 +52,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
 {
     private ModContext _context = null!;
     private Session _session = null!;
-    private ItemWorker _worker = null!;
     private PlayerManager _players = null!;
     private PartyFrames _party = null!;
     private EffectManager _effects = null!;
@@ -131,10 +129,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
-        // The one worker thread for the pure-CPU half of what the syncs send (Net\Worker): the game's thread
-        // captures state into a job, the worker builds the packet's wire body, the game's thread applies and
-        // sends it. Its first user is the ground loot's owner packets (LootSync).
-        _worker = new ItemWorker();
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
         // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
@@ -206,12 +200,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
-        // (A screen of the mod's own where the game's HUD is - the game's one asks scr_is_cutscene every
-        // frame, and its compiled body's variable read faulted in the engine once: crash #4; HudShowing
-        // reads the same marks through guarded builtins. PartyFrames hangs on one of its own; a layer's
-        // screens draw in the order they were made, as the elements did on the game's one.)
-        context.UI.When(CutsceneGuard.HudShowing, UILayer.Hud)
-            .Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock - unless the host's rule keeps
@@ -278,9 +267,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _join = new JoinManager(context, _session, PlayerName, _slots);
         // One world for everyone in it: areas built alike, what's in them shared, the host's weather.
         _world = new WorldSync(context, _session, _join, _ownership);
-        // A dungeon floor's rebuild traced - what each game builds its floors from, and says of as it does
-        // (DungeonTrace; the world sync's own save-sendings are said of in WorldSync and SharedWorld).
-        new DungeonTrace(context);
         // A room change the game refused (another still under way) leaves the next arrival's placement set:
         // watched, and put back before anything spends it.
         _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
@@ -297,10 +283,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The fog of the room we're in written into the save data too (the game only writes it as a room ends, and
         // never calls that): a client rejoining keeps what it explored.
         new RoomFogSave(context);
-        // Live ground loot where players are together: the place's owner's is the real one. Its packets' wire
-        // half is built off the game's thread unless the local "Build loot packets off-thread" says otherwise.
-        _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld, _worker,
-            () => settings.ItemWorker.Value);
+        // Live ground loot where players are together: the place's owner's is the real one.
+        _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld);
         // A player's dropped things kept how long the host's "Player item retention" says, spared the game's
         // wipe of dropped loot where a place respawns it, each cleared as its own turns run out - the place's
         // owner's watch (ItemRetention).
@@ -373,7 +357,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("ores", () => _ores.DevSummary),
                 ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
-                ("item worker", () => _worker.Summary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
                 ("npc simulation", () => _npcSimulation.DevSummary),
@@ -407,7 +390,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     public void Unload()
     {
         _session.Stop("");
-        _worker.Stop();
         _players.Clear();
         _party.Clear();
         _effects.Clear();
@@ -471,9 +453,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
-        // (The item worker's finished builds - a loot packet's wire body, built off the game's thread -
-        // applied and sent; the game's thread's half of Net\Worker.)
-        Profiler.Measure(_context, "item worker", () => _worker.Drain(_loot.ApplyLoot));
         // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
         _serverRules.Tick();
         if (Game.Running)

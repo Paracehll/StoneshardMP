@@ -417,10 +417,15 @@ public sealed class WorldSync
     {
         // In the host's world now: ask for everything it has - once, as we come into it (not again at each room change: the
         // game's between rooms for a moment then - and a copy of everything again brought back the host's older copies of
-        // the places we'd just been in). Our own world's data - the locations and tiles of the world we played alone - is
-        // emptied first: its word for a cell reads otherwise than the host's (a tile of ours is a different location in our
-        // world than in theirs), and a crossing that reads it loads the wrong place - a client crossing a tavern's floors
-        // landed in the pine forest their own world had on the cell. (Our own save file keeps our world for our return.)
+        // the places we'd just been in). The tiles of the world we played alone are emptied first: their word for a cell
+        // reads otherwise than the host's (a tile of ours is a different location in our world than in theirs), and a
+        // crossing that reads it loads the wrong place - a client crossing a tavern's floors landed in the pine forest
+        // their own world had on the cell. The locations aren't: the save we were let in with is the host's world's own
+        // (JoinSave.BuildSave), its states the host's as it stood - emptying them here left us stateless for every floor
+        // but what its copy trickles back (a floor's word refused while we stand in it, LocationStore; words dropped
+        // between rooms; floors entered before their word arrives), and a floor entered stateless opens its rebuild gate
+        // (flag 1's default with no preset data) - foes afresh on a floor the party cleared, ours to the owner's roster
+        // from there, and saved over when we leave. (Our own save file keeps our world for our return.)
         if (!_join.ClientInWorld)
             _wasInWorld = false;
         else if (Gm.InGame && !_wasInWorld)
@@ -428,11 +433,10 @@ public sealed class WorldSync
             _wasInWorld = true;
             // (Tile words held from the world we just left are another world's: dropped.)
             _pendingTiles.Clear();
-            foreach (string map in new[] { "locationsRoomsDataMap", "globalmapLocationsDataMap" })
-                if (Game.Global[map].AsDsMap is { Exists: true } world)
-                    Game.CallBuiltin("ds_map_clear", world);
+            if (Game.Global["globalmapLocationsDataMap"].AsDsMap is { Exists: true } tiles)
+                Game.CallBuiltin("ds_map_clear", tiles);
             _session.Send(new WorldDataPacket(WorldData.CopyRequest, SharedWorld.WorldSeed(), Array.Empty<byte>()), to: 0);
-            _context.Log("In the host's world: our own world's data cleared, asking for its copy of the world");
+            _context.Log("In the host's world: our own world's tiles cleared, the location states we loaded with kept - asking for its copy of the world");
         }
     }
 

@@ -14,14 +14,17 @@ namespace StoneshardMP.Features.Combat;
 // players in the world now - or 1 manual, the lengths as they stand), how much of what players sense is
 // shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), whether a bed only
 // takes the host's sleep ("Only the host can sleep"), how much of a settlement's folk is simulated at
-// once ("NPC simulation": 0.1-1.0, 1.0 all of them - the game's own way), and how long (in seconds) a
-// player in a shared round may go without acting before they're skipped (-1: never; "Turn timeout").
+// once ("NPC simulation": 0.1-1.0, 1.0 all of them - the game's own way), how long (in seconds) a
+// player in a shared round may go without acting before they're skipped (-1: never; "Turn timeout"), and how
+// long (in days) places take to respawn (-1: the game's own tables - a settlement 3 hours, a point of interest
+// 4 to 28 days by how wild it stands; N every place the game respawns taking N days, 0 respawning it the
+// moment it's entered again; "POI update time").
 // All are the server's to
 // set, so every game runs them as the host has them; the host sends this when a setting changes and to each
 // player as they join (ServerSettings).
 public readonly record struct HostSettingsPacket(int AllowTeamkill,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
-    int TurnMultiplier, int SharedIntel, bool HostOnlySleep, float NpcSimulation, int TurnTimeout) : IPacket
+    int TurnMultiplier, int SharedIntel, bool HostOnlySleep, float NpcSimulation, int TurnTimeout, int PoiUpdateTime) : IPacket
 {
     public const byte PacketId = 83;
 
@@ -40,6 +43,7 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         writer.Write(HostOnlySleep);
         writer.Write(NpcSimulation);
         writer.Write(TurnTimeout);
+        writer.Write(PoiUpdateTime);
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
@@ -53,5 +57,6 @@ public readonly record struct HostSettingsPacket(int AllowTeamkill,
         SharedIntel: reader.ReadInt32(),
         HostOnlySleep: reader.ReadBoolean(),
         NpcSimulation: reader.ReadSingle(),
-        TurnTimeout: reader.ReadInt32());
+        TurnTimeout: reader.ReadInt32(),
+        PoiUpdateTime: reader.ReadInt32());
 }

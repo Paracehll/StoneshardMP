@@ -191,8 +191,6 @@
   "serverSide": "[Server Side]",
   "itemRetention": "Player item retention",
   "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included. Changing it puts the new length on things already lying there too, counted from when each fell.",
-  "itemWorker": "Build loot packets off-thread",
-  "itemWorker.tooltip": "On (default), the ground loot's packets from the place's owner - their JSON, their gzip, their packet body - are built on a worker thread, the game's thread only capturing the loot and sending what comes back. Off: built on the game's thread, as it always was. The packets sent are the same either way.",
   "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
   "dotForcesTurns": "Status effects force turns",
   "dayLength": "Day length",

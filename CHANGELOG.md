@@ -27,6 +27,45 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a road ambush at the caravan camp killed the camp's people for everyone.** The wilds' ambush ("Ambush!")
+  is a trigger the room's generation leaves on a road (o_ambush_trigger, from a roll of the tile's AmbushChance),
+  which lets a brigand group out around the player who walks onto it. The trigger stands in every game - a place is
+  built alike everywhere - but each game's fires on its own player and lets its own group out: a follower's brigands
+  were units the owner never had, fighting on their own till the roster took them away - and the caravan camp's
+  people being each game's own (AreaUnits), those bandits beat a follower's own copies of Verren's people to death
+  at the camp, whose dying the caravan's shared state carries to everyone (scr_caravanFollowerRemove on their
+  Destroy) - the whole caravan's people gone for all, from a fight only one game saw. And with every game rolling
+  its own ambush chance at every build of the room, the ambushes multiplied with the party. The ambush is the place
+  owner's fight now, as every other: a follower's trigger cries the ambush and stops their player, and asks the
+  owner to let the group out around their stand-in - the owner's units, streamed back to the follower with the rest;
+  the owner's own trigger fires as the game lets it. Protocol 5001: mixed versions refuse each other.
+- **Fixed: the coachman ride's reach showed around everyone but the one talking to the coachman.** The reach drew
+  from the talk each other player was in, so the talker's own game - the one where the ride gets paid - never saw
+  it. It draws around us too now, from our own conversation (a trade with him or a listener's window draws none:
+  no ride being arranged by those).
+- **Fixed: a trade window whose trader was gone stopped the game** ("Unable to find instance for object index
+  123807", in scr_is_buying). The window's refresh takes its trader's buy rules with no instance_exists to ask
+  first, and the roster's word, a death or the floor's end can take the trader while the window stands - the
+  vanilla close never had a trader already gone to read. Such a window closes itself now (the game's own way,
+  with a word in the log), and its close skips the two reads of a trader that isn't there - the buy rules and
+  the stock save-back.
+- **Fixed: Mannshire's smith stopped the game at his work** ("Unable to find instance for object index -4"). His
+  work routine turns him to where his work stands without asking whether it's there, and an NPC without its
+  room's setup - a copy made for another player's game, or one a room built anew left behind - has none: his work
+  is the game's own -4 "none", and reading a place off that stopped the turn. The smith and his son now work
+  where they stand: their work, their second spot and - when no door of theirs is here to be sent to - their
+  turning target are themselves.
+- **The statuses' length follows the party again, the day's length's way** - "Turn multiplier" automatic, both
+  lengths are the count of players in the world now (with three, x3: a 1440-turn blessing lasts 4320 turns), the
+  players written into the "Status length" setting itself as the session's size moves, what the slider held kept
+  for Manual and given back when the multiplier is turned off or the session is over - and out to every screen
+  with the host's word, as the day's length travels. Where the party's coming and going once made every status on
+  every screen double, the word the rule stretches with is read at the tick alone now, and the tick that rescales
+  what's on is the one that moves it - one atomic step, so a status made the frame a player joins is stretched by
+  the old word and rescaled by the share to the new, once, never both (the whole rule again over what it had
+  already stretched was the doubling in flight). And a refresh that remakes what's on with the turns it already
+  has (scr_effect_update passing its own current duration) is told from a fresh application now, as the making and
+  the extending already were - the last path a remaining turn count could take the whole rule again.
 - **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
   "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
   transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell

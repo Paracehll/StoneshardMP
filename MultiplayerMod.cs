@@ -56,6 +56,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private EffectManager _effects = null!;
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
+    private AmbushSync _ambush = null!;
     private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
@@ -118,6 +119,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // session's and joining's statuses, the death screen, the party frames and turn order, and the sleep's black screen).
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
+        new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
@@ -153,6 +155,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        // The wilds' road ambush: one fight, the place owner's - a follower's trigger asks rather than spawns.
+        _ambush = new AmbushSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
         // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
         // or hear but someone else does gets the game's own "?" over it (or shows plainly, "Shared intel" full),
         // and another player out of our vision always has one (Vision\SenseSync).
@@ -225,7 +229,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
             () => _serverRules.DayLength, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
-        // over their own as the host's "Status length" says, stretched or shrunk again when it changes in play.
+        // over their own as the host's "Status length" says - the players now, when the multiplier is automatic -
+        // stretched or shrunk again when it changes in play.
         _statusLength = new StatusLength(context, () => _serverRules.StatusLength);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
@@ -309,6 +314,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Features = new (string, Func<string>)[]
             {
                 ("units", () => _areaUnits.DevSummary),
+                ("ambushes", () => _ambush.DevSummary),
                 ("placeables", () => _placeables.DevSummary),
                 ("ground effects", () => _groundEffects.DevSummary),
                 ("bombs", () => _bombs.DevSummary),

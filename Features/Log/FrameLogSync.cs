@@ -136,6 +136,18 @@ public sealed class FrameLogSync
         bool hadCombine = !combine.IsUndefined;
         if (hadCombine)
             Game.Global["actionsLogCombine"] = false;
+        // (Each line the log takes also takes a slot in its animation queue - the game's "delay logs", on by
+        // default. The lines thrown away below are deleted without the game's own bookkeeping, so the queue is
+        // put back with the rest: left counting them, it runs past the list's start, and the log's draw reads
+        // past it and errors indexing what isn't there.)
+        Instance log = ActionLog();
+        GmValue? queue = null;
+        if (!log.IsNone && log.Exists)
+        {
+            GmValue read = log.Get("queue");
+            if (!read.IsUndefined)
+                queue = read;
+        }
         int marker = -1;
         try
         {
@@ -152,6 +164,8 @@ public sealed class FrameLogSync
                 if (marker < messages.Count)
                     Game.CallScript("scr_actionsLogDeleteMessage", default, marker);
             }
+            if (queue is { } putBack && log.Exists)
+                log["queue"] = putBack;
             if (hadCombine)
                 Game.Global["actionsLogCombine"] = combine;
             if (!last.IsUndefined)
@@ -161,12 +175,16 @@ public sealed class FrameLogSync
         }
     }
 
-    private static DsList? ActionLogMessages()
+    // The log (none: there is none).
+    private static Instance ActionLog()
     {
         int obj = Gm.AssetGetIndex("o_actionsLog");
-        if (obj < 0)
-            return null;
-        Instance log = Instances.All(obj).FirstOrDefault();
+        return obj < 0 ? default : Instances.All(obj).FirstOrDefault();
+    }
+
+    private static DsList? ActionLogMessages()
+    {
+        Instance log = ActionLog();
         if (log.IsNone || !log.Exists)
             return null;
         DsList? messages = log.Get("messagesList").AsDsList;

@@ -78,6 +78,95 @@ public sealed class PlayerManager
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
 
+    // Whether attacking another player is on offer: the teamkill rule's top level on, and the game's attack-select
+    // mode held (MayAttackPlayers below) - CombatSync gates the attack behind it, and Draw and PlayerCursor read
+    // the same to show a stand-in as attackable.
+    private readonly Func<bool> _allowTeamkill;
+    // The colour that offer wears - the stand-in's attack highlight (Draw) and the attack cursor over them
+    // (PlayerCursor): the "attackPlayerColor" setting's (the wiring hands it over as the game's drawing reads
+    // colours), the game's own attack red by default.
+    private readonly Func<int> _attackPlayerColor;
+    // The colour a merely-hovered stand-in wears (Draw, while teamkill keeps them unharmed): the "hoverPlayerColor"
+    // setting's, white by default - who's who at a glance.
+    private readonly Func<int> _hoverPlayerColor;
+    private readonly Func<NameplateMode> _nameplateMode;
+    private readonly Func<double> _nameplateSize;
+    private readonly Func<int> _nameplateColor;
+    private readonly Func<double> _nameplateAlpha;
+    private readonly Func<double> _nameplateOffsetX;
+    private readonly Func<double> _nameplateOffsetY;
+    private readonly Player _object;
+    private readonly NameplateLayer _layer;
+    // (The game's speech cloud sprite, looked up once.)
+    private int _cloud = -1;
+    private readonly Dictionary<int, View> _views = new();
+    private RemotePlayer? _mirror;
+    private int _frame;
+    private string _sentLook = "";
+    private string _sentProfile = "";
+    private bool _wasInGame;
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
+    // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
+    private string? _place;
+    private long _enteredAt;
+    private bool _steppedAsideLog;
+    // (A newcomer's stand-in made on the cell we're standing on: who, and how long we keep trying to step aside
+    // for them.)
+    private RemotePlayer? _pushedFor;
+    private long _pushUntil;
+
+    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
+        Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<int> hoverPlayerColor, Func<NameplateMode> nameplateMode,
+        Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX,
+        Func<double> nameplateOffsetY)
+    {
+        _context = context;
+        _session = session;
+        _showNames = showNames;
+        _inSharedWorld = inSharedWorld;
+        _allowTeamkill = allowTeamkill;
+        _attackPlayerColor = attackPlayerColor;
+        _hoverPlayerColor = hoverPlayerColor;
+        _nameplateMode = nameplateMode;
+        _nameplateSize = nameplateSize;
+        _nameplateColor = nameplateColor;
+        _nameplateAlpha = nameplateAlpha;
+        _nameplateOffsetX = nameplateOffsetX;
+        _nameplateOffsetY = nameplateOffsetY;
+        _object = new Player(this);
+        context.Objects.Add(_object);
+        _layer = new NameplateLayer(this);
+        context.Objects.Add(_layer);
+        session.On<StatePacket>( (from, r) =>
+        {
+            from.State = r.State;
+            from.StateAt = Environment.TickCount64;
+        });
+        session.On<LookPacket>( (from, r) =>
+        {
+            from.Look = r.Json;
+            from.LookVersion++;
+        });
+        session.On<ProfilePacket>( (from, r) => from.Profile = PlayerProfile.Parse(r.Values));
+        // (A newcomer gets our look at once; a player who's gone takes their object.)
+        session.PlayerJoined += _ => { _sentLook = ""; _sentProfile = ""; };
+        session.PlayerLeft += player => Forget(player.Slot);
+    }
+
+    /// <summary>The object other players' units are (o_stoneshardmp__player; -1 before the game has it).</summary>
+    public int ObjectIndex => _object.Index;
+
+    /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
+    public string ObjectName => _object.ObjectName;
+
+    // Whether attacking another player is on offer right now: the teamkill rule's top level on, and the game's
+    // attack-select mode held - global.attack_mode_on, the ATTACK_MODE key (Ctrl by default) or the aggressive
+    // stance. CombatSync gates the attack behind this, Draw shows a stand-in as attackable by it, and PlayerCursor
+    // lets the game's attack cursor onto them by it.
+    internal bool MayAttackPlayers => _allowTeamkill() && Game.Global["attack_mode_on"].AsBool;
+
     // The colour that offer wears (the "attackPlayerColor" setting's).
     internal int AttackPlayerColor => _attackPlayerColor();
 
@@ -95,6 +184,10 @@ public sealed class PlayerManager
     /// <summary>What a player (by slot) is in conversation with here - a talk, not a trade - or null if they aren't
     /// (TalkSync): the coachman ride's range draws around whoever's talking to the coachman.</summary>
     public Func<int, Instance?>? TalkingDialogue { get; set; }
+
+    /// <summary>What our own conversation is with - a talk, not a trade, and not a listener's window - or null if we
+    /// aren't in one (TalkSync): the coachman ride's range draws around us too, while we're the one talking.</summary>
+    public Func<Instance?>? OurDialogue { get; set; }
 
     /// <summary>Whether we run the place we're in (AreaOwnership): our units are the real ones, ours to move off a cell
     /// another player's on.</summary>
@@ -165,6 +258,7 @@ public sealed class PlayerManager
                     _sentLook = look;
                     _session.Send(new LookPacket(look));
                     if (_mirror != null)
+                    {
                         _mirror.Look = look;
                         _mirror.LookVersion++;
                     }
@@ -554,6 +648,11 @@ public sealed class PlayerManager
                 }
                 catch (Exception e) { _logOnce("nameplates", e); }
             }
+            // Ours: the other games see the reach around the talker (above); our own talk draws it here too -
+            // around us, as OurDialogue has it (a listener's window is no talk of ours: no range then).
+            if (OurDialogue?.Invoke() is { } ours && CartRide.IsCoachman(ours)
+                && OurPlayer.State() is { Visible: true } mine)
+                DrawReach(mine.CellX, mine.CellY);
         }
         catch (Exception e) { _logOnce("nameplates", e); }
     }
@@ -622,8 +721,13 @@ public sealed class PlayerManager
         if (TalkingDialogue?.Invoke(view.Player.Slot) is not { } npc || !CartRide.IsCoachman(npc)
             || view.Player.State is not { } state)
             return;
-        double x1 = (state.CellX - CartRide.Reach) * Cell.Size, y1 = (state.CellY - CartRide.Reach) * Cell.Size;
-        double x2 = (state.CellX + CartRide.Reach + 1) * Cell.Size, y2 = (state.CellY + CartRide.Reach + 1) * Cell.Size;
+        DrawReach(state.CellX, state.CellY);
+    }
+
+    private void DrawReach(int cellX, int cellY)
+    {
+        double x1 = (cellX - CartRide.Reach) * Cell.Size, y1 = (cellY - CartRide.Reach) * Cell.Size;
+        double x2 = (cellX + CartRide.Reach + 1) * Cell.Size, y2 = (cellY + CartRide.Reach + 1) * Cell.Size;
         // (The draw state is the game's while this layer draws: the rectangles set it - put it back.)
         double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
         int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;

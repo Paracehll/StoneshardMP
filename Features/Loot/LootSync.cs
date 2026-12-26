@@ -313,13 +313,66 @@ public sealed class LootSync
     private static JsonNode? Flight(GroundItem item) => item.Flight is { } flight ? JsonNode.Parse(flight.ToJson()) : null;
 
     // Loot made from its saved state (another game's): where it lay, then put back in the air if it was in a throw.
+    // Not GroundItems.Create: that makes the item, then destroys the saved map it worked from - and the saved map
+    // (JSON decoded) owns the item data's structures, the game's save-set script having cloned the item data
+    // shallowly into the item, the maps and lists inside staying the saved map's. Destroying the saved map took
+    // them along: the item kept a data map whose insides were gone, and picking it up crashed the game in
+    // scr_inv_atr, copying that data into the inventory's item (read there unguarded). So the saved map's hold is
+    // cut before it goes: the key deleted - the game's delete leaves a nested one alive - the structures emptied
+    // out of the original, which the item's clone holds now, and the emptied original freed, nothing shared lost.
     private static GroundItem? Create(string? json, JsonNode? flight)
     {
-        if (json is not { Length: > 0 } || GroundItems.Create(json) is not { } item)
+        if (json is not { Length: > 0 } || DsMap.FromJson(json) is not { } saved)
             return null;
-        if (flight != null && ItemFlight.FromJson(flight.ToJsonString()) is { } arc)
-            item.Fly(arc);
-        return item;
+        try
+        {
+            Instance made = Instance.Of(Game.CallScript("scr_locationRoomEntityLootInstanceCreate", default, saved.Id));
+            if (made.IsNone || !made.Exists)
+                return null;
+            Game.CallScript("scr_locationRoomEntityLootSaveDataSet", default, made, saved.Id);
+            if (saved.GetMap("dataMap") is { } original)
+            {
+                Game.CallBuiltin("ds_map_delete", saved.Id, "dataMap");
+                foreach (GmValue key in original.Keys)
+                    Game.CallBuiltin("ds_map_delete", original.Id, key);
+                original.Destroy();
+            }
+            GroundItem item = new(made);
+            if (flight != null && ItemFlight.FromJson(flight.ToJsonString()) is { } arc)
+                item.Fly(arc);
+            return item;
+        }
+        finally
+        {
+            saved.Destroy();
+        }
+    }
+
+    // An item's saved state as JSON - GroundItem.ToJson, kept from taking the item's own data apart: the save
+    // script hands the saved map a shallow clone of the item data, the structures inside staying the item's, and
+    // destroying the saved map would take them with it - the item's data broken from then on, its next pickup
+    // crashing the game the same way. So the clone is cut out of the saved map first: emptied key by key and
+    // freed, the item's data holding the structures, and the saved map - nothing of the item's in it any more -
+    // destroyed as it was.
+    private static string? ItemJson(GroundItem item)
+    {
+        if (item.Save() is not { } saved)
+            return null;
+        try
+        {
+            return saved.ToJson();
+        }
+        finally
+        {
+            if (saved.GetMap("dataMap") is { } clone)
+            {
+                Game.CallBuiltin("ds_map_delete", saved.Id, "dataMap");
+                foreach (GmValue key in clone.Keys)
+                    Game.CallBuiltin("ds_map_delete", clone.Id, key);
+                clone.Destroy();
+            }
+            saved.Destroy();
+        }
     }
 
     private bool Has(Instance item, Mark mark) => _marks.TryGetValue(item, out Mark marks) && (marks & mark) != 0;
@@ -369,7 +422,7 @@ public sealed class LootSync
             return null;
         return new()
         {
-            ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = item.ToJson() ?? "", ["f"] = Flight(item),
+            ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = ItemJson(item) ?? "", ["f"] = Flight(item),
             ["t"] = _tokenOf.GetValueOrDefault(item.Instance, ""),
         };
     }
@@ -619,7 +672,7 @@ public sealed class LootSync
                 }
                 continue;
             }
-            if (!HasData(id) || item.ToJson() is not { } json)
+            if (!HasData(id) || ItemJson(item) is not { } json)
                 continue;
             string token = $"{++_nextToken}_{_random.Next(1000000)}";
             drops.Add(new JsonObject { ["j"] = json, ["f"] = Flight(item), ["t"] = token });

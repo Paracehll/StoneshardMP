@@ -54,7 +54,17 @@ internal static class ContractData
             }
             contract.AssignFrom(source);
             if (list == 1)
+            {
                 Journal(index, contract, wasTaken, full);
+                // (No longer active here - turned in, failed or expired by the other game: scr_contract_delete took
+                // it off the giver's contract list there, and ours kept it. The dialogue reads that list: a turned-in
+                // contract still on it offered itself again (its terms, its dungeon to go clear) as if never taken -
+                // the giver's next talk filled the list again only at its next rebuild (its alarm), maybe after this
+                // talk. Removed here as the game removes it there; a giver not here is rebuilt without it anyway
+                // (inactive contracts are not put back on the list).)
+                if (!IsTrue(contract["isActive"]))
+                    RemoveFromGiver(index, contract);
+            }
             return contract.ToJson();
         }
         finally
@@ -145,6 +155,26 @@ internal static class ContractData
             }
         }
         return line;
+    }
+
+    // (A handed-out contract off its giver's contract list here (scr_contract_delete's own removal, on the list the
+    // dialogue reads): every instance of the giver object standing here - a follower's copy among them, which is the
+    // one its own talk reads - loses the index. No giver here: nothing stands to take it off.)
+    private static void RemoveFromGiver(int index, DsMap contract)
+    {
+        if (contract["Contract_NPC"] is not { Kind: GmKind.String } giver)
+            return;
+        int obj = Gm.AssetGetIndex(giver.AsString);
+        if (obj < 0)
+            return;
+        foreach (Instance npc in Instances.All(obj))
+        {
+            if (!npc.Exists || npc.Get("contract_list").AsDsList is not { Exists: true } list)
+                continue;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i].AsInt == index)
+                    list.RemoveAt(i);
+        }
     }
 
     // GameMaker's "== true": a true, or the number 1.

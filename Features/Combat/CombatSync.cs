@@ -884,6 +884,14 @@ public sealed class CombatSync
             _context.Log($"The host's unit {attack.UnitId} attacked us, but {(unit.IsNone ? "we've no copy of it" : "we've no character")}");
             return;
         }
+        // (The ancient troll strikes beside it only. The owner's game may have struck at where it still had our
+        // stand-in - we'd stepped away, and our new cell hadn't reached it - and a replayed attack checks no distance:
+        // a sure hit for moving away, like an attack of opportunity the troll doesn't have.)
+        if (OutOfTrollReach(unit, player))
+        {
+            _context.Log($"The ancient troll's attack dropped: we're at {Units.CellOf(player)}, out of its reach (it's at {Units.CellOf(unit)})");
+            return;
+        }
         // Record Block_Power before the replayed attack, so we can detect if block deducted it correctly.
         RecordReplayBlockPower(player);
         _hostsAttack++;
@@ -902,6 +910,19 @@ public sealed class CombatSync
             _hostsAttack--;
             ClearReplayBlockPower(player);
         }
+    }
+
+    // Whether a unit is the ancient troll with our player next to none of its body's cells (placelist, around its own).
+    private static bool OutOfTrollReach(Instance unit, Instance player)
+    {
+        if (unit.Get("object_index").AsInt != (int)GameObjectId.o_ancientTroll
+            || unit.Get("placelist").AsArray is not { } placelist)
+            return false;
+        Cell at = Units.CellOf(unit), ours = Units.CellOf(player);
+        for (int i = 0; i + 1 < placelist.Length; i += 2)
+            if (at.Offset(placelist[i].AsInt, placelist[i + 1].AsInt).DistanceTo(ours) <= 1)
+                return false;
+        return true;
     }
 
     // Caster: one of the owner's units attacks our summon - our copy of it attacks the real summon, as it attacks us.

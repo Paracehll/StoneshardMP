@@ -1147,6 +1147,11 @@ public sealed class ChestSync
             Settle(key, open);
             return;
         }
+        // (The window's cells read as their items stand in them - a thing of more cells than one quick-shifted
+        // between here and the pockets is said cell by cell by its anchor alone, and a covered cell of it can
+        // be left reading as a thing that's gone (unusable, though nothing shows there) or empty under a thing
+        // still standing: put right before the look that says what changed, so neither stands.)
+        RepairCells(key, open);
         var baseline = Base(key);
         var now = WindowItems(open);
         // (A tab's window reading empty all at once, with nothing it held gone to our pockets, is the window being
@@ -1404,6 +1409,7 @@ public sealed class ChestSync
                     if (!before.Contains(slot))
                         baseline[cell] = (read, slot);
             }
+            RepairCells(key, open);
         }
         else if (FireList(fire) is { } pot && !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance))
         {
@@ -1526,7 +1532,13 @@ public sealed class ChestSync
         }
         var baseline = Base(key);
         var writers = Writers(key);
-        foreach (JsonObject op in ops.OfType<JsonObject>())
+        // (Takings before puts, as StashMerge.Apply settles a batch: a batch that takes a thing out and puts a
+        // multi-cell thing in over its cells - two quick shift-clicks of ours, said in one look - applied put
+        // first would lay the new thing over the old one's covered cells (the game's attach only marks cells
+        // standing empty, so the old thing keeps them), and the taking after it would clear the shared cells
+        // out from under the new thing: its cells reading empty under its own sprite, free to be overwritten.
+        // Taken first, the cells are empty when the put lands on them.)
+        foreach (JsonObject op in ops.OfType<JsonObject>().OrderBy(op => op["j"] is null ? 0 : 1))
         {
             int cell = op["c"]?.GetValue<int>() ?? -1;
             if (cell < 0)
@@ -1571,22 +1583,27 @@ public sealed class ChestSync
                 baseline[cell] = (saved, held.Slot);    // (as they have it already)
                 continue;
             }
-            InventoryItem? there = SlotAt(open, cell);
+            // (What stands in the cell: the thing anchored there, or - it being a thing of more cells than one -
+            // a thing anchored elsewhere whose covered cells reach into this one. A word for a cell of theirs
+            // that ours covers but doesn't anchor in is still a word against ours standing there: left, the put
+            // would be laid over ours - its covered cells still reading as ours, ours standing on under it.)
+            InventoryItem? there = SlotAt(open, cell) ?? CoveringAt(open, cell);
+            int standingCell = there is { } anchored && CellKey(anchored.Slot) is int at ? at : cell;
             if (there is { } standing)
             {
-                if (WriterOf(key, cell) < from.Slot)
+                if (WriterOf(key, standingCell) < from.Slot)
                     continue;                           // (our word of the cell is the earlier slot's: ours stands)
                 // (What stands here reading as the cell's rolled word is nobody's put of ours - not relocated for
                 // losing the cell, but lost, as a window state's is: gone, and theirs made - one copy, where making
                 // way would put a second of what theirs replaced in our pockets. A cook's word for the cell says the
                 // raw thing became what theirs holds; the raw thing here is the word, not a keeping of ours.)
-                if (Rolled(key).TryGetValue(cell, out string? word) && word == SlotJson(standing.Slot))
+                if (Rolled(key).TryGetValue(standingCell, out string? word) && word == SlotJson(standing.Slot))
                 {
                     ItemDestroy(standing.Slot);
-                    baseline.Remove(cell);
-                    writers.Remove(cell);
-                    Rolled(key).Remove(cell);
-                    _context.Log($"Containers here: {key} cell {cell}: {standing.Name} was the cell's own word, gone as {from.Name}'s stands");
+                    baseline.Remove(standingCell);
+                    writers.Remove(standingCell);
+                    Rolled(key).Remove(standingCell);
+                    _context.Log($"Containers here: {key} cell {standingCell}: {standing.Name} was the cell's own word, gone as {from.Name}'s stands");
                 }
                 // Ours makes way for theirs: another cell of this window, else the pockets, else the ground - it is
                 // not destroyed for losing the cell. As it moved, our next look at the window says where it went.
@@ -1620,11 +1637,12 @@ public sealed class ChestSync
                 if (there is { } wasStanding && SlotAt(open, cell) is null)
                 {
                     wasStanding.Slot.Set("owner", open.Window);
-                    MoveToCell(wasStanding.Slot, CellAt(open, cell));
+                    MoveToCell(wasStanding.Slot, CellAt(open, standingCell));
                 }
                 _context.Log($"Containers here: couldn't make {NameOf(item)} as {from.Name} has it");
             }
         }
+        RepairCells(key, open);
     }
 
     // What stands in a cell another game's word wins: it moves aside, as the game's own moves do - another free cell
@@ -1869,6 +1887,7 @@ public sealed class ChestSync
         }
         if (made + gone > 0)
             _context.Log($"Containers here: {key} set as {who} has it - made {made}, gone {gone}");
+        RepairCells(key, open);
     }
 
     // The host's word of a tab taken into our open window: the host's word is the tab, and the window is made to
@@ -1959,6 +1978,7 @@ public sealed class ChestSync
             }
             finally { given.Destroy(); }
         }
+        RepairCells(key, open);
     }
 
     // A client's changes of a tab, merged by the host: into its window of the tab where one is open, else into its
@@ -2020,6 +2040,7 @@ public sealed class ChestSync
                     if (!before.Contains(slot))
                         baseline[cell] = (read, slot);
             }
+            RepairCells(key, open);
         }
         else if (list is { } tab && !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance))
         {
@@ -2144,14 +2165,16 @@ public sealed class ChestSync
     private static bool SameItem(JsonArray a, JsonArray b)
         => NameOf(a) == NameOf(b) && ChargeOf(a) == ChargeOf(b) && StackOf(a) == StackOf(b);
 
-    // The first cell of a window that stands empty (none: -1) - where a word's placeless thing goes.
+    // The first cell of a window that stands empty (none: -1) - where a word's placeless thing goes. Empty
+    // means no thing anchored there and no bigger thing's covered cells over it: a covered cell asked for
+    // would lay the thing over the bigger one's cells, the two standing in one place.
     private static int FirstEmptyCell(OpenContainer open)
     {
         for (int cell = 0; cell < 1024; cell++)
         {
             if (CellAt(open, cell).IsNone)
                 break;
-            if (SlotAt(open, cell) is null)
+            if (CoveringAt(open, cell) is null)
                 return cell;
         }
         return -1;
@@ -3136,6 +3159,136 @@ public sealed class ChestSync
         return null;
     }
 
+    // Whether a slot's covered cells reach the cell named by its container, column and row: its anchor cell
+    // and the rectangle its sprite measures from there (cells_x by cells_y, never less than the anchor alone
+    // while its size hasn't been told yet - being made). A thing of one cell covers its anchor only.
+    private static bool Covers(Instance slot, int container, int column, int row)
+    {
+        // (A thing being dragged (select) has given its cells up already - scr_item_select untells them at the
+        // pick-up - and stands in none until it's dropped: its origin cells are empty for anything laid there.)
+        if (slot.Get("select").AsBool || CellContainer(slot) != container)
+            return false;
+        Instance anchor = Instance.Of(slot.Get("guiParent"));
+        if (anchor.IsNone)
+            return false;
+        int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
+        if (wide < 1)
+            wide = 1;
+        if (tall < 1)
+            tall = 1;
+        int atColumn = anchor.Get("column").AsInt, atRow = anchor.Get("row").AsInt;
+        return column >= atColumn && column < atColumn + wide && row >= atRow && row < atRow + tall;
+    }
+
+    // The item standing in a window's cell (none: no item covers it) - the one anchored there, or a bigger
+    // thing anchored elsewhere whose covered cells reach into it. Against SlotAt, which finds a cell's item
+    // by its anchor alone: a word for a covered cell is a word against the bigger thing standing there.
+    private static InventoryItem? CoveringAt(OpenContainer open, int cell)
+    {
+        Instance at = CellAt(open, cell);
+        if (at.IsNone)
+            return null;
+        Instance holder = Instance.Of(at.Get("guiParent"));
+        int container = holder.IsNone ? -4 : holder.Get("index").AsInt;
+        int column = at.Get("column").AsInt, row = at.Get("row").AsInt;
+        foreach (InventoryItem item in open.Items())
+            if (item.Slot.Exists && Covers(item.Slot, container, column, row))
+                return item;
+        return null;
+    }
+
+    // A window's cells, every container of it, as CellAt finds them one by one.
+    private static List<Instance> CellsOf(OpenContainer open)
+    {
+        var cells = new List<Instance>();
+        Instance holder = Instance.Of(open.Window.Get("itemsContainer"));
+        if (holder.IsNone || DsList.From(holder.Get("guiChildrenList")) is not { } holders)
+            return cells;
+        for (int h = 0; h < holders.Count; h++)
+        {
+            GmValue held = holders[h];
+            if (held.Kind != GmKind.Real || held.AsReal < 0)
+                continue;
+            Instance container = Instance.Of(held);
+            if (container.IsNone || DsList.From(container.Get("guiChildrenList")) is not { } list)
+                continue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                GmValue found = list[i];
+                if (found.Kind != GmKind.Real || found.AsReal < 0)
+                    continue;
+                Instance cell = Instance.Of(found);
+                if (!cell.IsNone)
+                    cells.Add(cell);
+            }
+        }
+        return cells;
+    }
+
+    // A window's cells reading as the items standing in them: every cell says the thing covering it (the one
+    // it already says, where that thing's covered cells reach it), or empty where none does. Cells are said
+    // by their items' anchors alone everywhere in this sync - a thing put in or taken out by a word for its
+    // anchor only - so a covered cell of a multi-cell thing can be left saying a thing that's gone (a ghost
+    // cell: occupied, showing empty, nothing put in, moved or taken from it) or saying nothing under a thing
+    // still standing there. Said again here, from the items themselves, whatever way they came or went.
+    private void RepairCells(string key, OpenContainer open)
+    {
+        if (open.Window.IsNone)
+            return;
+        var standing = new List<(double Id, int Container, int Column, int Row, int Wide, int Tall)>();
+        foreach (InventoryItem item in open.Items())
+        {
+            Instance slot = item.Slot;
+            // (A thing being dragged (select) stands in no cells - scr_item_select untold its origin cells at
+            // the pick-up - so its cells are not put back under it here: the drop lays it where it's dropped.)
+            if (!slot.Exists || slot.Get("select").AsBool || CellKey(slot) is not int cell
+                || slot.Get("id") is not { Kind: GmKind.Real } own)
+                continue;
+            Instance anchor = Instance.Of(slot.Get("guiParent"));
+            int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
+            standing.Add((own.AsReal, cell / 1024, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
+                wide < 1 ? 1 : wide, tall < 1 ? 1 : tall));
+        }
+        int repaired = 0;
+        foreach (Instance cell in CellsOf(open))
+        {
+            if (!cell.Exists || cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+                continue;
+            Instance holder = Instance.Of(cell.Get("guiParent"));
+            if (holder.IsNone)
+                continue;
+            int container = holder.Get("index").AsInt, column = cell.Get("column").AsInt, row = cell.Get("row").AsInt;
+            double? covering = null;
+            foreach (var (id, atContainer, atColumn, atRow, wide, tall) in standing)
+            {
+                if (atContainer != container || column < atColumn || column >= atColumn + wide
+                    || row < atRow || row >= atRow + tall)
+                    continue;
+                if (id == mark.AsReal)
+                {
+                    covering = id;
+                    break;                              // (the thing it already says stands here: kept)
+                }
+                covering ??= id;
+            }
+            if (covering is { } over)
+            {
+                if (mark.AsReal != over)
+                {
+                    cell["itemID"] = over;
+                    repaired++;
+                }
+            }
+            else if (mark.AsReal != -4)
+            {
+                cell["itemID"] = -4;
+                repaired++;
+            }
+        }
+        if (repaired > 0)
+            _context.Log($"Containers here: {key} - {repaired} cell(s) read as gone or empty under what stands there, put right");
+    }
+
     // Where an item lies in the window (or the pockets) that holds it, as the game addresses its cells: its cell's
     // container (its place among the holder's containers) and its place in that container - the same two numbers the
     // game saves with an item (scr_save_item's entry) and lays it back with (scr_loadContainerContent's attach). One
@@ -3190,7 +3343,7 @@ public sealed class ChestSync
     {
         if (slot.IsNone || cell.IsNone)
             return;
-        Game.CallScript("scr_item_cells_update", default, slot, false);
+        ClearItemCells(slot);
         Game.CallScript("scr_item_attach_to_cell", default, slot, cell);
     }
 
@@ -3294,15 +3447,43 @@ public sealed class ChestSync
         finally { batch.Destroy(); }
     }
 
-    // An item slot taken away as the game does (its own leaving first - taken off, if it was on).
-    // For multi-cell items, also clear all covered cells' itemID to prevent ghost items.
+    // An item slot taken away as the game does (its own leaving first - taken off, if it was on). Its cells
+    // are given up first (ClearItemCells): a thing of more cells than one that goes without its covered cells
+    // told empty leaves them occupied by a thing that isn't there - cells nothing can be put in, moved or
+    // taken away, showing empty.
     private static void ItemDestroy(Instance slot)
     {
         if (!slot.IsNone && slot.Exists)
         {
-            // Clear all cells covered by this item (for multi-cell items) before destroying
-            Game.CallScript("scr_item_cells_update", default, slot, false);
+            ClearItemCells(slot);
             Game.CallScript("scr_item_destroy", default, slot, true);
+        }
+    }
+
+    // An item's cells given up, every one of them: the game's own telling (scr_item_cells_update) untells the
+    // rectangle its sprite now measures (cells_x by cells_y from its anchor) - then any cell of its container
+    // still reading as this item is untold too, whatever size it was told at when it was laid there (a stack
+    // re-sprited since, a sprite sized for the hand it was worn in): a cell left reading as a gone thing is a
+    // ghost cell, occupied by nothing. An item in no cell (worn, dragged, being made) stands in no cells.
+    private static void ClearItemCells(Instance slot)
+    {
+        if (slot.IsNone || !slot.Exists)
+            return;
+        Game.CallScript("scr_item_cells_update", default, slot, false);
+        Instance cell = Instance.Of(slot.Get("guiParent"));
+        Instance container = cell.IsNone ? default : Instance.Of(cell.Get("guiParent"));
+        if (container.IsNone || slot.Get("id") is not { Kind: GmKind.Real } own
+            || DsList.From(container.Get("guiChildrenList")) is not { } cells)
+            return;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            GmValue found = cells[i];
+            if (found.Kind != GmKind.Real || found.AsReal < 0)
+                continue;
+            Instance covered = Instance.Of(found);
+            if (!covered.IsNone && covered.Exists && covered.Get("itemID") is { Kind: GmKind.Real } mark
+                && mark.AsReal == own.AsReal)
+                covered["itemID"] = -4;
         }
     }
 

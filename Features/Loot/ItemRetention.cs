@@ -92,6 +92,14 @@ public sealed class ItemRetention
                 _shots.Add((self.Get("target_x").AsReal, self.Get("target_y").AsReal, Environment.TickCount64 + WindowMs));
             return false;
         });
+        // One of our arrows hitting a unit (its user event 0): the ammo the hit leaves on the ground there - a sling
+        // stone its roll spared, an arrow a shield knocked down - drops by the struck unit: ours to retain all the same.
+        context.OnCode("gml_Object_o_arrow_Other_10", before: (self, _) =>
+        {
+            if (self.Exists && Units.IsPlayer(self.Get("owner")))
+                _shots.Add((self.Get("x").AsReal, self.Get("y").AsReal, Environment.TickCount64 + WindowMs));
+            return false;
+        });
         // Our player butchering a corpse (its meat, hides and extra loot, made by the corpse with scr_loot).
         context.OnCode("gml_Object_o_flaying_Other_10", before: (self, _) =>
         {

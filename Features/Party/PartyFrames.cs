@@ -29,8 +29,9 @@ public sealed class PartyFrames
     // Layout, in the UI's units.
     internal const double FrameWidth = 160, FrameHeight = 42, Gap = 4, RightMargin = 22, Top = 64;
     internal const double TabWidth = 14, TabHeight = 20;
-    // (How far the frames slide away: their width, the margin, and their status icons to their left.)
-    private const double Travel = FrameWidth + RightMargin + 100;
+    // (How far the frames slide away: their width, the margin, and their status icons to their left - the row of
+    // up to MaxEffects of them, the last one's far edge a couple past its centre.)
+    private const double Travel = FrameWidth + RightMargin + 9 + (MaxEffects - 1) * 15 + 10;
     private const int MaxEffects = 12;
     private static readonly TimeSpan SendEvery = TimeSpan.FromSeconds(0.5);
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(3);

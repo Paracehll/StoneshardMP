@@ -27,6 +27,27 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client's thrown item vanished where it landed.** A throw's flight shell is `o_throwed_loot` - the throw
+  skill lays the item in the air at its target, and the shell takes it there - but the loot sync knew the throws by
+  `o_physical_shell`, an object no game script makes any more, so the shell was never seen: the item in the air read
+  as ground loot to the deciding, and a throw that landed away from the player was taken for not the owner's and not
+  ours, and removed - the thrown item, gone. (A stackable item's throw - ammo among them - lays its loot by the
+  throw's own hand, with no drop window ever opening for it, so every ammo a client threw vanished this way however
+  near it landed.) The sync now knows the throws by their shell: an item in one of our player's `o_throwed_loot`
+  shells is marked ours at the throw's resolution (o_skill_throw_item's user event 3's after - Threw) and again
+  while it flies (the flight loop), and left out of the ground while it's in the air (Carried) - sent to the place's
+  owner as our drop, made there, and bound when it comes back. The retention's own shell checks (IsOurDrop, and the
+  clean-drops tool leaving the air's items to land) ride the same shells. Nothing sent between games changed.
+- **Fixed: ghost cells outlasting the move that made them - the pockets' and windows' ghost check now runs at the
+  end of every move.** The check (RepairPockets) ran a few times a second and at the pockets' opening; between
+  those looks a ghost cell - one reading as a gone thing's, taking no put, move or take-away - stands and blocks.
+  A move ends with the game's own putting of a thing on a cell (scr_item_attach_to_cell - the drop, the swap's
+  handoff, the quick-shift's and the sort's, the loader's and scr_inventory_add's alike), and that attaching's
+  after now says the thing's standing over (AttachedToCell, as ever) and then looks every cell of the pockets' and
+  the open windows' over once (RepairPockets, forced past its throttle): whatever the move left reading as a gone
+  thing is put right the breath the thing stands. The throttled look and the opening's forced one stay - the
+  backstops for what no move ends (a thing taken off by another game's word, a room's changing). Nothing sent
+  between games changed.
 - **Added: the gamekeeper's brew (Ranger Brew) now strengthens the whole party in multiplayer - whoever drinks it,
   everyone is strengthened by it.** The drinker's game runs the game's own use event - the brew spent, its buff made
   on the drinker, the turn taken, all as the game has them - and, once the event is done, says it on

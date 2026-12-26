@@ -228,7 +228,7 @@ public sealed class ItemRetention
     private bool IsOurDrop(GroundItem item)
     {
         Instance id = item.Instance;
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        foreach (Instance shell in Shells())
             if (Carrying(shell).Equals(id) && Units.IsPlayer(shell.Get("owner")))
                 return true;
         long now = Environment.TickCount64;
@@ -540,11 +540,22 @@ public sealed class ItemRetention
 
     // ---- the game's own helpers, as LootSync keeps them ----
 
-    // The items in the air in a throw (o_physical_shell carries its item as loot_object).
+    // The shells a throw flies by, each carrying its item as loot_object: o_throwed_loot - the throw skill's shell,
+    // where a player's or an enemy's thrown item flies (the one the game's throws fly by) - and o_physical_shell,
+    // the older shell, kept for whatever still flies one.
+    private static IEnumerable<Instance> Shells()
+    {
+        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+            yield return shell;
+        foreach (Instance shell in Instances.All(GameObjectId.o_throwed_loot))
+            yield return shell;
+    }
+
+    // The items in the air in a throw.
     private static HashSet<Instance> Carried()
     {
         var carried = new HashSet<Instance>();
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        foreach (Instance shell in Shells())
             if (Carrying(shell) is { IsNone: false } item)
                 carried.Add(item);
         return carried;

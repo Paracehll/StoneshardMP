@@ -27,6 +27,48 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: an arrow or sling stone that hit a unit almost never left its ammo behind - the hit's drop vanished on a
+  follower's screen.** The game spares a shot's ammo by a roll (50, less on a crit): a sling stone that makes it drops
+  where it struck, an arrow a shield knocked down drops there too, and an arrow that makes it lodges in the struck unit
+  to drop with its corpse. The lodgement was already relayed to the unit's owner (StuckArrows), but the drop on the
+  ground was made only in the shooter's game, and the loot sync knew a shot's drop only by where an arrow *landed*
+  (its user event 1, a miss): a shot that *hit* ends at its user event 0, which was never marked - so on a follower the
+  hit's drop turned up next to the struck unit, far from any spot the sync believed ours, and was removed as loot the
+  owner doesn't have. Only a drop that chanced to fall within reach of the shooter (or of a miss just before) survived,
+  which is why hits hardly ever left anything. A hit marks its spot now, as a landing does (LootSync, and ItemRetention's
+  retention mark with it), so what the hit drops goes to the owner and lies there for everyone.
+- **Fixed: a client re-entering a dungeon that had been cleared - and since reset and remade - found the old floor
+  still in its map: ghost tiles where the old rooms' saved things stood, and the fog of war lit in patches where
+  nobody had looked.** A dungeon's reset (its timer run out, a contract done: scr_dungeon_reset_preprocess ->
+  scr_globaltile_reset) deletes, for each floor, its saved room and its fog in the game that resets it, and remakes
+  the floor's graphs and seed. The tile sync carried the new keys but not those deletions, so a client that wasn't
+  the resetting game kept its copies: its next visit loaded the old room's saved entities (its chests, corpses, loot
+  and breakables, at the old floor's cells) onto the remade floor, and read the old fog string - one digit a cell of
+  the old floor's size - into the new floor's grid, laying its explored tiles wherever they landed. The reset is a
+  shared call now, like the other tile resets, so every game deletes its floors' saved rooms and fog as the
+  resetting game's did (a game inside that dungeon keeps its live floor - its leaving save is the current one there,
+  and the host's saved room replaces it when it comes). And a fog left in the map at another size than the room being
+  entered - a character's fog merged back at a join, or re-saved when leaving a floor a reset had remade elsewhere -
+  is cleared as its fogrender is made, so a fog is never read into a room it wasn't saved from.
+- **Fixed: a typed number (or text) on the MP settings page never landed - "Player item retention" (and Port)
+  always showed as it was (-1, the default) on reopening the page.** The page's number and text boxes applied
+  only on Enter (Submitted), and the game menu can take that Enter press before the page's frame sees it, so the
+  value was never put in the setting at all: leaving and reopening the page rebuilt the box from the untouched
+  value. They apply as they're typed now, as the sliders, toggles and choices already did - a number applies
+  whenever the text reads as one (the setting clamps it to its range), and Enter just leaves the clamped value
+  in the box.
+- **Fixed: a multi-cell item quick-shifted (Shift-click) by a client left ghost cells behind it - its covered
+  cells showing empty, yet nothing could be put in, moved or taken from them.** A shared window is said cell by
+  cell by each item's anchor alone, so a bigger item's covered cells were no one's to give up: the copy another
+  game destroyed for a taking (or a host word) gave up only the rectangle its sprite measured at that breath,
+  a put laid over a taking in the same breath was made first and the taking then cleared the new thing's
+  shared cells from under it, and a word for a covered cell found nothing standing there because the thing
+  over it was anchored elsewhere. A thing taken away or moved now gives up every cell of its container still
+  reading as it; takings in a batch are settled before puts, as the storage's merge already settled them; what
+  stands in a cell is found by the cells a thing covers, not its anchor alone; and every look at a shared
+  window (and every applying of another game's word to one) re-reads its cells as the items standing in them,
+  so a covered cell left saying a gone thing, or nothing under a standing one, is put right instead of
+  standing as a ghost.
 - **Fixed: worn armour (or other equippable gear) dragged to the ground vanished instead of dropping.** Equipping
   can leave a dead nested entry in an item's data (a map or list marked in it but destroyed), and everything that
   clones or JSON-walks that data dies at it: the game's own drop clone came back undefined and the drop aborted
@@ -47,7 +89,11 @@ releases them: the release workflow titles that section with the version, sets i
 - **Fixed: the ancient troll could trigger an attack of opportunity in a follower's replay.** Its
   `havePenaltyAttack` is false - the troll takes no attack of opportunity, and provokes none when it moves - but a
   copy's was its own to have, and the replay rolled the attack without asking. The flag rides the roster now, and
-  is checked before the replay rolls one.
+  is checked before the replay rolls one. It still landed on a client fighting the troll beside the host, so the
+  troll's penalty attack is removed whole now: `scr_penalty_player_attack` refuses it however it is called (the
+  troll's own step on the owner, or a follower's replay of it), the replay never rolls one for it, and its flag is
+  forced false as it is made and on every copy - a client alone with the troll was never hit by it, and beside the
+  host now isn't either.
 - **Fixed: a client's melee strike couldn't interrupt the ancient troll's regeneration.** The strike lands on the
   follower's copy of the troll: the copy's regeneration ends (the +200% Damage Taken it leaves is forwarded to the
   owner like any effect), but the owner's real one stayed - its locks held, its healing going - and the roster put

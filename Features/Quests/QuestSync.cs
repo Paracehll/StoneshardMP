@@ -166,14 +166,22 @@ public sealed class QuestSync
         // clear, keepSeed)): the brewery once Verren's left and after its reward, Leif's camp, Alda's cabin, the troll's
         // tower after the troll, the Venemist camp, Kromm's bandit farm. Made in one game only, the two built different
         // rooms there: the players at the same tile weren't in the same place ("IN" for each other) - the brewery's
-        // carriage, the troll's map. Not a dungeon's reset (no room, not cleared: scr_dungeon_reset_preprocess) - WorldSync
-        // shares those.
-        Share(Scripts.scr_globaltile_reset, args =>
+        // carriage, the troll's map. A dungeon's reset (no room, seed kept: scr_dungeon_reset_preprocess) goes too: it
+        // deletes, for each floor, the saved room and the fog in the resetting game, and the tile sync (WorldSync)
+        // carries only the tile's new keys - its cleared floor graphs and seed - so without the call the others kept
+        // their copies and loaded the old floor's room and fog onto the remade one (ghost tiles, lit fog in patches).
+        Share(Scripts.scr_globaltile_reset, args => Pad(args, 6), incoming: args =>
         {
             var sent = Pad(args, 6);
             bool noRoom = sent[2].IsUndefined || sent[2].Kind == GmKind.Real && sent[2].AsReal == -4;
             bool keeps = sent[4].Kind is GmKind.Real or GmKind.Bool && !sent[4].AsBool;
-            return noRoom && keeps ? null : sent;
+            // (A dungeon reset while we're inside that dungeon: our live floor is the current one here, and deleting
+            // its saved room and fog now would only be undone by our leaving save. The host's saved room replaces
+            // ours when it comes (SharedWorld.LocationStore), and a fog left at the old floor's size is cleared as
+            // the room is entered (RoomFogSave).)
+            return noRoom && keeps && sent[0].Kind == GmKind.Real && sent[1].Kind == GmKind.Real
+                && Locations.Here is { } here && here.Location == Locations.TagAt(sent[0].AsInt, sent[1].AsInt)
+                ? null : args;
         });
         // A tile's story values (key, value, x, y, level): the tile defaults to where the caller stands - here. Only plain
         // values.

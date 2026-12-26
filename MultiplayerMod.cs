@@ -116,6 +116,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private ItemRetention _itemRetention = null!;
     private StatusLength _statusLength = null!;
     private NpcSimulation _npcSimulation = null!;
+    private PoiUpdateTime _poiUpdateTime = null!;
 
     public void Load(ModContext context)
     {
@@ -131,13 +132,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
         // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
         // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
-        // how much of what players sense is shared, and whether only the host may sleep, are the server's to set,
+        // how much of what players sense is shared, whether only the host may sleep, and how long places take to
+        // respawn ("POI update time"), are the server's to set,
         // and every game runs them as the host has them - the host's word put into the settings themselves as
         // it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.TurnTimeout, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, context.Log);
+            settings.SharedIntel, settings.HostOnlySleep, settings.NpcSimulation, settings.PoiUpdateTime, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -198,7 +200,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
-        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
+        // (A screen of the mod's own where the game's HUD is - the game's one asks scr_is_cutscene every
+        // frame, and its compiled body's variable read faulted in the engine once: crash #4; HudShowing
+        // reads the same marks through guarded builtins. PartyFrames hangs on one of its own; a layer's
+        // screens draw in the order they were made, as the elements did on the game's one.)
+        context.UI.When(CutsceneGuard.HudShowing, UILayer.Hud)
+            .Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
         // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock - unless the host's rule keeps
@@ -245,6 +252,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // runs it by the rule (NpcSimulation).
         _npcSimulation = new NpcSimulation(context, _ownership, _session, () => _join.InSharedWorld,
             () => _serverRules.NpcSimulation);
+        // Every place the game respawns comes back as the host's "POI update time" says - N days, -1 the
+        // game's own tables (PoiUpdateTime).
+        _poiUpdateTime = new PoiUpdateTime(context, () => _serverRules.PoiUpdateTime);
         // (A move in another place: only its time passes here, not a turn for our units.)
         _clock.PassTime = _turnTime.PassTurnTime;
         _dump = new DebugDump(context, _session, _areaUnits);

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using StoneForge;
+using StoneshardMP.Features.World;
 
 namespace StoneshardMP.Features.Clock;
 
@@ -52,7 +53,8 @@ internal static class GameClock
         Instance player = Player();
         if (!Part("world", () => !player.IsNone && Gm.InstanceExists(GameObjectId.o_controller) && !Gm.InstanceExists(GameObjectId.o_black_overlay)))
             return false;
-        return Part("cutscene", () => !Game.IsCutscene)
+        // (The cutscene read without the script call that crashed - crash #4; CutsceneGuard.MarkedCutscene.)
+        return Part("cutscene", () => !CutsceneGuard.MarkedCutscene())
             && Part("locked", () => !player.Get("lock_movement").AsBool)
             && Part("player's turn (alarms)", () => Math.Max(player.Alarm[4], player.Alarm[1]) <= 0);
     }

@@ -10,6 +10,9 @@ namespace StoneshardMP.Features.Menu;
 public sealed class SettingsMenuIntegration
 {
     private const int TabStepY = 26;    // the game's tab step, from its own Create
+    // Where the blocker is put, far off any room: nothing else's o_gui_no_click is there, so the one
+    // made here can be told from any other before it's destroyed (below).
+    private const double Offscreen = -10000;
 
     private readonly ModContext _context;
     private readonly MpSettingsTab _tab;
@@ -44,13 +47,19 @@ public sealed class SettingsMenuIntegration
                 int index = Gm.AssetGetIndex("o_gui_no_click");
                 if (index >= 0)
                 {
-                    _noClick = Gm.Create<GameInstance>(-10000, -10000, 0, (GameObjectId)index).Instance.Persist();
+                    _noClick = Gm.Create<GameInstance>(Offscreen, Offscreen, 0, (GameObjectId)index).Instance.Persist();
                     _ours = true;
                 }
             }
             else if (!open && _ours)
             {
-                if (_noClick is { } made && made.Exists)
+                // (Ours and only ours: the game's own code destroys every o_gui_no_click by name - the
+                // context button's Talk, Rest, Toggle_Visor and Attack_Mode each run it - so the one made
+                // here can be gone by the time the menu closes, and its id taken by a new instance; a
+                // stale handle would destroy that one instead. Ours keeps its off-screen place, and
+                // nothing else's o_gui_no_click is put there.)
+                if (_noClick is { } made && made.Exists
+                    && made.Get("x").AsReal == Offscreen && made.Get("y").AsReal == Offscreen)
                     made.Destroy();
                 _ours = false;
             }

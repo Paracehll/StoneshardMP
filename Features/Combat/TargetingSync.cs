@@ -26,9 +26,8 @@ public sealed class TargetingSync
     private readonly PlayerManager _players;
     private readonly SummonSync _summons;
     private readonly Func<bool> _inSharedWorld;
-    // Whether a shot in flight may take a player standing on its line of fire as its target (the teamkill rule's
-    // middle level and up - ServerSettings reads it off the choice). On, the game's own scan picks us as it picks
-    // any unit; off, players are filtered out of
+    // Whether a shot in flight may take a player standing on its line of fire as its target (the "Player intercept
+    // projectiles" setting). On, the game's own scan picks us as it picks any unit; off, players are filtered out of
     // it - a shot aimed elsewhere passes them by, and a stray miss never swings onto one (an aim at the cell we stand
     // on still finds us: the game's own answer for an aimed target is returned past the scan either way).
     private readonly Func<bool> _playerIntercept;
@@ -52,30 +51,20 @@ public sealed class TargetingSync
             FilterPlayerTargetsFromResult(call);
         });
 
-        // scr_player_enemy_target_validate - the game runs a skill cast's target through it (and the ranged attack
-        // is a skill of its own, o_skill_attack_mode_shot: its pre-shot event validates the aim the same way - a
-        // melee attack isn't, and calls scr_attack straight). The game's own answer re-picks an enemy within the
-        // call's range of the LOCAL player when the aim isn't one - but its pick counts only the enemies already
-        // aggroed, and it knows no other player's stand-in, which is an o_enemy to the game and so a target like
-        // any: with a stand-in in range and no aggroed enemy beside it, the cast locked the stand-in. Ours:
-        // - What was AIMED at one of ours stands, whatever the cast: a shot at a chosen teammate is friendly fire
-        //   (CombatSync resolves it against their real stats), not a lock to repair. (The re-pick below once took
-        //   such aims for the game's own picks and swung them onto the nearest real enemy - a ranged attack on a
-        //   player forced onto the nearest enemy: the skillCast check can't tell a deliberate aim from a pick, for
-        //   the shot skill IS a skill. AutoTargetGuard skips the validate for our aims at the source; this guard
-        //   stands them even where it doesn't run.)
-        // - Otherwise - the game swung onto one of ours from an aim elsewhere - the nearest real enemy within the
-        //   range takes it, whatever its temper; none in range, what was aimed at stands. Never "no target" (-4):
-        //   the cast is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y
-        //   to discharge at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment
-        //   the spell fires). (With AutoTargetGuard's isMobAgred standing our units "not aggroed", the game's own
-        //   re-pick has none of ours to swing onto any more - this branch is the net under it.)
+        // scr_player_enemy_target_validate - used by Distracting Shot and auto-targeting skills. The game's own
+        // answer re-picks an enemy within the call's range of the LOCAL player when the aim isn't one - but its
+        // pick counts only the enemies already aggroed, and it knows no other player's stand-in, which is an
+        // o_enemy to the game and so a target like any: with a stand-in in range and no aggroed enemy beside it,
+        // the cast locked the stand-in. Ours: when the answer is one of ours, the nearest real enemy within the
+        // range - of the local player, as the game measures it, for a skill's cast - takes it, whatever its temper.
+        // None in range: what was aimed at stands when the aim was one of ours (a valid target, its hit going to
+        // its player, CombatSync), and a swung one goes back to what was aimed at. Never "no target" (-4): the
+        // cast is already under way here, and a spell flown at -4 makes its birth with no target_x / target_y to
+        // discharge at - the game then crashes reading them (o_discharge_birth's User Defined 0, the moment the
+        // spell fires).
         Scripts.scr_player_enemy_target_validate.After(context, call =>
         {
             if (!_inSharedWorld() || call.Result.Kind != GmKind.Real || !IsMpUnit(call.Result))
-                return;
-            // (The aim was one of ours: it stands, be the answer the game's own or the validate skipped for it.)
-            if (call.Args.Length > 0 && call.Args[0].Kind == GmKind.Real && IsMpUnit(call.Args[0]))
                 return;
             double range = call.Args.Length > 1 && call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : 9999.0;
             bool skillCast = !call.Self.IsNone && call.Self.Exists
@@ -128,7 +117,7 @@ public sealed class TargetingSync
 
         // scr_projectile_scan_tiles - the units a missile, a throw or a skill's pick can land on, along the line of
         // fire: what a shot "locks onto" by itself, and what a stray miss is swung onto. Players out only when the
-        // teamkill rule stands at none (no intercept level): then a shot whose aim was elsewhere must not swing onto one
+        // "Player intercept projectiles" setting is off: then a shot whose aim was elsewhere must not swing onto one
         // of us standing near its line (the caller falls back to what was aimed at, or to the bare trajectory, as if
         // we weren't there), and a miss's deflection never picks us either. An aim at one of us is ours to keep
         // either way: it never goes through this scan - it's the caller's own target, passed past the scan and

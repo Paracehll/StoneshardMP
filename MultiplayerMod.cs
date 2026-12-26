@@ -164,8 +164,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld,
             () => _serverRules.SharedIntel);
         _gridRepair = new GridRepair(context, _players);
-        // (Running a place, our units step off a cell another player's on.)
-        _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
         // (Nobody pushed across a cell while a round's turns are where everyone stands.)
         _players.RoundActive = () => _rounds.Active;
         // The action log: each frame's lines go to the others in the same place.
@@ -177,9 +175,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
             () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
-        // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
-        // would push it aside.)
-        _players.JustSwapped = unit => _combat.JustSwapped(unit);
         _crimes = new CrimeSync(context, _session, _areaUnits, _ownership, () => _join.InSharedWorld);
         _talk = new TalkSync(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
         // One completed action is one world turn for everyone: a client's moves turn the host's world, the host's own

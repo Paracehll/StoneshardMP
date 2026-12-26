@@ -27,12 +27,95 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Changed: a dungeon chest's first roll is made by the player who opens it, and taken by the host as the one
+  roll.** The place's owner made the roll until now, in a window of its own - with everything opening a window
+  here does to its game (its inventory, its walk, its camera) however far away the chest, and an ask that went
+  unanswered wherever the chest was culled there. Now whoever first opens a chest nobody has opened claims its
+  roll from the host and, granted, rolls it in their own game as the game opens it, saying what the window
+  opened with back to the host; the host takes the first roll said for it as the chest's one roll and says it to
+  everyone, so players opening it in the same breath never roll two loots or look in on different ones - the
+  other's first open waits shut for the taken roll, and a roll said after (or by a hand without the claim)
+  stands answered with it. A claim never answered still opens here after a moment, its roll said to the host as
+  any first open's is.
+- **Fixed: a chest opened by one player kept its lid shut on the others' screens.** A chest's kind holds its
+  sprite at its open frame while a window of its stands in that game, and runs it back to shut once the window
+  is gone - reading only its own game's windows, so a chest opened by another player (the host's by a client,
+  a client's by the host) read shut here however long they looked in it. Their opening now runs here as the
+  game starts it, the chest is kept at its open frame while they have it open, and let go as they shut it, its
+  own closing frames running it back to shut as theirs shut.
+- **Fixed: a client's first open of a dungeon chest opened the host's backpack and swung the host's camera back
+  to the host.** The place's owner rolls the chest in a window of its own made for the moment, and making a
+  container window opens the inventory beside it, stops the owner's walk, and resets the camera's drag as any
+  real opening does - the moment's window gone again the same breath, what it opened stood and the camera back
+  on following the host, who may have been watching from the asker's chest itself. The inventory the roll
+  opened is shut again now, by its own closing event, the owner's walk and turn put back as they were, and the
+  camera's drag put back as it was (by the game's own drag setting, its offsets with it), once the roll is
+  saved: ours was only the roll. A roll asked while the caravan's storage stands open here is not made here at
+  all (the window would shut it), and the asker opens here after its moment as before.
+- **Fixed: a cook that remade what the pot held (a grilling, a salting) left the raw thing behind on the other
+  player's game - the cooked one appeared beside it, and both could be carried away.** A cook's word for the cell
+  says what it held and what it holds now; the other game's copy of the raw thing was taken only where the two games'
+  tellings of it read alike - and the same item told by the two forms reads otherwise (the look one telling keeps in
+  its data where the other's save leaves it out), so the copy stood, and what the cook made of it moved in beside it,
+  the raw one moved to the player's pockets. What stands in a cell reading as the cell's own word - the word it
+  opened with, or one the other game's word made - is ours to lose now, as a window state's word already is: gone
+  where the other's word for the cell says otherwise, not kept nor moved aside, so the cook's state arrives as one
+  thing remade, not two things kept.
+- **Changed: unit pushing only happens between players.** The place's owner no longer moves one of its units off a
+  cell another player's stand-in is on (MakeWay): an NPC or an enemy stays where it stands, and the stand-in catches up
+  once the cell is free. Players still step aside for each other - on arriving onto another player's cell, and for a
+  newcomer whose stand-in was made on ours. The hold that kept a swapped unit in place for a moment after a follower's
+  Planar Exchange goes with it.
+- **Fixed: a knockback could hand a client a free attack of opportunity.** An enemy knocked back out of a client's
+  melee range - by the host's hand, or another client's - read on the client as the enemy stepping away on its own,
+  and the client's replayed penalty attack rolled for it. In the game a penalty attack is rolled from the unit's own
+  step (scr_turn) alone, a knockback's displacement (scr_change_coordinat) taking none. The owner now carries a
+  unit's own steps on its roster entry, and the client's replay rolls only for those: a knockback, pull or teleport
+  away provokes none, a unit walking out of range still does.
+- **Fixed: a waiting player couldn't cancel their walk during a round.** Right-clicking clears a queued path without
+  spending a turn - but the click's handler asks is_allow_actions() first, and in a shared round that says busy the
+  whole time it isn't your turn (TurnRounds): the path stayed, and the character walked on with it once the round
+  moved. The right-click is let through the gate now - for the one event that cancels a walk and does nothing else,
+  and only while there's a path to cancel. It takes no action, so nobody's turn is spent, and on your own turn
+  nothing changes.
+- **Fixed: a client couldn't open a dungeon chest nobody had opened - it asked the place's owner to roll it, and
+  the chest stayed shut for good.** The owner never answered: the asker's chest is off screen in the owner's game
+  (its instances culled), and the ask looked only among the ones on screen, so it found none there to roll. And
+  the roll itself, where it ran, ran the loot script rootless - the game's loot adds its items to the window it
+  runs in, so they went nowhere and the chest read empty besides (its seed's grid axes were swapped, too). The
+  owner rolls the chest now as the game opens it - in a window of its own, found among the culled and saved into
+  the chest as a closing window saves it, gone again the same breath - and answers stamped as any close. And a
+  roll the owner never answers no longer asks again at every click: after a moment the chest opens here, rolled
+  as the game does alone, until players come together anew and it's asked again.
+- **Fixed: a client crashed picking up an item whose data had a destroyed part** ("Data structure with index does not
+  exist", in `scr_inv_atr`). The pickup copies the item's data map with `ds_map_clone` - a JSON encode and decode - which
+  walks every map and list nested in it: one gone (a mark left over a destroyed structure) left the clone undefined, and
+  the pickup read it unguarded. Ground loot is now checked all the way through before a pickup reaches it, and one with
+  a missing part is removed and logged, as one with no data already was (#72).
+- **Fixed: two players cooking at one campfire cooked the same ingredients twice - the pot paid two dishes for one.**
+  A cook takes what the cooking window holds and makes the dish where it stands, and every window at the fire holds
+  its own copy of what's in it - so two games cooking the same thing in the same moment both consumed it, and both
+  dishes stood. A fire's pot is the host's one version now, as a tab of the caravan's storage is: a client says only
+  what its window changed, cell by cell, to the host alone, the host merges that into its version (its own window
+  while one is open there, else the fire's pot), answers the sender, and says the fire whole to everyone after every
+  change - every window and every pot stands as the host has it the moment it changed, and no client's snapshot is
+  ever a say over it. A cook whose ingredient another game's cook already took is refused whole - the dish it made is
+  not put anywhere - and the host's word takes the second dish back, the raw thing re-made where it stood: one
+  ingredient, one dish. A stack's second cook moves the host's stack by as much as it said, never agreed away. What
+  the player had already moved off the window is left alone.
 - **Fixed: entering a new area crashed the game on a torch-bearing dark one.** A room's end took the units we stream
   out quietly - but only the unit itself: `Units.Remove` runs the effects' Destroy events, after the passive skills
   are taken. The darkness a torch-bearer fights by (`o_db_dark`) puts its torch away as it goes, re-runs the mob's
   setup and changes its skill sets, `is_open` set across passive-skill instances the same removal had already taken
   ("Variable set failed is_open - read only variable?"). The room's end now takes its units out as a gone owner's
   unit is taken out (`RemoveUnit`): effects and passive skills destroyed without their Destroy events, first.
+- **Fixed: a client's thrown net held nothing on the host, and vanished from the thrower's screen.** The net the
+  game puts on a target belongs to the target, not the thrower, so a follower's copy looked like an effect of its
+  own: the owner never got it, and the copy was quietly removed a moment later. A net thrown from the bag now
+  reaches the owner (its landing, which runs in the thrower's game alone, counts as the thrower's action), and the
+  net rides the area roster - kept, updated and taken off with the owner's - so the copy stays while the real one
+  holds. A follower's copy no longer drops a second net item when it ends: the owner's drop comes as loot.
+
 - **Fixed: a client crashed on killing a torch-bearing enemy, and again rejoining after.** Taking a unit out quietly
   ran its effects' Destroy events - the game's own death's bookkeeping. One of them, the darkness a torch-bearer
   fights by, puts the torch away as it goes: that re-runs the mob's setup and changes its skill sets, is_open set

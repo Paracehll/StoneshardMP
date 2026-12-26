@@ -27,6 +27,38 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the priest appearing and disappearing in the ritual's circle - the village routine's
+  hide-and-show, run against the ritual's own word every turn of the ritual.** The traces settled
+  it: not the sharing's (it came back on the host alone), but the game's own logic against itself.
+  The priest's floor's word (current_floor, in his tile's data) and his counter (myfloor_counter)
+  disagree through the ritual - the routine's transfer moves the word between its hide and its
+  show, over next_floor and the floor chain - and every disagreement hides him (off the map,
+  flattened, into "transition") and every agreement shows him again, turn after turn, while his
+  ritual's word (his Alarm_5's ritual branch) asks for him shown at the circle, his floor S1, on
+  his way to work. The routine's hide is now skipped for him while the ritual is on
+  (BlackTabletRitualGuard): he stands in the circle as the ritual asks, the transfer counts on its
+  own behind him, the night ritual's own staging is left to the game, and the traces stay to say of
+  every skip. Nothing sent between games changed.
+- **Fixed: the BlackTablet ritual's quest steps written twice over - the same PrepareRitual and FirstWave
+  values from both games every turn - and a follower's ritual controller running its own copy of the
+  ritual's logic.** The ritual's turn tick (o_BlackTablet_ritual_controller's Other_12) writes the wave's
+  quest steps, advances the wave tile, spawns the next wave and the last zombies, and feeds the
+  graveyard's upkeep - and it runs in every game that has it, follower's included: its writes repeat
+  the owner's, and the waves it spawns locally are copies the owner's roster has no room for, taken
+  away again (AreaUnits' Tidy). A place has one owner (AreaOwnership), and what its game produces -
+  quest steps, wave tiles, units - is shared; so the follower's controller stays quiet now, its tick
+  and its wave alarm skipped while it follows (BlackTabletRitualGuard). Nothing sent between games
+  changed.
+- **Added: the priest going missing mid-ritual - appearing and disappearing in the circle - traced.** The
+  flicker came back on a game with no followers in it at all (the host alone), so what's suspected is the
+  game's own logic against itself, and the traces now speak in every game, not only a shared one: the
+  priest's whole life is told as it goes - his making and his ending, his check's running mid-ritual, and
+  every flip of his hidden mark, the game's one way of showing and hiding a unit - each with his state at
+  the moment: where he stands, whether he's shown, what he's doing, and the two floor words set against
+  each other, the ritual's saying S1 while his list of floors says H1, every floor-sync'd part of the game
+  hiding him for the mismatch (BlackTabletRitualGuard). The ways he can go in a shared world stay traced
+  too: his leaving the owner's scanned enemies (AreaUnits' roster trace), the quest's kill_npcs (the
+  ritual's failure), and the owner finding no priest at all mid-ritual.
 - **Fixed: the road-side chapel's ambush still stalling a client at the crossbow step - its own copy of the
   cutscene's dialogue waiting on the priest's bolt that only the host's priest fires, every input held, the
   bandits passive, the turn never coming.** The cutscene's stop is the bolt's doing mid-dialogue - told

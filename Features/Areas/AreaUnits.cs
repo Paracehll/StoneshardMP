@@ -649,6 +649,12 @@ public sealed class AreaUnits
             _stepped.Remove(unit.Persist());
             if (entry["id"]?.GetValue<long>() is { } id)
                 _removedIds.Add(id);
+            // (The BlackTablet ritual's NPCs leaving the roster is said with their name: the priest
+            // flickering in and out of the circle is the followers' copies going with it - what took
+            // him out of this game is traced in BlackTabletRitualGuard.)
+            if (entry["obj"]?.GetValue<int>() is int obj && Gm.ObjectGetName(obj) is string name
+                && (name.StartsWith("o_npc_priest", StringComparison.Ordinal) || name.StartsWith("o_npc_undertaker", StringComparison.Ordinal)))
+                _context.Log($"Roster: {name} is no longer among our enemies here - the followers take their copies of it away");
         }
         _gone.Clear();
         if (_changed.Count == 0 && _removedIds.Count == 0 && _needsFull.Count == 0)

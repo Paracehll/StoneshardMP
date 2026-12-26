@@ -826,11 +826,26 @@ public sealed class PlayerManager
             return;
         if (unit.IsCulled)
             CullingList.Release(unit);
-        // Its effects go before its passive skills (AreaUnits' Tidy - the game's own order for a death: an effect's
-        // Destroy may reach the skills, the torch's putting away does).
-        UnitEffects.RemoveAll(unit);
+        // Its effects and its passive skills go out quietly, their Destroy events skipped (AreaUnits' KillEffects
+        // and KillPassiveSkills): the events are the game's own death's bookkeeping, and a stand-in taken out
+        // quietly has none of it coming - the torch's putting away (an effect's Destroy) reaches the skill
+        // instances with is_open set across the unit's skill sets' ids, dead once the skills are taken.
+        KillEffects(unit);
         KillPassiveSkills(unit);
         Units.Remove(unit);
+    }
+
+    // A stand-in's effects, destroyed at once and without their Destroy events (see AreaUnits' KillEffects): the
+    // events are the game's own death's bookkeeping, and one of them - the torch's putting away - reaches the
+    // stand-in's skill instances with is_open set across its skill sets' ids, dead once the skills are taken.
+    private static void KillEffects(Instance unit)
+    {
+        if (unit.IsNone || !unit.Exists)
+            return;
+        Instance owner = unit.Persist();
+        foreach (Instance effect in Instances.All(Gm.AssetGetIndex("c_abstract_states"), includeCulled: true))
+            if (effect.Exists && Instance.Of(effect.Get("target")).Persist().Equals(owner))
+                effect.Destroy(runDestroyEvent: false);
     }
 
     // A stand-in's passive skills, destroyed at once: Units.Remove takes them too, but only marked for the frame's end

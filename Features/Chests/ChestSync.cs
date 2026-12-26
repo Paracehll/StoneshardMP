@@ -35,6 +35,13 @@ namespace StoneshardMP.Features.Chests;
 // - One just opening it that another has open asks for what's in theirs (WindowRequest) and takes it as it comes
 //   (WindowState): what was done to it since it last closed never reached the newcomer, whose window was rolled from
 //   the container as its loot_list had it.
+// - One roll of a dungeon chest's loot: the roll reads the floor counter (scr_loot_from_tables), which is each
+//   game's own, so two games' first rolls of one chest disagree - each player carrying their own roll away is the
+//   loot in two. A follower's first open of one nobody has opened is stopped and asks the place's owner to roll it
+//   (RollRequest); the owner rolls it as the game does (the seed of the container's place in the world, the loot
+//   script under it) and says so, the asker's chest takes the word and opens in their hands. Any word that fills a
+//   chest waiting for its roll opens it; one the owner never answers opens here after a moment, as the game does
+//   alone. (In areas the roll comes from the tile's containersSeed - the same in every game - and opens as ever.)
 // - Closing it sends what's in it now (ChestKind.Closed), which the others' windows also take while they're still
 //   up, and their closed containers become (Containers.SetContents) - opened, for one they'd never opened: its loot
 //   is what was rolled, not rolled again. The last to close it decides what's in it: every close carries a stamp (how
@@ -73,6 +80,10 @@ public sealed class ChestSync
     // is waited for. The game finishes making a loaded item after the load itself.
     private const int SettleMs = 300;
     private const int SettleLimitMs = 2000;
+    // How long a chest waits for the place's owner to roll its loot before opening it here after all, and how far
+    // from the player a chest still opens itself when the roll it asked for arrives.
+    private const int RollWaitMs = 4000;
+    private const double RollOpenReach = 160;
 
     // The containers whose opening is their own user event 3: the two kinds (c_container - barrels, tombs, corpses...;
     // c_abstract_chest - chests), and those of theirs with their own that doesn't call their kind's (their own loot).
@@ -122,6 +133,11 @@ public sealed class ChestSync
     private readonly Dictionary<string, long> _held = new();
     private readonly Dictionary<string, (string Json, long Stamp)> _owed = new();
     private readonly HashSet<string> _awaiting = new();
+    // A dungeon chest we asked the place's owner to roll (a first open of one nobody has opened), and when we asked:
+    // our game's open is skipped while we wait - no roll of ours, no window. A chest answered is opened (near the
+    // player, from _rollOpen); one the owner never answers is given up on and opens here as the game does alone.
+    private readonly Dictionary<string, long> _rollAsked = new();
+    private readonly List<string> _rollOpen = new();
     // (A window of a tab of the caravan's storage made for a moment - a sort asked of the host - while it stands:
     // its loading and saving are no one's holding of the storage, and say nothing of it.)
     private bool _transientStash;
@@ -173,11 +189,13 @@ public sealed class ChestSync
         Containers.OnOpened(context, open => Opened(open.Container, open));
         Containers.OnClosed(context, Closed);
         // Opening a container (its user event 3: its loot rolled the first time, its window made): not one another
-        // player has open (the mutex lock, the host's word). The containers whose opening is their own user event 3:
-        // the two kinds (c_container - barrels, tombs, corpses...; c_abstract_chest - chests), and those of theirs
-        // with their own that doesn't call their kind's (their own loot).
+        // player has open (the mutex lock, the host's word), and in a dungeon not one nobody has opened - that
+        // first roll is the place owner's to make (RollBeforeOpen). The containers whose opening is their own user
+        // event 3: the two kinds (c_container - barrels, tombs, corpses...; c_abstract_chest - chests), and those
+        // of theirs with their own that doesn't call their kind's (their own loot).
         foreach (string obj in OpenEvents)
-            context.OnCode($"gml_Object_{obj}_Other_13", before: (container, _) => _containerMutex() && InUseByAnother(container));
+            context.OnCode($"gml_Object_{obj}_Other_13",
+                before: (container, _) => (_containerMutex() && InUseByAnother(container)) || RollBeforeOpen(container));
         // A fire's cooking window: opening it (the fire's user event 0, lit) not while another player's cooking at it.
         context.OnCode("gml_Object_o_campfire_parent_Other_10",
             before: (fire, _) => _containerMutex() && !fire.IsNone && fire.Get("is_fire").AsBool && InUseByAnother(fire));
@@ -257,6 +275,8 @@ public sealed class ChestSync
         _unanswered.Clear();
         _asked.Clear();
         _settling.Clear();
+        _rollAsked.Clear();
+        _rollOpen.Clear();
         for (int i = 0; i < _tabLast.Length; i++)
             _tabLast[i] = "";
     }
@@ -282,6 +302,7 @@ public sealed class ChestSync
         // (A new place, or someone's come or gone: the owner sends its containers afresh; a window of someone who's
         // left goes; and what we closed while they were away is said again, for whoever missed it.)
         SendClosed();
+        RollAskedTick();
         string others = string.Join(",", here);
         bool fresh = place != _place || others != _others;
         if (fresh)
@@ -294,6 +315,8 @@ public sealed class ChestSync
                 // object and a position, and another place may well have the same.)
                 _owed.Clear();
                 _held.Clear();
+                _rollAsked.Clear();
+                _rollOpen.Clear();
             }
             _place = place;
             _others = others;
@@ -346,6 +369,8 @@ public sealed class ChestSync
                 {
                     _pending.Remove(key);
                     _held[key] = Math.Max(Held(key), wait.Stamp);
+                    if (_rollAsked.Remove(key))
+                        _rollOpen.Add(key);
                     applied++;
                     _context.Log($"Containers here: {key} took what was waiting for it ({Describe(wait.Json)})");
                 }
@@ -364,6 +389,7 @@ public sealed class ChestSync
             }
         }
         StashWatch();
+        RollOpenTick();
         if (fresh && sent > 0)
             _context.Log($"Containers here: sent {sent} opened one(s) to the others");
         if (applied > 0)
@@ -415,6 +441,132 @@ public sealed class ChestSync
         string who = _session.Players.FirstOrDefault(p => p.Slot == holders.Min())?.Name ?? "Someone";
         Game.CallScript("scr_actionsLogAddMessage", default, $"{who} is looking in it.");
         return true;
+    }
+
+    // Before a container opens in a dungeon we share: if nobody has opened it yet - no one at it, no news of it held,
+    // the game itself never has - its first roll is the place owner's to make, not ours: the roll reads the floor
+    // counter (scr_loot_from_tables), which is each game's own, so our roll would be a loot of our own where one
+    // shared roll ought to be. The game's own open is skipped (no roll, no window) while the owner is asked
+    // (RollRequest); its word fills the container and it opens (RollOpenTick), or after a while it opens here and
+    // rolls as the game does alone. True skips the game's own code.
+    private bool RollBeforeOpen(Instance container)
+    {
+        if (_applying || _place == null || container.IsNone || !Shared(container) || IsFire(container)
+            || _ownership.Role != AreaRole.Follower || Game.Global["floor_counter"].AsReal <= 0)
+            return false;
+        string key = KeyOf(container);
+        if (_rollAsked.ContainsKey(key))
+            return true;                                // (the owner's word is on its way: it stays shut a moment)
+        if (Containers.HasBeenOpened(container) || _held.ContainsKey(key) || _pending.ContainsKey(key)
+            || _awaiting.Contains(key) || (_inUse.TryGetValue(key, out var users) && users.Count > 0))
+            return false;                               // (its loot is known already, or someone's at it)
+        _rollAsked[key] = Environment.TickCount64;
+        SendPlain(ChestKind.RollRequest, key, _ownership.Owner);
+        Game.CallScript("scr_actionsLogAddMessage", default, "Its loot is being rolled by the one who runs this place...");
+        _context.Log($"Containers here: {key} - first open asks the place's owner to roll its loot");
+        return true;
+    }
+
+    // A roll we asked for that the owner never answered (it left, or doesn't run the place any more): given up on -
+    // the next click opens the container here, and the game rolls it as it does alone.
+    private void RollAskedTick()
+    {
+        if (_rollAsked.Count == 0)
+            return;
+        long now = Environment.TickCount64;
+        foreach (string key in _rollAsked.Where(kv => now - kv.Value >= RollWaitMs).Select(kv => kv.Key).ToList())
+        {
+            _rollAsked.Remove(key);
+            _context.Log($"Containers here: {key} - the place's owner never said what it rolled; it opens here");
+        }
+    }
+
+    // A follower's first open of one nobody has opened: our roll is the word. Rolled as the game rolls it (the seed
+    // of the container's place in the world, the loot script under it), the container counting as opened here from
+    // then on - its word goes to everyone as any opened one's - and the asker answered at once. One already at our
+    // hand (open here, or rolled) is said as it is.
+    private void RollAsked(RemotePlayer from, string key)
+    {
+        Instance container = All().FirstOrDefault(c => KeyOf(c) == key);
+        if (container.IsNone)
+        {
+            _context.Log($"Containers here: {key} - {from.Name} asked for its loot rolled, but there is none here");
+            return;
+        }
+        if (IsOpen(container))
+        {
+            OpenContainer open = WindowOf(key);
+            if (!open.Window.IsNone)
+            {
+                Send(ChestKind.Contents, key, WindowJson(open), from.Slot, NewStamp());
+                _context.Log($"Containers here: {key} answered to {from.Name} as our window of it stands");
+            }
+            return;
+        }
+        if (!Containers.HasBeenOpened(container))
+        {
+            _applying = true;
+            try
+            {
+                // (A word for it waits here already - said by a game that rolled it before us: that word is the
+                // roll, taken now so it is what's answered.)
+                if (_pending.Remove(key, out var wait) && Apply(container, wait.Json))
+                    _held[key] = Math.Max(Held(key), wait.Stamp);
+                else if (DsList.From(container.Get("loot_list")) is not { Count: > 0 })
+                {
+                    RollLoot(container);
+                    if (Containers.ContentsJson(container) is { } rolled && Containers.SetContents(container, rolled))
+                        _context.Log($"Containers here: {key} rolled here, as {from.Name} asked");
+                    else
+                    {
+                        // (It wouldn't take its own rolled word - so it can't stand here as opened, and our next
+                        // open would roll it a second time over what's in it: the roll is taken back, and the asker
+                        // waits for a word like any other.)
+                        Game.CallBuiltin("ds_list_clear", container.Get("loot_list"));
+                        _context.Log($"Containers here: {key} - rolled here but it wouldn't take; not answered");
+                        return;
+                    }
+                }
+            }
+            finally { _applying = false; }
+        }
+        if (ContentsOf(container) is { } contents)
+        {
+            Send(ChestKind.Contents, key, contents, from.Slot, Held(key));
+            _context.Log($"Containers here: {key} answered to {from.Name} ({Describe(contents)})");
+        }
+    }
+
+    // The game's own first-open roll of a container (its user event 3's): the seed of its place in the world
+    // (scr_containerGenerateSeed), the loot script run under it, the game's random freed after.
+    private static void RollLoot(Instance container)
+    {
+        Game.CallBuiltin("random_set_seed",
+            Game.CallScript("scr_containerGenerateSeed", default, container.Get("grid_y"), container.Get("grid_x")));
+        Game.CallBuiltin("script_execute", container.Get("loot_script"), container.Get("loot_script_key"),
+            container.Get("loot_script_tier"));
+        Game.CallBuiltin("randomize");
+    }
+
+    // The word for a roll we asked for has filled the container: opened as the player's click meant to - the game's
+    // own open, which sees it opened and lays the rolled loot out - near them, and only once.
+    private void RollOpenTick()
+    {
+        if (_rollOpen.Count == 0)
+            return;
+        foreach (string key in _rollOpen.ToList())
+        {
+            _rollOpen.Remove(key);
+            Instance container = All().FirstOrDefault(c => KeyOf(c) == key);
+            if (container.IsNone || IsOpen(container))
+                continue;
+            if (OurPlayer.Instance is not { IsNone: false } player
+                || Math.Sqrt(Math.Pow(player.Get("x").AsReal - container.Get("x").AsReal, 2)
+                    + Math.Pow(player.Get("y").AsReal - container.Get("y").AsReal, 2)) > RollOpenReach)
+                continue;                               // (far away now: the next click opens it, rolled already)
+            _context.Log($"Containers here: {key} opened, as the place's owner rolled it");
+            Game.CallBuiltinAs("event_user", container, container, 3);
+        }
     }
 
     // Before the caravan's storage is asked for: if another player has any of its tabs open, it stays shut here (the
@@ -1833,8 +1985,9 @@ public sealed class ChestSync
             && StashTabOf(packet.Key) is not > 0)
             _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name}, stamp {packet.Stamp} (held {Held(packet.Key)})");
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
-        // has opened it, so the same.)
-        _unlock.Add(packet.Key);
+        // has opened it, so the same. A roll ask says nothing of opening: no one has.)
+        if (packet.Kind != ChestKind.RollRequest)
+            _unlock.Add(packet.Key);
         switch (packet.Kind)
         {
             case ChestKind.Opened:
@@ -1845,6 +1998,12 @@ public sealed class ChestSync
                 return;
             case ChestKind.SortRequest:
                 SortAsked(from, packet.Key);
+                return;
+            case ChestKind.RollRequest when _ownership.Role == AreaRole.Owner && _ownership.Place == _place:
+                RollAsked(from, packet.Key);
+                return;
+            case ChestKind.RollRequest:
+                _context.Log($"Containers here: {packet.Key} - {from.Name}'s roll ask ignored: we don't run this place");
                 return;
             case ChestKind.WindowState:
                 if (!_awaiting.Remove(packet.Key))
@@ -1929,6 +2088,8 @@ public sealed class ChestSync
         if (Apply(found, json))
         {
             _held[packet.Key] = Math.Max(Held(packet.Key), packet.Stamp);
+            if (_rollAsked.Remove(packet.Key))
+                _rollOpen.Add(packet.Key);
             _context.Log($"Containers here: {packet.Key} made as {from.Name} has it ({Describe(json)})");
         }
         else

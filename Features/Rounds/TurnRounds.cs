@@ -24,7 +24,9 @@ namespace StoneshardMP.Features.Rounds;
 //   no walking, attacking, skipping or using anything. The game's windows ask is_allow_actions(true) before a GUI
 //   action - which takes the busy word only while an enemy is attacking (in_battle) - so the gate is set on that too:
 //   the inventory's clicks and menus can't start a use, an equip or a drop while we wait. Looking at a unit or
-//   another player (InspectInRound) is not an action, so the game's Explore card stays available while we wait.
+//   another player (InspectInRound) is not an action, so the game's Explore card stays available while we wait -
+//   on enemies in battle too, whose hover and menu the game skips while its own word says busy: under the inspect
+//   hold that word reads free.
 // - The enemies: the owner's own action would set them off at once (its player's alarm 4: the units' turns). It's held
 //   till every player has acted; then they all move. A round where the owner was skipped has its world turn run then.
 // - A player who hasn't acted in 30 s is skipped, so nobody holds a round up for good.
@@ -78,18 +80,33 @@ public sealed class TurnRounds
         ownership.Changed += (_, _) => Restart();
         Scripts.scr_unitTurnGetTime.After(context, call =>
         {
-            if (_inspect == 0 && GateShut && call.Result.AsReal <= 0)
+            if (!GateShut)
+                return;
+            // Under the inspect hold the game's own word reads free: the owner's player carries the held
+            // units' turn (alarm 4) all round, and the cursor script skips enemies in battle while it says
+            // busy - no magnifier to hover, no card to open (InspectInRound). The only code the hold covers
+            // is the cursor's and the menus', and none of it takes an action.
+            if (_inspect > 0)
+                call.Result = 0;
+            else if (call.Result.AsReal <= 0)
                 call.Result = 1;
         });
         // (The game's GUI actions ask is_allow_actions(true) - which returns true whenever no enemy is attacking, whatever
         // scr_unitTurnGetTime says: a player waiting for their turn could open the inventory and use, equip or drop an
         // item from it - selecting, Alt-click, the right-click menu's "Use" - and the use itself, once the menu was up,
         // runs with no gate of its own (o_inv_consum's use event, ending in scr_allturn). Shut the gate on those too:
-        // no GUI action while it isn't our turn. Never under the inspect hold, which keeps the menus the game builds
-        // for looking around open (InspectInRound).)
+        // no GUI action while it isn't our turn. Under the inspect hold it reads free instead (InspectInRound), which
+        // keeps the looking-around code - the cursor's and the menus' - working.)
         Scripts.is_allow_actions.After(context, call =>
         {
-            if (_inspect == 0 && GateShut && call.Result.AsBool)
+            if (!GateShut)
+                return;
+            // (Under the inspect hold it reads free as well - the game's own blockers (the owner's held
+            // alarm 4, a spell's animation, an overlay) would otherwise have the cursor skip enemies in
+            // battle, and the menus the game builds for looking around would not build at all.)
+            if (_inspect > 0)
+                call.Result = true;
+            else if (call.Result.AsBool)
                 call.Result = false;
         });
         // (The units' turns: the player's alarm 4 - held, while the owner waits for the others, a frame at a time.)

@@ -31,6 +31,8 @@ public sealed class MpTab : UIScrollArea
             "dotForcesTurns",
             "teamkill",
             "sharedIntel",
+            // world
+            "npcSimulation",
             // turn
             "itemRetention",
             "turnMultiplier",

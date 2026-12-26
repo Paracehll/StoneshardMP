@@ -27,6 +27,69 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: entering a new area crashed the game on a torch-bearing dark one.** A room's end took the units we stream
+  out quietly - but only the unit itself: `Units.Remove` runs the effects' Destroy events, after the passive skills
+  are taken. The darkness a torch-bearer fights by (`o_db_dark`) puts its torch away as it goes, re-runs the mob's
+  setup and changes its skill sets, `is_open` set across passive-skill instances the same removal had already taken
+  ("Variable set failed is_open - read only variable?"). The room's end now takes its units out as a gone owner's
+  unit is taken out (`RemoveUnit`): effects and passive skills destroyed without their Destroy events, first.
+- **Fixed: a client crashed on killing a torch-bearing enemy, and again rejoining after.** Taking a unit out quietly
+  ran its effects' Destroy events - the game's own death's bookkeeping. One of them, the darkness a torch-bearer
+  fights by, puts the torch away as it goes: that re-runs the mob's setup and changes its skill sets, is_open set
+  across the passive-skill instances the unit's skill_sets_map holds by id - ids dead once the unit's skills are
+  taken in the same removal, and kept in the map till its CleanUp frees it. The game never sets that is_open on dead
+  instances, because it never destroys a unit's effects after its skills; a quiet removal, ordering aside, could
+  (Units.Remove walks the effects again inside; a destruction the frame had held over runs later still). A unit taken
+  out quietly has its effects destroyed without their Destroy events now (RemoveUnit, and a leaving player's
+  stand-in): the unit's own lists, where those events undo the effects' entries, go with the unit itself.
+- **Fixed: a player crashed while inspecting an enemy copy they were killing.** Closing a removed copy's Explore
+  window (the last fix of this kind) was not enough: the host was inspecting the very unit it was killing, and died
+  in the draw of one of the window's skill icons - on a skill map the copy's destruction had taken by then, and the
+  game tore the whole room down from inside that draw, dying with an access violation in a chest's CleanUp. The
+  window's icons hold the copy's own skill data maps (a shared map, not a copy), and an icon of a destroyed copy was
+  still about to draw - whether the game's close missed the window, or the icons drew out the very frame they were
+  destroyed in. A removed unit's Explore window is now shut for good wherever the unit is taken out quietly
+  (RemoveUnit, and a room's end): the window closed as the game's own enemy death does, its icons closed (is_open
+  false - the game's own "not drawn" for an enemy skill) and destroyed, a window of the unit's the close missed
+  destroyed outright, and the cursor's inspect target cleared if it was the unit.
+- **Fixed: Alda spun in place instead of walking over to disarm a trap.** A conversation or trade holds its NPC
+  at the cell it took them at - whatever walks it off mid-talk is undone, so a town NPC's work word doesn't drag
+  it off while everyone's watching. But a cutscene running under the talk is the talk's own doing: the game
+  walking its NPC on purpose (Alda to a trap her dialogue set her to disarm, Verren across Gwynel's house). The
+  hold doesn't fight a cutscene's walks now, and is taken again wherever the cutscene leaves the NPC, so nothing
+  snaps back when it's over.
+
+- **Fixed: a dungeon chest's loot was rolled once per player - the final chest could pay out twice.** A dungeon
+  chest's first-open roll reads the floor counter (scr_loot_from_tables takes its tier from it when the chest names
+  none), and the floor counter is each game's own: two games' first rolls of one chest disagreed, and both opening
+  it (the boss chest, that the whole party reaches together) left each player their own roll - the loser's copies
+  moved to their pockets, so the chest's loot came out as two. A follower's first open of one nobody has opened is
+  stopped now and asks the place's owner to roll it instead (the same roll the game makes - the seed of the
+  container's place in the world, the loot script under it): the owner's word fills the chest and it opens in the
+  asker's hands, and the owner's copy counts as opened from then on, so its word goes to everyone as any opened
+  chest's. One the owner never answers (it left) opens here after a moment and rolls as the game does alone. In
+  areas the roll comes from the tile's containersSeed - the same in every game - and opens as ever.
+- **New host rule: "NPC simulation" (a 0.1-1.0 slider, 1.0 the default)** - how much of a settlement's folk is
+  simulated at once. A town's folk live their whole lives whether anyone watches: every world turn walks each of
+  them through its work, its schedule and its sleep, and a crowded village costs that on every player's move. At
+  1.0 they all do, as the game always has. Lower, only that share acts together: the ones nearest a player kept at
+  it first, the rest stood down where they stand - their AI off and out of the turn list, as a follower's copies
+  are - until they're near a player again or the level rises. Folk in a fight (hostile to the players, or on a
+  raider) is never stood down, whatever the budget, and everyone we stood down stands back up before each save, so
+  no save keeps a town asleep at its AI. Whoever runs a place runs it by the rule (the host's, ServerSettings -
+  offline too), and a follower's copies are the roster's word already.
+
+- **Fixed: a waiting player couldn't look an enemy over during a battle round** - Shift-hover showed no magnifier,
+  Shift-click opened no card, and the right-click menu never came up, whatever the round's others were doing. The
+  hold the inspection keeps on the round's gate only kept the mod's own busy word off; the game's own could still
+  say busy under it - the place's owner carries the held units' turn (alarm 4) on its player the whole round, and
+  a spell's animation or an overlay says busy on its own. In battle the game's cursor takes that word and skips
+  enemies outright: no hover marks them (unit_inspect_id), so no card, and the menu's is_allow_actions refuses
+  before it builds. While the hold is on and the gate is shut, the game's two questions now read free
+  (scr_unitTurnGetTime 0, is_allow_actions true): the cursor sees the enemies and the card opens. The only code
+  that ever runs under the hold is the cursor's and the menus', and none of it takes an action - walking, attacking
+  and using still wait for the round, and on our own turn nothing changes.
+
 - **Fixed: the food left in the caravan campfire was gone for good - after a save and a load, the pot stood empty.**
   The camp's cooking pot is kept in the caravan's state (its roomMap), and its items travel between games the way the
   game keeps them: each a list of its own, held in the pot's list by its number. A state taken in from another game
@@ -37,6 +100,13 @@ releases them: the release workflow titles that section with the version, sets i
   scr_save_item marks them, so the save keeps the items whole - and with them the game's own rot, worked out by the
   hours since each was set down, whenever the pot is opened again.
 
+- **Fixed: entering Mannshire could stop the game when the guard sergeant's animation ended.** A player who follows
+  another player's area can have a copy of Mannshire's sergeant, made from the area owner's roster and wearing the
+  animation the owner has. A copy has none of the room's creation setup, though: its work target is still the game's
+  -4, meaning no instance. The sergeant's Animation End event reads that target's work sounds without checking that it
+  is there (unlike the base town NPC event), so the synced animation ending tried to read instance -4 and stopped the
+  game. The event is skipped when the sergeant has no target to read; a valid target still runs the game's event
+  unchanged, and NPC schedules, sleeping and skill synchronization are untouched.
 - **Fixed: a client rejoining (host reloaded a save, then the client joined) found the dungeon's fog of war back over
   every explored area.** The fog of a room lives in o_fogrender's grid until the room ends, when the game writes it
   into the save data's locationsFogDataMap (its fogSave) - but nothing ever calls that, so the map kept the fog as the

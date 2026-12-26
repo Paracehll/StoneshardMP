@@ -191,6 +191,8 @@
   "serverSide": "[Server Side]",
   "itemRetention": "Player item retention",
   "itemRetention.tooltip": "How many turns a player's dropped things stay on the ground before the world clears each one, every item counted from its own drop (or its last return to the ground) - the gear a death drops included. Changing it puts the new length on things already lying there too, counted from when each fell.",
+  "itemWorker": "Build loot packets off-thread",
+  "itemWorker.tooltip": "On (default), the ground loot's packets from the place's owner - their JSON, their gzip, their packet body - are built on a worker thread, the game's thread only capturing the loot and sending what comes back. Off: built on the game's thread, as it always was. The packets sent are the same either way.",
   "menu.tip.reset": "Tip: Reset setting to default by middle-clicking it",
   "dotForcesTurns": "Status effects force turns",
   "dayLength": "Day length",
@@ -253,5 +255,11 @@
   "map.you": "You",
   "map.youPlus": "You + {0}",
   "mapPlayerMarkerColor": "Player map marker color",
-  "mapPlayerMarkerColor.tooltip": "The color of the player markers on the world map - yours and the others'. Yellow keeps the game's own look."
+  "mapPlayerMarkerColor.tooltip": "The color of the player markers on the world map - yours and the others'. Yellow keeps the game's own look.",
+  "leifTraining": "Leif's training",
+  "leifTraining.strength": "Strength",
+  "leifTraining.endurance": "Endurance",
+  "leifTraining.agility": "Agility",
+  "leifTraining.coordination": "Precision",
+  "leifTraining.tooltip": "Which of the four trainings Leif's Personal Training gives you in a shared world. Whoever pays Leif for it trains the whole party - the money, the perk's cooldown and Leif's gift (the training's experience and its length at one and a half) are the payer's, and the gift lifts everyone's training too - but the training each player takes, the payer's own included, is that player's own setting's, not the type the dialogue's choice named: strength, endurance, agility or precision. Playing alone, the dialogue's choice rules as the game has it."
 }

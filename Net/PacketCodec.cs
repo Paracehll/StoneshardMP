@@ -167,6 +167,7 @@ public static class PacketCodec
             OrePacket.PacketId => OrePacket.Read(ref reader),
             SpawnUnitPacket.PacketId => SpawnUnitPacket.Read(ref reader),
             EnemiesClearPacket.PacketId => EnemiesClearPacket.Read(ref reader),
+            LeifTrainingPacket.PacketId => LeifTrainingPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

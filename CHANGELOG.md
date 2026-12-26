@@ -42,6 +42,17 @@ releases them: the release workflow titles that section with the version, sets i
   players not yet in the cutscene when it goes - a shared step applied late, a story's later cutscene step
   replayed after the scene ended - skip the cutscene such a replay would start, the step's own doing going on
   without the controller's start holding every input. Protocol 5016, so every player needs this version.
+- **Leif's Personal Training now trains the whole party in multiplayer - whoever pays him, everyone is trained,
+  each for the training their own setting names.** A new local setting under Player ("Leif's training": strength,
+  endurance, agility - the default, or precision) says which of the game's four trainings a player takes; in a
+  shared world the type the dialogue's choice named gives way to it, for the payer and the others alike. The
+  payer's game runs the game's own script - its money, the perk's cooldown and Leif's gift spent as the game has
+  them - and says it on (LeifTrainingPacket, whether Leif's gift was up: its one and a half on the training's
+  experience and its length, for everyone); every other game then does the training over for itself - the
+  experience as the game gives it at that player's own level, the effect, the log line and the training's count as
+  the script writes them. The cooldown and the gift are the caravan's shared state, so only the payer's game sets
+  them. Alone, the perk is as the game wrote it. An older version here doesn't know the training's word and stays
+  untrained by another's payment.
 - **Fixed: the loot a client rolled by opening a chest first being overwritten by another's - most seen with the
   host or another player opening the same chest a breath or two later, the client's own roll answered with the
   taken one and its open window made over with the other's loot.** The one first opening a container nobody has

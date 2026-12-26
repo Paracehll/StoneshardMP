@@ -78,7 +78,11 @@ public sealed class MpTab : UIScrollArea
             "hoverPlayerColor",
             "attackPlayerColor",
             "showPlayerSkills",
+            "leifTraining",
             "showOtherPlayersLogs",
+            // (A local performance option rather than a rule of play: where the ground loot's packets are
+            // built - off the game's thread, or right on it.)
+            "itemWorker",
         }), (""),
         
         // ("Logs", new[] { 

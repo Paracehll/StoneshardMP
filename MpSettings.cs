@@ -82,6 +82,14 @@ public sealed class MpSettings
     // gives way to the default again.)
     public ChoiceSetting ShowPlayerSkills { get; }
 
+    // The training Leif's Personal Training gives in a shared world (LeifTraining): whoever pays him for it
+    // trains the whole party, and the training each player takes - the payer's own included - is that player's
+    // own setting's, not the type the dialogue's choice named: strength, endurance, agility or precision
+    // (coordination), as the game's four trainings are. Agility, the game's own default. A local setting: each
+    // player's training is their own's to choose. (ChoiceSetting saves by the option's text, so a language
+    // change gives way to the default again.)
+    public ChoiceSetting LeifTraining { get; }
+
     // Whether the party frames show other players' status effect icons (PartyFrame draws them from their Party
     // packets): a local look like the nameplates' - turning it off hides the icons here only; their effects are
     // still sent and received (and still say who's out cold), just not drawn on the frames.
@@ -91,6 +99,14 @@ public sealed class MpSettings
     // cooldown (PartyFrame draws the icons the inspection card makes for them; only cooling ones show).
     // A local look like the other two: off, and no icon instances are made for the frames at all.
     public ToggleSetting ShowPlayerSkillCooldowns { get; }
+
+    // Whether the ground loot's owner packets (LootSync: its snapshots of, and changes to, the loot sent to
+    // the followers) have their wire body - JSON document, gzip, packet layout - built on a worker thread
+    // off the game's (Net\Worker's ItemWorker), the game's thread only capturing the loot's state and
+    // sending what comes back. Off: built right on the game's thread, as it always was. A local performance
+    // option - what one screen spends its own CPU on is its own's to choose, and the packets sent are the
+    // same either way. On by default.
+    public ToggleSetting ItemWorker { get; }
 
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
@@ -225,8 +241,13 @@ public sealed class MpSettings
         ShowPlayerSkills = settings.Choice("showPlayerSkills", texts.Get("showPlayerSkills"),
             new[] { texts.Get("showPlayerSkills.none"), texts.Get("showPlayerSkills.actives"), texts.Get("showPlayerSkills.all") },
             defaultIndex: 2, texts.Get("showPlayerSkills.tooltip"));
+        // (The options' order is LeifTraining's Types - the index names the training's buff.)
+        LeifTraining = settings.Choice("leifTraining", texts.Get("leifTraining"),
+            new[] { texts.Get("leifTraining.strength"), texts.Get("leifTraining.endurance"), texts.Get("leifTraining.agility"), texts.Get("leifTraining.coordination") },
+            defaultIndex: 2, texts.Get("leifTraining.tooltip"));
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
+        ItemWorker = settings.Toggle("itemWorker", texts.Get("itemWorker"), true, texts.Get("itemWorker.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
@@ -275,8 +296,10 @@ public sealed class MpSettings
         _byKey["attackPlayerColor"] = AttackPlayerColor;
         _byKey["hoverPlayerColor"] = HoverPlayerColor;
         _byKey["showPlayerSkills"] = ShowPlayerSkills;
+        _byKey["leifTraining"] = LeifTraining;
         _byKey["showPlayerStatusEffects"] = ShowPlayerStatusEffects;
         _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
+        _byKey["itemWorker"] = ItemWorker;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;

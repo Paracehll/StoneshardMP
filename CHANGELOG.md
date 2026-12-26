@@ -58,6 +58,18 @@ releases them: the release workflow titles that section with the version, sets i
   it back on), and entering again set the curse anew with no boss left to lift it. A broken floor counter reads
   as the first floor there (the game's own scr_dungeonGetCurrentFloorNumber), and one line says what the check
   saw at each floor entered. Nothing sent between games changed.
+- **Fixed: rejoining a world with a quest item carried could crash the game.** The contract counter
+   (scr_contract_target_number_change) reads further than the contract it is handed: for an item's create or delete
+   news it reads the contract's dungeon tile's contract map by the contract's own Dungeon_Coordinate
+   (scr_contract_get_dungeon_info -> scr_contract_get_map), and reads that map's values off the number that comes
+   back. Either read can come back no map's number - a dungeon tile's contract_map index can outlive the contract
+   it names (turned in, failed, expired, or one world's contract never sent to this one), or a joining client's
+   tile map stands empty while the host's copy of the world is on the way (every contract's dungeon read coming
+   back -4) - and a read through one is an access violation (the game reads ds ids off the number as it is): the
+   crash at a rejoin with a relic box on the character. The counter is now guarded: a contract handed to it that
+   isn't there, and a contract whose dungeon read comes back no map's number, count as no match, as a contract
+   that simply isn't - the slot's news goes on to the contracts there are, and the one that isn't counts nothing
+   until the world's word arrives (ContractSync). Nothing sent between games changed.
 - **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
   empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
   pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up

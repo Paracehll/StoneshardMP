@@ -12,6 +12,7 @@ using StoneshardMP.Net.Packets;
 [assembly: HookScript(nameof(Scripts.scr_contract_add))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
 [assembly: HookScript(nameof(Scripts.scr_contract_delete))]
+[assembly: HookScript(nameof(Scripts.scr_contract_target_number_change))]
 
 namespace StoneshardMP.Features.Contracts;
 
@@ -70,6 +71,67 @@ public sealed class ContractSync
             after: (_, _) => _day = Math.Max(0, _day - 1));
         Scripts.scr_contract_delete.Before(context, call =>
             _day > 0 && _session.Mode == Session.SessionMode.Client && _join.ClientInWorld);
+        // (The contract counter, scr_contract_target_number_change, reads further than the contract it is
+        // handed: for a Create, a Delete or a seal's Save_NPC news, off an object that isn't a text and isn't
+        // -4, it reads the contract's dungeon tile's contract map by the contract's own Dungeon_Coordinate
+        // (scr_contract_get_dungeon_info -> scr_contract_get_map), and reads that map's values off the number
+        // that comes back (the ds_map_find_value_ext calls are the game's own ds_map_find_value under a
+        // default). Either read can come back no map's number - nothing, a text, a number past the contract
+        // list's end, or one whose map is gone - and a read through one is an access violation (the game
+        // reads ds ids off the number as they are): the crash at a rejoin with a relic box on the character.
+        // Two ways on a rejoin:
+        // - A dungeon tile's contract_map index can outlive the contract it names (turned in, failed, expired,
+        //   or one world's contract never sent to this one), leaving scr_notify's first ask - the tile's
+        //   contract by that index - past the contract list's end: the counter is handed no map at all.
+        // - A joining client's tile map stands empty while the host's copy of the world is on the way (its own
+        //   world's emptied on coming in - WorldSync): every contract's dungeon read comes back -4, and the
+        //   counter's reads through it throw in the game's own version - eight of them caught in the bridge on
+        //   one rejoin - until one's fall-through is gone for good. (The host keeps its tile map: only a
+        //   joining client's reads come back empty.)
+        // Both are replaced here with "no match", as a contract that simply isn't: scr_notify goes on to the
+        // contracts there are, and the one that isn't counts nothing - the item's next turn says it again, once
+        // the world's word has arrived. (The loader's own after hook on the script sees a bad argument too, and
+        // lets it go: a number that isn't one of a map's is no map to it.)
+        Scripts.scr_contract_target_number_change.Before(context, call =>
+        {
+            GmValue[] args = call.Args;
+            // Its contract's map, and the map's targets, or nothing to count against.
+            if (args.Length > 0 && args[0].AsDsMap is { } contract && contract.GetList("Targets") is not null)
+            {
+                // The counter's dungeon reads, as it would make them: the news' kind and the object it names
+                // decide whether it makes them at all (a Create, a Delete or a seal's Save_NPC, off an object
+                // that isn't a text and isn't -4).
+                if (args.Length > 5 && args[1].Kind != GmKind.String && !(args[1].Kind == GmKind.Real && args[1].AsReal == -4) &&
+                    args[5].Kind == GmKind.String && args[5].AsString is "Create" or "Delete" or "Save_NPC")
+                {
+                    try
+                    {
+                        // The contract's dungeon tile's contract map, and the contract it names: the counter's
+                        // reads go through the second, and a number that isn't one of its maps is no match's
+                        // number - the call is replaced before the game's own reads can go through it.
+                        GmValue contact = Game.CallScript("scr_contract_get_dungeon_info", default, contract.Id, "contract_map");
+                        if (Game.CallScript("scr_contract_get_map", default, contact).AsDsMap is null)
+                        {
+                            _context.Log($"The contract counter: a {Said(args[5])} news for {Said(contract["contract_id"])} - its dungeon's contract map reads as {Said(contact)}, no map's number here; it counts nothing until the world's word arrives.");
+                            call.Result = false;
+                            return true;
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        // (The probe runs as the game's own scripts: one that throws on this contract would
+                        // throw the counter too - it counts nothing either.)
+                        _context.Log($"The contract counter: a {Said(args[5])} news for {Said(contract["contract_id"])} - its dungeon read threw ({e.Message}); it counts nothing.");
+                        call.Result = false;
+                        return true;
+                    }
+                }
+                return false;
+            }
+            _context.Log($"The contract counter: handed {(args.Length == 0 ? "no argument" : Said(args[0]))} where a contract's map belongs; it counts nothing.");
+            call.Result = false;
+            return true;
+        });
         // The hourly deadline count: the host's alone while playing together.
         context.OnCode("gml_Object_o_time_controller_Other_13", before: (_, _) => ClockHour());
         // A village's contract counts (scr_globaltile_set: key, value, x, y, layer): the tile is filled in where the
@@ -213,4 +275,16 @@ public sealed class ContractSync
             _context.Log("Contract clock:" + line);
         return true;
     }
+
+    // A value as the log reads it: its kind, and its word where it has one (a map's or list's number says nothing
+    // - it's a handle that's gone by the time it's read; what it held is the game's business, not the log's).
+    private static string Said(GmValue value) => value.Kind switch
+    {
+        GmKind.Undefined => "nothing (undefined)",
+        GmKind.Real => $"the number {value.AsReal:0.###}",
+        GmKind.String => $"the text \"{value.AsString}\"",
+        GmKind.Bool => value.AsBool ? "true" : "false",
+        GmKind.Instance => $"instance {value.AsInstance.Id}",
+        _ => $"a {value.Kind}",
+    };
 }

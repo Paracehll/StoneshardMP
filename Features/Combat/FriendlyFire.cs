@@ -10,6 +10,7 @@ using StoneshardMP.Net;
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_ally))]
 [assembly: HookScript(nameof(Scripts.scr_attack_result_hit))]
 [assembly: HookScript(nameof(Scripts.scr_attack_result_block))]
+[assembly: HookScript(nameof(Scripts.scr_skill_damage))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -27,10 +28,12 @@ namespace StoneshardMP.Features.Combat;
 // - Spells, skills, summons and throws (scr_simple_damage, where every such hit ends): our own doing on another player's
 //   stand-in is sent the same way, as CombatSync sends such damage to the owner's units. Only ours: a bleed or poison
 //   ticking, fire underfoot - not our doing - is the player's own game's concern, not sent.
-// - A block on a stand-in, whoever dealt the blow (the place's units' arrows and stones included, as CombatSync sends
-//   their hits): the stand-in's block recovery was spent here, so how much it spent goes to their player
-//   (PlayerBlockPacket) and their real character spends the same. Without it the damage of a blocked shot arrived (or,
-//   the block taking it all, nothing did) with their Block_Power untouched.
+// - A block on a stand-in, whoever dealt the blow - the place's units' arrows and stones (as CombatSync sends their
+//   hits), another player's shot or swing, and a magic projectile's shell, which rolls the block itself through
+//   scr_skill_damage and never an attack's block result: the stand-in's block recovery was spent here, so how much
+//   it spent goes to their player (PlayerBlockPacket) and their real character spends the same. Without it the
+//   damage of a blocked shot arrived (or, the block taking it all, nothing did) with their Block_Power untouched -
+//   and a blocked fireball left it wholly untouched, its spending never leaving the game the shell flew in.
 // - Targeting: the stand-in's is_player_enemy is set (Player.cs, PlayerManager.Step), so the game's click-to-attack
 //   picks it as a target rather than ignoring it.
 public sealed class FriendlyFire
@@ -100,6 +103,30 @@ public sealed class FriendlyFire
             return false;
         });
         Scripts.scr_attack_result_block.After(context, call =>
+        {
+            if (_blocks.Count > 0 && _blocks.Pop() is { } block)
+                BlockFinished(block);
+        });
+        // A magic projectile's block (a fireball, a bolt of lightning - a missile shell's own landing, o_shell_damage):
+        // the shell rolls its target's block itself (scr_attack_shot_block_chance) and scr_skill_damage carries the
+        // target's Block_Power into scr_damage_calculation, which spends the target's Block_RecoveryStatus at its end.
+        // No scr_attack_result_block runs for a shell, so the hooks above never see it, and the spending stayed on the
+        // stand-in - lost at its next step, their profile's Block_Power put back over it - while their real character's
+        // block power went untouched. Measured the same way around scr_skill_damage (its first argument is the target
+        // too) and sent the same (PlayerBlockPacket). (The spending is scr_damage_calculation's own, at its end: each
+        // damage type's reduction is min(its damage, k * Block_Power * its share of the whole), k = 1 for the four
+        // physical types and 0.66 for the nine magic ones, and what comes off the recovery is
+        // round(physical reductions + magic reductions * 2) - the magic side's total doubled, so a magic shell's block
+        // spends twice the recovery its own reductions show, where a physical one spends what they show. It is
+        // measured, not worked out here: the stand-in's Block_Power is the player's synced one, so the game's own
+        // figure for it is the player's to spend - and ReceiveBlock spends it the game's way, the recovery down by it
+        // and Block_Power from it.)
+        Scripts.scr_skill_damage.Before(context, call =>
+        {
+            _blocks.Push(BlockStarted(call));
+            return false;
+        });
+        Scripts.scr_skill_damage.After(context, call =>
         {
             if (_blocks.Count > 0 && _blocks.Pop() is { } block)
                 BlockFinished(block);
@@ -285,10 +312,10 @@ public sealed class FriendlyFire
         _context.Log($"{from.Name} hit us for {hit.Damage} (friendly fire)");
     }
 
-    // Our stand-in blocked in another game (an arrow, a sling stone, a throw or a swing there): that game sends how
-    // much block recovery the block spent - spend the same here, as the game spends it in scr_damage_calculation (the
-    // recovery down by that much, Block_Power from it: setting Block_Power alone would be put back from the recovery
-    // at the next turn).
+    // Our stand-in blocked in another game (an arrow, a sling stone, a throw, a swing or a magic shell there): that
+    // game sends how much block recovery the block spent - spend the same here, as the game spends it in
+    // scr_damage_calculation (the recovery down by that much, Block_Power from it: setting Block_Power alone would be
+    // put back from the recovery at the next turn).
     private void ReceiveBlock(RemotePlayer from, PlayerBlockPacket block)
     {
         if (!_inSharedWorld() || !Gm.InGame || block.BlockSpent <= 0)

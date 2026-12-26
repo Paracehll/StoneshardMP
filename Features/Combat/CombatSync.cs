@@ -65,17 +65,23 @@ namespace StoneshardMP.Features.Combat;
 //   one hit shows one number, not the sender's and the receiver's.
 // - Kills: XP is shared. When a unit any player took part in dies on the owner, every player in that place within 20
 //   tiles gets its XP - a follower's game works it out from its copy of the unit as the game does (o_enemy's Destroy), and
-//   the owner's comes from the game's own death code.
+//   the owner's comes from the game's own death code. A player's own kill also answers to its kill's triggers - the
+//   skills that reward a kill (o_headshot's and its kin, reading the target dead where the blow lands) and the passives
+//   and states a kill sets off (triumph, heroism and its kin) - and the owner's game skips them on a follower's kill, its
+//   last_attacker being the follower's stand-in, no player to it: the follower's game runs them on its own kill, leaving
+//   its copy dead of it (marked, its death sequence skipped, a crit death's blow_after_blow taken on the copy's step)
+//   till the owner's roster takes it.
 // - A unit its own passive holds up or restores - the blood golem's exploding countdown, a doom thrall's, a chainbound's
 //   unbreakable, a KO'd NPC (held at one health for its dying throw), the zombie's back from the dead (restored whole):
 //   a killing blow dealt it from here is still sent as one, with the blow's own damage, dealt in full on the owner so the
 //   real unit's own passive takes over there and says whether it lives - its dying throw, then its death, or its standing
 //   back up. The copy stands at what the blow or its own doing left it, one health or whole, till the roster says
 //   otherwise, and what the copy's dying throw deals to us here is undone: the real one's game deals the same and sends
-//   it as a hit on us. A copy never dies of any of it: a blow left it with no health and none to send - one we couldn't
-//   attribute, inside a replayed attack's window or a roster going in - it stands at one health till the roster does, for
-//   the owner's word to be the one on whether it lives or dies (a copy dead here while its real one stood there, on its
-//   own passive's roll, was the desync - and the Destroy event's crash with it).
+//   it as a hit on us. A copy dies only of a blow sent as a killing one (a true kill, above); a blow left it with no
+//   health and none to send - one we couldn't attribute, inside a replayed attack's window or a roster going in - it
+//   stands at one health till the roster does, for the owner's word to be the one on whether it lives or dies (a copy
+//   dead here while its real one stood there, on its own passive's roll, was the desync - and the Destroy event's crash
+//   with it).
 // - Skills' and spells' damage: whatever a follower's own doing takes off one of the owner's units by the game's damage
 //   (scr_simple_damage - where every skill, spell, summon and thrown hit ends; an attack's own hit is counted above) - its
 //   source our player, our summon, or anything of theirs (the spell, the skill, the projectile: its owner) - goes to the
@@ -299,6 +305,25 @@ public sealed class CombatSync
         {
             Destroyed(self);
             return false;
+        });
+        // (A copy's death sequence - o_enemy's user event 6, from its Step at no health: the death voice, the
+        // arrows dropped, the instance gone. A copy left dead of a true kill (Finished) skips it - the copy
+        // stands till the owner's roster takes it, for its XP and the owner's word to be the one on the death -
+        // but a crit death's own reward (blow_after_blow, which o_enemy's Destroy reads is_crit_death for) is
+        // the copy's to take here: the flag is the copy's, set by the killing blow's own resolution - the blow's
+        // crit outcome runs after the damage's account (scr_attack_result_crit_post_damage), and the copy's
+        // death sequence runs after all of it, on the copy's next step.)
+        context.OnCode("gml_Object_o_enemy_Other_16", before: (self, _) =>
+        {
+            if (!Following || !_inSharedWorld() || self.IsNone || !self.Exists
+                || !self.Get("mp_true_kill").AsBool)
+                return false;
+            if (self.Get("is_crit_death").AsBool && !self.Get("mp_blow_after_blow").AsBool)
+            {
+                self["mp_blow_after_blow"] = true;
+                Game.CallScript("scr_skill_call_passive", default, 6631, self.Get("last_attacker"));
+            }
+            return true;
         });
         // (A follower's own actions on the owner's units: where they put them, and the effects they put on them.)
         Scripts.scr_change_coordinat.After(context, CoordinatesChanged);
@@ -577,6 +602,10 @@ public sealed class CombatSync
             return;
         if (AttackUnderWay(target))
             return;
+        // (A copy left dead of a true kill (Finished) stands at its death, not held at one health: the game's
+        // own kill checks read it dead here, and the owner's roster takes it when it says so.)
+        if (target.Get("mp_true_kill").AsBool)
+            return;
         if (target.Get("HP").AsReal <= 0)
             target["HP"] = 1;
     }
@@ -826,10 +855,12 @@ public sealed class CombatSync
         return Handles.Kept(target) is { IsNone: false } kept ? (kept, hostId, target.Get("HP").AsReal) : null;
     }
 
-    // Follower: the attack done - what it took off the unit goes to the owner, and our copy stays alive till the owner
-    // says otherwise. A killing blow the unit's own passive held up or restored - it stands at one health, its dying
-    // throw begun, or whole again on its back from the dead - is a killing blow still: the owner deals it in full, and
-    // the real unit's own passive takes over there. The blow's damage is the blow's (BlowFinished kept it): what the
+    // Follower: the attack done - what it took off the unit goes to the owner. A killing blow the unit's own passive
+    // held up or restored - it stands at one health, its dying throw begun, or whole again on its back from the dead -
+    // is a killing blow still: the owner deals it in full, and the real unit's own passive takes over there. A blow
+    // that left the copy at no health, it standing above none before and none of the unit's own doing putting it
+    // back, is a true kill: the copy is left dead of it (marked, its death sequence skipped, the owner's roster
+    // taking it) and the kill's triggers run here. The blow's damage is the blow's (BlowFinished kept it): what the
     // health shows after the unit's own doing put it back is no measure of it.
     private void Finished((Instance Target, long HostId, double Health) attack)
     {
@@ -849,13 +880,51 @@ public sealed class CombatSync
         }
         if (damage <= 0 && !killed)
             return;
-        // (Left with no health, the copy stands at one till the roster says otherwise - a restoration above it is
-        // the unit's own doing here, and the owner's roster carries the owner's word back, the copy's health with it.)
-        if (killed && health <= 0)
-            attack.Target["HP"] = 1;
+        // (A true kill - the blow left the copy at no health, it stood above none before, and no cheat-death's hand
+        // is in it (BlowFinished's _absorbed, gone through above). The copy is left dead, not held at one health:
+        // the game's own kill checks read the target's health where the blow lands - a skill's reward on the unit it
+        // found dead, o_headshot's and its kin - and a copy held at one reads alive to all of them, the kill's
+        // rewards lost with the blow that landed it. Marked, it stands dead till the owner's roster takes it
+        // (KeepCopyStanding, its death sequence), and the kill's own triggers run here - the owner's game skips them
+        // on a follower's kill, its last_attacker being the follower's stand-in, no player to it.)
+        bool trueKill = health <= 0 && attack.Health > 0;
+        if (trueKill)
+            attack.Target["mp_true_kill"] = true;
         _session.Send(new UnitHitPacket(attack.HostId, (float)damage, killed), _ownership.Owner);
+        if (trueKill)
+            KillTriggers(attack.Target);
         _context.Log($"Hit the host's unit {attack.HostId}: {damage} damage"
-            + (killed ? (held ? ", its own dying throw begun" : ", leaving it none") : ""));
+            + (trueKill ? ", left dead here, its kill's triggers run"
+            : killed ? (held ? ", its own dying throw begun" : ", leaving it none") : ""));
+    }
+
+    // Follower: a copy of the owner's left dead by a true kill (Finished) - the player-kill part of o_enemy's Destroy,
+    // run here on the follower's side. The owner's game skips it on a follower's kill (its last_attacker is the
+    // follower's stand-in, no player to it), and the copy's own death never runs here (its death sequence skipped,
+    // the copy standing for the owner's word and its XP). What the dying unit's own passives do on its death - its
+    // aura of demise, its last words - and the kill speeches are the owner's to run on the real unit's death, not
+    // doubled here.
+    private void KillTriggers(Instance unit)
+    {
+        // (The killer's kill-trigger passives - triumph, gloat and its kin, their user event 9 with the killed unit
+        // as their target, as o_enemy's Destroy sets it.)
+        foreach (Instance passive in Instances.All(GameObjectId.o_skill_passive))
+        {
+            if (!Units.IsPlayer(passive.Get("owner")))
+                continue;
+            passive["target"] = unit;
+            Game.CallBuiltinAs("event_user", passive, unit, 9);
+        }
+        // (The states a player's kill answers to - heroism, catharsis, deathwish - with the killed unit as the
+        // attacker's target, set and taken back as o_enemy's Destroy does.)
+        foreach (Instance state in Instances.All(Gm.AssetGetIndex("c_abstract_states")))
+        {
+            if (!Units.IsPlayer(state.Get("target")))
+                continue;
+            state["attacker_target"] = unit;
+            Game.CallBuiltinAs("event_user", state, unit, 9);
+            state["attacker_target"] = -4;
+        }
     }
 
     // Owner: a follower's hit, dealt to our unit as the game deals damage (scr_simple_damage: the flash, its morale, its

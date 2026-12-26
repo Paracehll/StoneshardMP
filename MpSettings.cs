@@ -44,40 +44,30 @@ public sealed class MpSettings
     public ColorSetting NameplateColor { get; }
     public SliderSetting NameplateAlpha { get; }
 
-    // The colour the world map's player markers wear (the mod's own marks and the game's own player mark alike,
-    // tinted over their vanilla draw): white by default - the game's own look.
-    public ColorSetting MapPlayerMarkerColor { get; }
-
     // Logging settings
     public ToggleSetting ShowOtherPlayersLogs { get; }
 
-    // Teamkill, one rule in three levels (the choice's options, in the order ServerSettings reads them): 0 none -
-    // nobody's harmed, and a shot in flight passes a player standing on its line of fire by (TargetingSync filters
-    // us from the scan that picks such targets); 1 players block projectiles - still nobody's harmed by a swing, a
-    // spell or a throw, but a shot in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player on
-    // its line as its target, as it does any unit; 2 enable teamkill - another player is a target like any enemy:
-    // what one of us does to them (a swing, a shot, a spell, a throw) is resolved against their stand-in here and
-    // sent to their game (CombatSync), and their doing to us is taken when it arrives - with the shots of level 1
-    // taken too. The levels take one another in: 2 implies 1 implies 0's harmlessness. None is the default. The
-    // movement spells that trade places (Wormhole, Planar Exchange) take a player at every level, and auto-targeting
-    // never locks onto one.
-    public ChoiceSetting AllowTeamkill { get; }
+    // Teamkill: when on, an attack or a spell that reaches another player deals its damage and puts its status
+    // effects on them, as CombatSync sends it to their game. When off (the default) they can't be harmed - but
+    // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
+    // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
+    public ToggleSetting AllowTeamkill { get; }
 
-    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor and the attack
-    // cursor over them, while the teamkill rule's top level makes them attackable (PlayerManager draws it, PlayerCursor tints
-    // it). A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on
-    // a slider and previewed beside it (ColorSetting), the game's own attack red by default.
+    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor in the game's
+    // attack-select mode (PlayerManager draws it), and the attack cursor over them (PlayerCursor tints it).
+    // A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on a
+    // slider and previewed beside it (ColorSetting), the game's own attack red by default.
     public ColorSetting AttackPlayerColor { get; }
 
-    // The colour merely hovering a player wears: the same highlight on a stand-in under the cursor while
-    // the teamkill rule keeps them unharmed - whoever the player is. A local, visual setting, as the attack
-    // colour above is: white by default.
-    public ColorSetting HoverPlayerColor { get; }
+    // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
+    // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
+    // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
+    // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
+    public ToggleSetting PlayerInterceptProjectiles { get; }
 
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
-    public ToggleSetting ContainerMutex { get; }
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
@@ -96,17 +86,6 @@ public sealed class MpSettings
     // language change gives way to the default again. The options' order is the level's meaning: 0 none, 1 partial.)
     public ChoiceSetting SharedIntel { get; }
 
-    // Whether a bed only takes the host's sleep - the mod's older way (SleepSync): a client's is refused with a
-    // word, and they sleep when the host does, the sleep's vigor only for whoever stood beside its bed. Off (the
-    // default), anyone may sleep, and everyone sleeps with the sleeper. The host's word (ServerSettings).
-    public ToggleSetting HostOnlySleep { get; }
-
-    // How much of a settlement's folk is simulated at once ("NPC simulation", NpcSimulation): 1.0, the default, is
-    // all of them - the game's own way; lower, only that share acts together, the ones nearest a player first, the
-    // rest stood down till they're near or the level rises. The host's word (ServerSettings): whoever runs a place
-    // runs its folk as it says.
-    public SliderSetting NpcSimulation { get; }
-
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
     // sets for everyone at the same move.
@@ -116,15 +95,6 @@ public sealed class MpSettings
     // drugs, medicines, trainings, the sleep's vigor and their kin where they're made): so a meal outlasts a
     // longer day by the same share as it always did. The host's word.
     public SliderSetting StatusLength { get; }
-
-    // How the two lengths are set (ServerSettings): automatic - each of them is the count of players in the
-    // world now, so a bigger party gets a longer day and its meals keep pace - or manual, the sliders above as
-    // the host set them. The host's word. (ChoiceSetting saves by the option's text, so a language change gives
-    // way to the default again.)
-    public ChoiceSetting TurnMultiplier { get; }
-
-    /// <summary>Whether the two lengths are automatic's to write (their sliders stand down on the page meanwhile).</summary>
-    public bool AutomaticLengths => TurnMultiplier.Value == 0;
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
@@ -153,11 +123,11 @@ public sealed class MpSettings
         PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
         PartyScale.Format = value => $"{value:0.0}x";
-        TurnOffsetX = settings.Slider("turnUiOffsetX", texts.Get("turnUiOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetX.tooltip"));
-        TurnOffsetY = settings.Slider("turnUiOffsetY", texts.Get("turnUiOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnUiOffsetY.tooltip"));
+        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
         TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        TurnScale = settings.Slider("turnUiScale", texts.Get("turnUiScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnUiScale.tooltip"));
+        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
         TurnScale.Format = value => $"{value:0.0}x";
         // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
         TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
@@ -180,35 +150,26 @@ public sealed class MpSettings
         NameplateColor = new ColorSetting(settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip")));
         NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
         NameplateAlpha.Format = value => $"{value:0%}";
-        MapPlayerMarkerColor = new ColorSetting(settings.Number("mapPlayerMarkerColor", texts.Get("mapPlayerMarkerColor"),
-            0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("mapPlayerMarkerColor.tooltip")));
 
         // Logging settings
-        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), false, texts.Get("showOtherPlayersLogs.tooltip"));
-        // (The options' order is the rule's meaning: 0 none, 1 players block projectiles, 2 enable teamkill -
-        // ServerSettings reads the index.)
-        AllowTeamkill = Server(settings.Choice("teamkill", texts.Get("teamkill"),
-            new[] { texts.Get("teamkill.none"), texts.Get("teamkill.block"), texts.Get("teamkill.on") },
-            defaultIndex: 0, texts.Get("teamkill.tooltip")));
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+        AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
         AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
-        HoverPlayerColor = new ColorSetting(settings.Number("hoverPlayerColor", texts.Get("hoverPlayerColor"), 0xFFFFFF, min: 0, max: 0xFFFFFF, tooltip: texts.Get("hoverPlayerColor.tooltip")));
-        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
+        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
+        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
         ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
-        // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
+        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("dayLength.tooltip")));
+        DayLength.Format = value => $"{value:0.0}x";
+        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.1, tooltip: texts.Get("statusLength.tooltip")));
+        StatusLength.Format = value => $"{value:0.0}x";
+        // (The options' order is the rule's meaning: 0 automatic, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
-            defaultIndex: 0, texts.Get("turnMultiplier.tooltip")));
-        DayLength = Server(settings.Slider("dayLength", texts.Get("dayLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("dayLength.tooltip")));
-        DayLength.Format = value => $"{value:0.0}x";
-        StatusLength = Server(settings.Slider("statusLength", texts.Get("statusLength"), 1.0, min: 1.0, max: 8.0, step: 0.5, tooltip: texts.Get("statusLength.tooltip")));
-        StatusLength.Format = value => $"{value:0.0}x";
+            defaultIndex: 1, texts.Get("turnMultiplier.tooltip")));
         SharedIntel = Server(settings.Choice("sharedIntel", texts.Get("sharedIntel"),
             new[] { texts.Get("sharedIntel.none"), texts.Get("sharedIntel.partial") },
             defaultIndex: 1, texts.Get("sharedIntel.tooltip")));
-        HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
-        NpcSimulation = Server(settings.Slider("npcSimulation", texts.Get("npcSimulation"), 1.0, min: 0.1, max: 1.0, step: 0.1, tooltip: texts.Get("npcSimulation.tooltip")));
-        NpcSimulation.Format = value => $"{value:0%}";
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -221,9 +182,9 @@ public sealed class MpSettings
         _byKey["partyOffsetX"] = PartyOffsetX;
         _byKey["partyOffsetY"] = PartyOffsetY;
         _byKey["partyScale"] = PartyScale;
-        _byKey["turnUiOffsetX"] = TurnOffsetX;
-        _byKey["turnUiOffsetY"] = TurnOffsetY;
-        _byKey["turnUiScale"] = TurnScale;
+        _byKey["turnOffsetX"] = TurnOffsetX;
+        _byKey["turnOffsetY"] = TurnOffsetY;
+        _byKey["turnScale"] = TurnScale;
         _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
         _byKey["nameplateEnabled"] = NameplateEnabled;
@@ -232,20 +193,17 @@ public sealed class MpSettings
         _byKey["nameplateOffsetY"] = NameplateOffsetY;
         _byKey["nameplateColor"] = NameplateColor;
         _byKey["nameplateAlpha"] = NameplateAlpha;
-        _byKey["mapPlayerMarkerColor"] = MapPlayerMarkerColor;
         _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
-        _byKey["teamkill"] = AllowTeamkill;
+        _byKey["allowTeamkill"] = AllowTeamkill;
         _byKey["attackPlayerColor"] = AttackPlayerColor;
-        _byKey["hoverPlayerColor"] = HoverPlayerColor;
+        _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
         _byKey["dayLength"] = DayLength;
-        _byKey["statusLength"] = StatusLength;
         _byKey["turnMultiplier"] = TurnMultiplier;
+        _byKey["statusLength"] = StatusLength;
         _byKey["sharedIntel"] = SharedIntel;
-        _byKey["hostOnlySleep"] = HostOnlySleep;
-        _byKey["npcSimulation"] = NpcSimulation;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>
@@ -267,4 +225,3 @@ public sealed class MpSettings
 
     /// <summary>Whether a setting is the server's (the host's) to set: its tooltip carries the server mark.</summary>
     public bool IsServer(ModSetting setting) => _server.Contains(setting);
-}

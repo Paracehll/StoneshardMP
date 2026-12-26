@@ -27,13 +27,9 @@ namespace StoneshardMP.Features.Talk;
 //   conversation ends. Closing it doesn't take a turn (it's a monologue to the game).
 // - Two players starting on one NPC at once: whoever started first keeps it (within half a second, the lower slot), and
 //   the other's window turns into a listener's, or their trade closes.
-// - The whitelist (PerPlayerDialogue) takes conversations out of all that: one on it is each player's own - the Osbrook
-//   sergeant's starting gear. Windows don't listen, nobody yields: both conversations run, and the flags the game
-//   marks in them stay each player's own (QuestSync doesn't share them, JoinSave doesn't copy the host's in).
 // - An NPC in a conversation or trade with anyone stays put: its turn is skipped (in single player the world waits for a
 //   conversation; here others' turns go on), and its cell is held (a town NPC's own kind adds its word after the family's,
-//   and anything that walks it off mid-talk is undone - but not a cutscene's walk, which is the talk's own doing:
-//   Alda to a trap her dialogue set her to disarm).
+//   and anything that walks it off mid-talk is undone).
 // - A speech cloud bobs over each other player who's talking or trading, and over their NPC (PlayerManager draws them).
 public sealed class TalkSync
 {
@@ -73,9 +69,7 @@ public sealed class TalkSync
         session.On<TalkPacket>(Receive);
         session.PlayerLeft += player => _remote.Remove(player.Slot);
         players.TalkingTo = TalkingTo;
-        players.TalkingDialogue = TalkingDialogue;
-        players.OurDialogue = Ours;
-        Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self, call.Args));
+        Scripts.scr_dialogue_start.Before(context, call => Starting(call.Self));
         // (A listener's window: the game doesn't move it on - not an answer, not a key.)
         Scripts.scr_dialogue_advance.Before(context, call => _panel.Exists && Combat.Handles.Kept(call.Self).Equals(_panel));
         context.OnCode("gml_Object_o_contract_button_Mouse_4", before: (self, _) => Clicked(self));
@@ -94,7 +88,6 @@ public sealed class TalkSync
         _sent = "";
         _sentAt = 0;
         _held.Clear();
-        PerPlayerDialogue.Forget();
         StopListening();
     }
 
@@ -149,41 +142,12 @@ public sealed class TalkSync
         return NpcOf(remote.Talk.NpcId);
     }
 
-    // For the coachman ride's range (PlayerManager): what a player here is in conversation with - a talk, not a
-    // trade (a trade with the coachman is no ride being arranged); null if they aren't.
-    private Instance? TalkingDialogue(int slot)
-    {
-        if (!Together || !_remote.TryGetValue(slot, out var remote) || remote.Talk.Kind != TalkKind.Dialogue
-            || remote.Talk.Place != OurPlayer.Place)
-            return null;
-        return NpcOf(remote.Talk.NpcId);
-    }
-
-    // For the coachman ride's range (PlayerManager): the NPC our own conversation is with - a talk, not a trade,
-    // and not a listener's window (that's another player's talk: theirs draws the range) - null if we aren't in one.
-    private Instance? Ours()
-    {
-        if (!Together || _listenSlot >= 0)
-            return null;
-        Instance panel = Instances.All(GameObjectId.o_dialogue).FirstOrDefault();
-        return panel.Exists ? Instance.Of(panel.Get("owner")).Persist() : null;
-    }
-
     // ---- someone else's NPC ----
 
-    // A conversation starting with an NPC someone else has: ours listens in, or is told they're trading. On the
-    // whitelist (PerPlayerDialogue) it's each player's own instead: ours starts as the game's own, theirs goes on -
-    // and the flags the game marks in it stay ours.
-    private bool Starting(Instance npc, GmValue[] args)
+    // A conversation starting with an NPC someone else has: ours listens in, or is told they're trading.
+    private bool Starting(Instance npc)
     {
-        if (!Together)
-            return false;
-        if (PerPlayerDialogue.Allows(args))
-        {
-            PerPlayerDialogue.NoteStarted(args);
-            return false;
-        }
-        if (HolderOf(npc) is not { } holder)
+        if (!Together || HolderOf(npc) is not { } holder)
             return false;
         string who = _session.Players.FirstOrDefault(p => p.Slot == holder.Slot)?.Name ?? "Someone";
         if (holder.Talk.Kind == TalkKind.Trade)
@@ -351,17 +315,13 @@ public sealed class TalkSync
             TalkKind.Trade => Instance.Of(trade.Get("owner")).Persist(),
             _ => default,
         };
-        // (A whitelisted conversation is ours while its window is: the flags the game marks in it stay ours, and
-        // nothing more does once it's gone.)
-        PerPlayerDialogue.Keep(kind == TalkKind.Dialogue && PerPlayerDialogue.Allows(panel));
         if (!npc.Equals(_ourNpc))
         {
             _ourNpc = npc;
             _ourSince = Environment.TickCount64;
         }
-        // (Someone else started on it first - or at the same moment, with the lower slot: theirs. On the whitelist
-        // nobody yields: each player's conversation runs alongside.)
-        if (kind != TalkKind.None && !PerPlayerDialogue.Allows(panel) && HolderOf(npc) is { } holder
+        // (Someone else started on it first - or at the same moment, with the lower slot: theirs.)
+        if (kind != TalkKind.None && HolderOf(npc) is { } holder
             && (_ourSince >= holder.Since || (_session.Slot > holder.Slot && _ourSince >= holder.Since - TieMs)))
         {
             Yield(kind, panel, trade, npc, holder.Slot, holder.Talk);
@@ -373,9 +333,8 @@ public sealed class TalkSync
     // A conversation or trade holds its NPC at the cell it took them at. The others' turns go on, and the game's own
     // turns are skipped for an NPC in talk (o_NPC's) - but a town NPC's own kind adds its word after the family's
     // (the patient's "work" again, the leif merc's own march), and anything that lands after ours walks it still:
-    // its cell is ours to hold, whatever moved it undone, till the window closes. A cutscene's walks are the
-    // exception: the game's own, on purpose (Alda walking to a trap her dialogue set her to disarm), and they stand.
-    // Ours alone: a follower's copies go as the owner's word has them, and the owner holds the real one.
+    // its cell is ours to hold, whatever moved it undone, till the window closes. Ours alone: a follower's copies go
+    // as the owner's word has them, and the owner holds the real one.
     private void Hold()
     {
         if (_ownership.Role != AreaRole.Owner)
@@ -391,15 +350,6 @@ public sealed class TalkSync
                 if (talk.Kind != TalkKind.None && talk.Place == place && talk.NpcId >= 0
                     && NpcOf(talk.NpcId) is { IsNone: false } npc && npc.Exists)
                     talking.Add(npc.Persist());
-        // A cutscene running under the talk is the talk's own doing, though - the game walking its NPC on purpose
-        // (Alda to a trap her dialogue sent her to disarm, Verren across Gwynel's house). Its walks aren't undone:
-        // the hold is taken again wherever the cutscene leaves them, so nothing snaps back when it's over.
-        if (Game.IsCutscene)
-        {
-            foreach (Instance npc in talking)
-                _held[npc] = (Units.CellOf(npc), false);
-            return;
-        }
         foreach (var (npc, (cell, told)) in _held.ToList())
         {
             if (!talking.Remove(npc) || !npc.Exists)

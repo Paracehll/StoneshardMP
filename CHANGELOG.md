@@ -27,6 +27,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: town folk on another floor of a building were never simulated below 1.0, so they could neither come in
+  nor go out.** Out of sight, scr_invis_enable_npc flattens a folk at x 10000 - the farthest from every player
+  there is - so the "NPC simulation" level stood it down first and kept it there: AI off and out of the turns, the
+  very turns that count its transfer delay down and bring it back through a door (scr_invis_disable_npc). A folk
+  out of sight keeps its turns at every level now, on top of the share the level allows - its turn there does no
+  work routine, only the coming and going.
 - **Changed: a dungeon chest's first roll is made by the player who opens it, and taken by the host as the one
   roll.** The place's owner made the roll until now, in a window of its own - with everything opening a window
   here does to its game (its inventory, its walk, its camera) however far away the chest, and an ask that went
@@ -87,6 +93,19 @@ releases them: the release workflow titles that section with the version, sets i
   the chest as a closing window saves it, gone again the same breath - and answers stamped as any close. And a
   roll the owner never answers no longer asks again at every click: after a moment the chest opens here, rolled
   as the game does alone, until players come together anew and it's asked again.
+- **Fixed: a viper trap sprang once for every player, and its viper was seen by one.** The wilds' snake traps
+  (`o_snake_trap`, left by the generation) stand in every game - a place is built alike everywhere - but each game's
+  sprang on its own player and let its own viper out: every player set the same trap off once, and the vipers were
+  in the springing game alone (the area roster took them for units the owner didn't have). The trap is the place
+  owner's now, as the road ambush is: a follower's spring asks the owner to let the viper out - the owner's unit,
+  streamed back with the rest - and every game takes its copy of the trap out, the springing one's at once and the
+  others' as the word reaches them; the owner's own spring lets its viper out as the game does, and one already
+  sprung isn't let out twice. Protocol 5003: mixed versions refuse each other.
+- **Changed: the caravan's own folk can be traded with at any time - their work hours no longer shut it.** Alda,
+  Darrel, Leif and Verren (the game's `is_follower`) were refused with "isn't trading now" whenever the state the
+  roster carried wasn't "work", though the camp is theirs at every hour and the game keeps the followers' trade open
+  all day (their trade hours [1,1,1,1]). The state still shuts a town trader's trade; not the caravan's.
+
 - **Fixed: a client crashed picking up an item whose data had a destroyed part** ("Data structure with index does not
   exist", in `scr_inv_atr`). The pickup copies the item's data map with `ds_map_clone` - a JSON encode and decode - which
   walks every map and list nested in it: one gone (a mark left over a destroyed structure) left the clone undefined, and
@@ -156,8 +175,9 @@ releases them: the release workflow titles that section with the version, sets i
   simulated at once. A town's folk live their whole lives whether anyone watches: every world turn walks each of
   them through its work, its schedule and its sleep, and a crowded village costs that on every player's move. At
   1.0 they all do, as the game always has. Lower, only that share acts together: the ones nearest a player kept at
-  it first, the rest stood down where they stand - their AI off and out of the turn list, as a follower's copies
-  are - until they're near a player again or the level rises. Folk in a fight (hostile to the players, or on a
+  it first (a client's stand-in, though culled off our screen, counts where their game says they are), the rest
+  stood down where they stand - their AI off and out of the turn list, as a follower's copies are - until they're
+  near a player again or the level rises. Folk in a fight (hostile to the players, or on a
   raider) is never stood down, whatever the budget, and everyone we stood down stands back up before each save, so
   no save keeps a town asleep at its AI. Whoever runs a place runs it by the rule (the host's, ServerSettings -
   offline too), and a follower's copies are the roster's word already.

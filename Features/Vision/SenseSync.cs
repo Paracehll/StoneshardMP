@@ -23,8 +23,7 @@ namespace StoneshardMP.Features.Vision;
 // alone: one "?" per unit, whoever made it. One we no longer want is made to expire as the game expires its own.
 // How much of this runs is the host's "Shared intel" rule (ServerSettings): none - the others' reports unread and
 // ours unsent, only the game's own "?" (ours: a noise, Pathfinder) and the players' marks; partial - the marking
-// as above; full - a unit another player sees shows plainly: its visible forced up each frame while their report
-// is fresh, and the game's own "?" over it fades as the game fades one over anything that shows.
+// as above.
 public sealed class SenseSync
 {
     // (A report of what someone senses counts for this long without another.)
@@ -35,8 +34,8 @@ public sealed class SenseSync
     private const double MarkTurns = 10;
     // (Where the game makes one, before its Step puts it over its owner.)
     private const double Offscreen = -10000;
-    // (The "Shared intel" levels, as MpSettings registers the choice's options: 0 none, 1 partial, 2 full.)
-    private const int None = 0, Partial = 1, Full = 2;
+    // (The "Shared intel" levels, as MpSettings registers the choice's options: 0 none, 1 partial.)
+    private const int None = 0, Partial = 1;
 
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
@@ -102,10 +101,8 @@ public sealed class SenseSync
             _indicator = Gm.AssetGetIndex("o_hearing_indicator");
         if (_indicator < 0)
             return;
-        // (The reveal keeps up with the game's own pass - it keeps putting fogged units under, so the forcing
-        // can't skip a beat. The marking answers what the others sensed a moment ago: every other frame.)
+        // (The marking answers what the others sensed a moment ago: every other frame.)
         _frame++;
-        Reveal(place);
         if (_frame % 2 != 0)
             return;
         Heard();
@@ -165,28 +162,6 @@ public sealed class SenseSync
         foreach (Instance unit in _ours.Keys.ToList())
             if (!seen.Contains(unit))
                 Mark(unit, false);
-    }
-
-    // Full: what another player sees shows plainly. Each frame, every shared unit in a fresh report of theirs
-    // that our own vision hasn't - so stands fogged - has its visible forced up, the game's own draw following;
-    // a "?" over it fades as the game fades one over anything that shows. The frame we stop forcing it - their
-    // report stale, them gone - the game's own pass puts it back under the fog: nothing of ours to clean up.
-    private void Reveal(string place)
-    {
-        if (_intel() < Full)
-            return;
-        long now = Environment.TickCount64;
-        var revealed = new HashSet<long>();
-        foreach (var (_, report) in _reports)
-            if (report.Place == place && now - report.At < FreshMs)
-                revealed.UnionWith(report.Ids);
-        if (revealed.Count == 0)
-            return;
-        // (A follower goes by the ids it binds its copies by; the owner by its own.)
-        IEnumerable<(long Id, Instance Unit)> shared = _ownership.Role == AreaRole.Follower ? _units.Bound : _units.Synced;
-        foreach (var (id, unit) in shared)
-            if (revealed.Contains(id) && unit is { IsNone: false } copy && copy.Exists && !copy.Get("visible").AsBool)
-                copy["visible"] = true;
     }
 
     // The unit's "?" as wanted: made (unless one we didn't make is up), kept alive while wanted, made to expire when not.

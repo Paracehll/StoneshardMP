@@ -56,13 +56,17 @@ public sealed class MerchantSync
         // (A trade only with a trader at work. The state is the owner's word of them, come with the roster - the
         // game's own word of a trader off duty is that they're not here to trade with, and in vanilla it holds for
         // free: their stall is where they stand. A copy stands where the roster put it for ever, and its time of
-        // day never moves, so the trade was theirs to open at any hour - onto a stock's word that had gone home.)
+        // day never moves, so the trade was theirs to open at any hour - onto a stock's word that had gone home.
+        // The caravan's own folk - Verren and the followers, the game's is_follower - are let through at any hour:
+        // the camp is where they live, and the game keeps their trade open all day (the followers' trade hours
+        // [1,1,1,1]), so whatever their schedule has them doing isn't theirs to lose.)
         context.OnCode("gml_Object_o_NPC_Other_24", before: (npc, _) =>
         {
             if (!_inSharedWorld() || npc.IsNone || !npc.Exists)
                 return false;
             GmValue state = npc.Get("state");
-            if (state.IsUndefined || state.AsString is "" or "work")
+            bool caravan = npc.Get("is_follower") is { IsUndefined: false } follower && follower.AsBool;
+            if (state.IsUndefined || state.AsString is "" or "work" || caravan)
                 return false;
             GmValue name = npc.Get("name");
             string who = name.Kind == GmKind.String && name.AsString != "" ? name.AsString : Gm.ObjectGetName(npc.Get("object_index").AsInt);

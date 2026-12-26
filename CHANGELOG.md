@@ -70,6 +70,32 @@ releases them: the release workflow titles that section with the version, sets i
    isn't there, and a contract whose dungeon read comes back no map's number, count as no match, as a contract
    that simply isn't - the slot's news goes on to the contracts there are, and the one that isn't counts nothing
    until the world's word arrives (ContractSync). Nothing sent between games changed.
+- **Fixed: a ghost cell in the pockets could stand till the next putting-right, and a thing made but never told to
+  draw could hold its cells for good.** The hand's moves and swaps leave the cells a thing stood in reading as
+  occupied - empty on screen, nothing put in, moved or taken from them - which the pockets' periodic putting-right
+  (RepairPockets) clears within a tenth of a second and the game's own untelling gives up the same breath
+  (CellsUntold). Now the grid is also said over the moment it's opened (the pockets' open routine, its user event
+  1 - the toggle, a container's window and the ground's click all ride it): whatever the last sweep left reading
+  as a gone thing goes at once, forced past the throttle, so the bag reads clean the breath it's opened. And a
+  thing standing in the grid that can't be seen - made and never told to draw, its empty still true or its drawing
+  never set (the game's Draw shows a thing only while !empty && is_drawning; every making and placing tells a thing
+  as it goes, so an untold thing in the grid is no item of it) - is given up with its cells and logged by name
+  (ItemDestroy), where before its cells read as occupied by a thing the eye couldn't find and nothing put right
+  them. Nothing sent between games changed.
+- **Fixed: three more havens for ghost cells - windows, empty windows, and a move cut short.** The pockets' ghost
+  cells are now cleared the breath the bag is opened and swept at put-right, and an unseen thing given up with
+  its cells - but three more places they could linger are sealed: (1) a window's putting-right (RepairCells) now
+  leaves an unseen thing - made and never told to draw - out of what stands there, its cells freed: in a window
+  it's left out, not given up, for a window's things are shared with the others' words and a thing destroyed
+  there can be made again by the host's word against it. (2) An empty window's cells are now said over too:
+  nothing stands in it, so every mark in it says a gone thing and is given up - a window with no standing thing
+  (an emptied shared window) was before left wholly alone, and any mark left there stood ghosted for good. (3) A
+  thing made way for another's word has its old cell and the coming one dressed as taken (itemID -1) for the
+  breath of the move and lifted after - now lifted whatever comes of the move (try/finally): a move that threw
+  left a cell dressed as taken, neither empty nor held, taking a put and giving none away. These three were
+  likeliest to show when a client lagged and the host's words came in bursts - a burst made a window's changes
+  in one breath (more things made, more makings-aside), and a lagged frame stretched the breath a ghost cell
+  stood between put-rights. Nothing sent between games changed.
 - **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
   empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
   pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up

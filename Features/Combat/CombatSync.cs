@@ -294,6 +294,22 @@ public sealed class CombatSync
         // (A follower's own actions on the owner's units: where they put them, and the effects they put on them.)
         Scripts.scr_change_coordinat.After(context, CoordinatesChanged);
         Scripts.scr_effect_create.After(context, EffectCreated);
+        // The effects the game itself ends with a hit - the ancient troll's regeneration, taken off by a melee strike
+        // (o_b_troll_regeneration's user event 3, from scr_damage's walk of a unit's buffs). In a follower's game the
+        // strike lands on its copy of the owner's troll: the debuff it leaves is forwarded like any effect
+        // (EffectCreated), but the buff's own end - the locks it held, its end animation - never reaches the owner,
+        // whose troll keeps regenerating while the copy reads interrupted. The owner is told, and takes its real one
+        // off with the same Destroy event.
+        context.OnCode("gml_Object_o_b_troll_regeneration_Other_13", before: (self, _) =>
+        {
+            if (Following && _inSharedWorld() && !self.IsNone
+                && self.Get("attack_result").Kind == GmKind.String
+                && Game.CallScript("scr_attack_result_is_melee", self).AsBool
+                && Instance.Of(self.Get("target")) is { IsNone: false } target
+                && _areaUnits.OwnerIdOf(target) is { } hostId)
+                _session.Send(new UnitEffectRemovedPacket(hostId, "o_b_troll_regeneration"), _ownership.Owner);
+            return false;
+        });
         Scripts.scr_effect_update.Before(context, _ =>
         {
             _refreshing++;
@@ -423,6 +439,7 @@ public sealed class CombatSync
         session.On<UnitMovedPacket>(ReceiveMove);
         session.On<PlayerMovedPacket>(ReceivePlayerMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
+        session.On<UnitEffectRemovedPacket>(ReceiveEffectRemoved);
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
         session.On<StandInHitPacket>(ReceivePlayerHit);
@@ -1255,6 +1272,24 @@ public sealed class CombatSync
             _hitBy[effect.UnitId] = hitters = new();
         hitters.Add(from.Slot);
         _context.Log($"{from.Name} put {effect.Effect} ({effect.Duration}) on unit {effect.UnitId}{(effect.Refresh ? " (a refresh)" : "")}");
+    }
+
+    // Owner: a follower's hit ended an effect on one of our units (the ancient troll's regeneration, by a melee
+    // strike): the real one comes off too, its own Destroy event run - its locks released, its end animation.
+    private void ReceiveEffectRemoved(RemotePlayer from, UnitEffectRemovedPacket removed)
+    {
+        if (!Owning || !Gm.InGame)
+            return;
+        Instance unit = _areaUnits.UnitOf(removed.UnitId);
+        if (unit.IsNone)
+            return;
+        foreach (var effect in UnitEffects.On(unit))
+            if (effect.Name == removed.Effect && effect.Instance.Exists)
+            {
+                effect.Instance.Destroy();
+                _context.Log($"{from.Name} ended {removed.Effect} on unit {removed.UnitId}");
+                return;
+            }
     }
 
     // ---- health change text ----

@@ -27,6 +27,129 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client rejoining into a dungeon had no dark vision - nothing lit around them, only the dim explored
+  tiles - until their first step.** The sight around a player new to a room is o_fogrender's flood fill, run by its
+  user event 2 - and the game's room-entry way of running that is the making of the darkness effect
+  (scr_unit_light_update: its making ends in the recompute). The darkness is the place's own, no unit's doing - but
+  the stand-ins are o_enemy children, so the host's turn end made darkness on each of them, and the effect sync
+  carried it onto the client's real character: already made there, their game's own light update skipped its making,
+  and the recompute with it - a landed player stands waiting for their turn, no turn's break to recompute the sight
+  either. The darkness is no longer sent (every game makes its own: CombatSync), and a client landing in the world
+  sets the game's own deferred actualize (global.__light_actualize - o_controller's end step redoes the light grid,
+  the attributes and the fog of sight) once, so the sight around where they landed is right whatever put an effect
+  on them first (JoinManager).
+- **Fixed: a client blocking an arrow or a sling stone spent none of their Block_Power.** A shot that reached a
+  client's stand-in was resolved in the shooter's game (the owner's, for the place's own archers and slingers): the
+  block there spent the stand-in's block recovery, and only the damage - nothing, when the block took it all - came
+  back to the client's real character, whose Block_Power (and the recovery behind it) was never touched, so a client
+  could block shot after shot at full power. How much recovery the block spent in that game goes to their player now
+  (PlayerBlockPacket, an amount spent rather than the stand-in's new value - the stand-in's recovery is its own in
+  that game, only its Block_Power is synced from their profile), and their character spends the same there. The block
+  hook read the attacker as the target, so even a player's own shot at a stand-in spent none of theirs. Protocol 5009,
+  so every player needs this version.
+- **Fixed: a client's campfire showed no pot till the host opened it.** A fire's pot is the pot item in its
+  `loot_list`, and the cooking menu reads it as it opens: it loads the pot's items and sets `have_pot` from
+  which of the fire's looks it has. But the fire's own alarm that sets that look runs at its creation, and a
+  room coming back can load the saved pot into it after - the pot in the list, the fire drawn without it, and
+  nothing cooked with it. On the host the fire is the one that saved it, so it had it right; a client's fire is
+  the host's by word alone. The look now follows the pot before the menu reads it, and a fire's word taken into
+  a client's window shows the pot it brought and sets `have_pot` with it (ChestSync). As players come together,
+  the host also says every fire of the place whole, so a client's fires stand as the host's from the start, not
+  only after the host happens to open one. And the items a fire's word makes are marked as the pot's own, as the
+  game's own save marks them - a room change then keeps them as the items they are, not numbers of nothing.
+- **Fixed: what was left in a wild campfire's pot was gone after leaving the place and coming back.** A place's
+  saved state keeps its containers' items - a campfire's pot (its loot_list) among them - and in a shared world the
+  mod keeps that state as the JSON text the game decodes when the room loads. Stored states were written with this
+  game's own list numbers for their items (ItemLists.Local): the game's decoder makes an item array a list of its
+  own, marked, but a bare number stays a number - and another game's numbers, or our own gone with the room that
+  held them, mean nothing there. The campfire's pot is checked as it loads (its alarm 3, and a container's window),
+  and the dead numbers are taken out of it - the pot left empty. A state is now kept in its portable form, items as
+  items (ItemLists.Portable), so the game makes them its own lists as it reads them, in any game and after a
+  restart; an older state still held by numbers is taken in as well - what's alive here made an item, what's dead
+  left out.
+- **Fixed: a crash picking up an item whose data had no look in it** ("Data structure with index does not exist", in
+  `scr_inv_atr`). The pickup copies the ground item's data map into the inventory's item, and that item's alarm reads
+  its look (`i_index`) out of the copy: with none it takes the item apart and makes it again, and the pickup goes on
+  reading the dead item's data. Ground loot with no look in its data is given the one it lies there with before the
+  pickup reaches it (LootSync).
+- **Fixed: swapping places with another player crashed the game.** The swap moved us onto their cell, then
+  ran the world turn it costs as no instance at all (`Game.CallScript("scr_allturn", default)`). A turn
+  begins by asking whether a cutscene is on (`scr_is_cutscene`), and that reads the running instance's
+  `object_index` - with none, the game stops (an access violation, on a dungeon floor where turns are
+  counted). It now runs as our player, as the game's own swap runs it from its menu button, and as
+  StoneForge's own turn passing does (SwapSync).
+- **Fixed: moving an item out of a client's pockets could leave a ghost cell where it had stood.** The
+  pockets' grid was the one set of cells nobody put right: a thing picked up out of the pockets at a
+  measure other than the one it was laid there at - its cells untold at the smaller measure, as a sync-made
+  thing's are when its look settles after it was put in - left its covered cells reading as a thing that's
+  gone: empty on screen, occupied underneath, nothing put in, moved or taken from them, however often
+  asked. The grid is said again from the items standing in it now (RepairPockets, as RepairCells does a
+  container window): a cell no standing thing covers reads empty, and a cell a standing thing covers
+  reads as that thing. The equipment slots beside the grid are not its cells and are left alone.
+- **Fixed: opening a dungeon chest a client already had open duplicated its equipment in the host's window.**
+  A piece of equipment loaded from the chest's loot list takes the look the list saved it with - and the
+  game's own Step re-derives that look from its duration tier every frame, against the look shift the
+  loader never restores, so a few frames after the window opened the host's copy no longer read as the word
+  the cell opened with. When the client's window state then came, that copy was taken for a put of the
+  host's own: it made way to another cell of the window, and the client's copy was made in its cell beside
+  it - the same equipment, custom data and all, twice in the one window, at every such opening. The cell's
+  own word is recognized now across the two tellings of an item - the same item, the same data, the look
+  in its data aside - so the host's copy is lost and theirs stands, one copy, as a window state's is
+  settled elsewhere (ChestSync).
+- **New setting: "Turn timeout" (30 s by default; -1 never skips).** How long a player in a shared round may
+  go without acting before the round's owner skips them, so nobody holds a round up for good - the 30 s that
+  was always built in, now the host's to set (ServerSettings, on the MP tab's Server section) and carried in
+  the host's rules packet like the other rules. At -1 nobody is ever skipped: the round waits however long
+  the player takes. Protocol 5008, so every player needs this version.
+- **Fixed: the status effects the place's own units left on a stand-in never reached its player.** A unit's
+  blow that's an attack replays whole on the player's game, and what it puts on lands there itself - but a
+  blow that's a projectile, a spell or a throw only sends the damage its game worked out, and the effect it
+  put on the stand-in stayed behind: a spitter's web (Web Spit's 纏網) left the stand-in standing caught in a
+  game its player wasn't in, while their own character walked free. The effect goes to the player now, as the
+  damage does, and their real character takes it - taken whatever the teamkill setting is, being the place's
+  doing, as the stand-in's hits are - and the web the stand-in wears drops no net of its own at its end (a
+  web's end drops one, and the real one drops in the player's game). Protocol 5008, so every player needs
+  this version.
+- **Fixed: the runes casters put under players' feet were neither visible nor harmful in a follower's
+  game.** Draining Sigil's (吸血魔印) three runes and Sign of Darkness's (渎圣魔印) rune are the game's tile
+  marks like a fire or an acid pool, but the ground effects sync didn't know them: an enemy caster's skill
+  made them only in the area owner's game, and a follower walked over the spot unseeing and unharmed. They're
+  shared now, as the other marks are: the owner's list carries each rune's cell and its turns left, each
+  follower makes its own copy, and standing on the copy there runs the game's own step event - Draining
+  Sigil's deals its unholy damage, and the caster-side bits (the vampire healing off it, the energy the
+  Sign's caster drains) stay where the caster's real. A copy's own turn is skipped on a follower: the rune's
+  turn zeroes its duration when its caster is gone, and a caster's instance never crosses the wire, so
+  without that a copy would end itself the first turn it stood. Its turns left and its ending come off the
+  owner's list, as with the other marks. Every skill-made mark the game has was checked for this: Earthquake's
+  and Coals and Embers' tiles (地震術's and 熾煤的 marks) and the Blood Archont's lake (血湖) are shared too -
+  Earthquake's strike reads its caster's magic power, which a copy hasn't, so a copy strikes with the standing
+  player's lent to it as the caster; the Sign of Darkness's and the coals' strikes only name the caster, so
+  the copy itself stands in (the energy the Sign's caster drains would be nothing on a mark). The lake's
+  strike names its caster by the game's own fixed id - it strikes where that caster lives (the prologue
+  fight's own game) and shows without striking elsewhere. What was left
+  out on purpose: the traps (their own sync), the Burning Offering pyre's fire (the pyre is shared world, it
+  catches in every game), and the purely visual marks (the crater, the bats, the cracks, the spike thrown as
+  a missile).
+- **Fixed: what an unexpected disconnect left behind is swept up.** A player leaving removes their
+  stand-in at once - its view, its sprites, and every copy of the unit out of the world's grids,
+  turns and effects - but a removal that couldn't finish left it for good: the game busy with a room
+  change, a game call that threw halfway, or a player already dropped from the session before the
+  mod heard they'd left. Over a session of crashes and reconnects those piled up as stand-ins with
+  no player behind them. Now, every couple of seconds, a stand-in whose slot has no player left (a
+  duplicate stranded off screen, or one made without its slot set, included) is taken out as a
+  leaving player's is, and a view of a player no longer in the session goes with it. A summon's
+  stand-in is its own sync's, untouched.
+- **New: the caravan's prayer altars are shared, and each player sees their own race's.** The camp's three shrines -
+  the human's praying spot, the elf's meditation spot, the dwarf's offering spot - are built by the caravan's
+  upgrades, and the camp drew only the first one open, human before dwarf before elf: an elf at a camp with a human
+  shrine had no elf's altar to pray at. The host now keeps which of the three are built as three bits, sends them as
+  they change, and answers a client that asks for them; each game builds the camp with its own race's altar when that
+  one is built, and with the game's own choice otherwise (ShrineSync). Protocol 5007, so every player needs this
+  version.
+
+- **Fixed: a world map player marker's nameplate could read "undefined".** A mark is drawn before any name is put
+  on it (our own player mark, before we've a map cell to say) - and an undefined name read as text is the word
+  "undefined". The plate now draws only a real name, and stays hidden till the mark has one.
 - **New setting: "Show player skill cooldowns" (on by default).** Under a party frame's status effects, a row
   now shows that player's skills still on cooldown, only cooling ones: the skill frame, the skill's sprite
   greyed and the turns left over it, at the status effects' half size and in their very columns (the same

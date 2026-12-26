@@ -368,9 +368,10 @@ public sealed class CombatSync
         // attack and compare after block; if not deducted, we deduct it manually (standard block cost = 10).
         Scripts.scr_attack_result_block.After(context, call =>
         {
-            if (!_inSharedWorld() || !Gm.InGame || _hostsAttack == 0)
+            if (!_inSharedWorld() || !Gm.InGame || _hostsAttack == 0 || call.Args.Length < 1)
                 return;
-            Instance target = call.Self;
+            // (The block's target is its first argument - its Self is the attacker, as Combat.OnAttack reads it.)
+            Instance target = Instance.Of(call.Args[0]);
             if (target.IsNone || !target.Exists)
                 return;
             // Only care about our real character or our summons blocking during a replayed attack
@@ -390,6 +391,11 @@ public sealed class CombatSync
                     const float BlockCost = 10f;
                     float newPower = Math.Max(0, beforePower - BlockCost);
                     target["Block_Power"] = newPower;
+                    // (With its recovery, as the game spends it: Block_Power alone would be put back from the
+                    // recovery at the next turn.)
+                    float maxPower = (float)target.Get("Block_PowerMax").AsReal;
+                    if (maxPower > 0)
+                        target["Block_RecoveryStatus"] = newPower / maxPower;
                     // Update the stack top so subsequent blocks in the same attack use the new value as baseline
                     stack.Pop();
                     stack.Push(newPower);
@@ -472,6 +478,7 @@ public sealed class CombatSync
         _absorbed.Clear();
         _theirHits.Clear();
         _pendingAttacks.Clear();
+        _replayBlockPower.Clear();
         _showingHealthChange = false;
     }
 
@@ -575,19 +582,28 @@ public sealed class CombatSync
             && Instance.Of(shell.Get("loot_object")) is { IsNone: false, Exists: true } loot
             && loot.Get("object_index").AsInt == (int)GameObjectId.o_loot_net;
 
-    // A status effect of ours on another player's stand-in, as a packet to them (their game puts it on their real
+    // A status effect on another player's stand-in, as a packet to them (their game puts it on their real
     // character - or their summon). The effect by its object's name, the duration it got, its stage, as the unit
-    // effects go (UnitEffectPacket). Teamkill gating is the callers': they know whose hand dealt it.
-    private void SendPlayerEffect(GmValue effect, GmValue duration, GmValue stage, int slot, Instance standIn, bool refresh)
+    // effects go (UnitEffectPacket), and whose hand dealt it (fromUnit): the place's own, or ours - the packet's
+    // FromUnit. Teamkill gating is the callers': they know whose hand dealt it.
+    private void SendPlayerEffect(GmValue effect, GmValue duration, GmValue stage, int slot, Instance standIn,
+        bool refresh, bool fromUnit)
     {
         string name = Gm.ObjectGetName(effect.AsInt);
+        // (The dungeon's and night's darkness is no unit's doing: scr_unit_light_update is its only maker, and every
+        // game makes its own for its own units there. A copy put on a player's real character would sit there already
+        // made when their game's own light update runs - which then skips its making, and the making is what recomputes
+        // the sight around a player new to a room (o_fogrender's user event 2): their dark vision would stay nothing
+        // till their first step. Left to every game's own light.)
+        if (name == "o_db_dark")
+            return;
         double length = duration.AsReal;
         double stacks = stage.IsUndefined ? 1 : stage.AsReal;
         GmValue summon = standIn.Get("mp_summon");
         long summonId = summon.IsUndefined ? -1 : (long)summon.AsReal;
-        _session.Send(new PlayerEffectPacket(name, (float)length, (float)stacks, refresh, summonId), slot);
+        _session.Send(new PlayerEffectPacket(name, (float)length, (float)stacks, refresh, fromUnit, summonId), slot);
         _context.Log($"Put {name} ({length}) on {_session.Players.First(p => p.Slot == slot).Name}"
-            + $"{(summonId >= 0 ? $" (summon {summonId})" : "")}");
+            + $"{(summonId >= 0 ? $" (summon {summonId})" : "")}{(fromUnit ? " (the place's doing)" : "")}");
     }
 
     // Plain damage to another player's stand-in - the path a projectile, a spell or a thrown item takes, where
@@ -986,12 +1002,14 @@ public sealed class CombatSync
         }
     }
 
-    // Another player's spell or skill put a status effect on our stand-in: our real character takes it - a new one,
-    // or a refresh - as the owner's units' effects do (ReceiveEffect). Sent only by a player whose teamkill setting
-    // is on; refused when ours is off: a status effect is harm, and harm is what teamkill permits.
+    // A spell or skill put a status effect on our stand-in: our real character takes it - a new one, or a refresh -
+    // as the owner's units' effects do (ReceiveEffect). From one of the place's units, or anything of the place's
+    // (the packet's FromUnit, PvE): always taken, as the stand-in's hits are. From one of us (our own doing): sent
+    // only by a player whose teamkill setting is on; refused when ours is off - a status effect is harm, and harm
+    // is what teamkill permits.
     private void ReceivePlayerEffect(RemotePlayer from, PlayerEffectPacket effect)
     {
-        if (!_inSharedWorld() || !Gm.InGame || !_allowTeamkill())
+        if (!_inSharedWorld() || !Gm.InGame || (!effect.FromUnit && !_allowTeamkill()))
             return;
         Instance target = effect.SummonId >= 0 ? Instance.FromId((int)effect.SummonId) : OurPlayer.Instance;
         if (target.IsNone || !target.Exists || (effect.SummonId >= 0 && !SummonSync.IsOurs(target)))
@@ -1152,7 +1170,18 @@ public sealed class CombatSync
         if ((_ourActions > 0 || ourOwn) && _allowTeamkill() && StandInSlotOf(call.Args[2]) is { } targetSlot)
         {
             SendPlayerEffect(call.Args[0], call.Args[1], call.Args.Length > 4 ? call.Args[4] : default, targetSlot,
-                Instance.Of(call.Args[2]), refresh: false);
+                Instance.Of(call.Args[2]), refresh: false, fromUnit: false);
+            NoNetDrop(call);
+            return;
+        }
+        // (On another player's stand-in from a hand not ours - the place's: a thrower's web, a caster's debuff.
+        // Theirs to have whatever the teamkill setting is, as the stand-in's hits are. Only the owner's game sends:
+        // a follower's copy of a unit doing it is that blow twice, the real one's stand-in taking it from the
+        // owner's game.)
+        if (Owning && _ourActions == 0 && !ourOwn && StandInSlotOf(call.Args[2]) is { } hitSlot)
+        {
+            SendPlayerEffect(call.Args[0], call.Args[1], call.Args.Length > 4 ? call.Args[4] : default, hitSlot,
+                Instance.Of(call.Args[2]), refresh: false, fromUnit: true);
             NoNetDrop(call);
             return;
         }
@@ -1182,7 +1211,16 @@ public sealed class CombatSync
             && StandInSlotOf(call.Args[1]) is { } targetSlot)
         {
             SendPlayerEffect(call.Args[0], call.Args[2], call.Args.Length > 3 ? call.Args[3] : default, targetSlot,
-                Instance.Of(call.Args[1]), refresh: true);
+                Instance.Of(call.Args[1]), refresh: true, fromUnit: false);
+            return;
+        }
+        // (A refresh from a hand not ours - the place's: theirs to have whatever the setting is, the owner's game's
+        // word only, as the making is.)
+        if (Owning && _ourActions == 0 && !IsOursDeep(call.Self) && call.Args.Length >= 3
+            && StandInSlotOf(call.Args[1]) is { } hitSlot)
+        {
+            SendPlayerEffect(call.Args[0], call.Args[2], call.Args.Length > 3 ? call.Args[3] : default, hitSlot,
+                Instance.Of(call.Args[1]), refresh: true, fromUnit: true);
             return;
         }
         if ((_ourActions == 0 && !IsOursDeep(call.Self)) || call.Args.Length < 3 || Ours(call.Args[1]) is not var (copy, hostId))

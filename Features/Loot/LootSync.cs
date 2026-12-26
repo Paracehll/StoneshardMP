@@ -145,6 +145,16 @@ public sealed class LootSync
                 _shots.Add((corpse.Get("x").AsReal, corpse.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
             return false;
         });
+        // Our player mining an ore vein (c_ore_parent's user event 0: the ore and stone it drops there with
+        // scr_loot, as its stage breaks): what turns up there is our drop too. Not one, it was removed as not
+        // the owner's, and a miner who wasn't the place's owner gave nothing - the host included, where a
+        // client had got to the cave first and ran it.
+        context.OnCode("gml_Object_c_ore_parent_Other_10", before: (vein, _) =>
+        {
+            if (vein.Exists && vein.Get("image_speed").AsReal == 0 && !vein.Get("is_execute").AsBool)
+                _shots.Add((vein.Get("x").AsReal, vein.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
+            return false;
+        });
         // Picking loot up (o_floor_target's user event 0) copies each item's data map into the inventory's item: one whose
         // map is gone - the game stopped there, "Data structure with index does not exist" in scr_inv_atr, picking up an
         // arrow (#72) - is taken away instead, before the pickup reaches it. And the copy must carry the look (i_index)

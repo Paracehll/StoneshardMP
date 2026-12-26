@@ -27,6 +27,28 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: ore veins were each game's own - a vein mined out in one game stood whole in the others, and what a
+  miner who wasn't the place's owner dug out never reached them.** A vein is its spawner's roll in each game
+  (whether one is made at a spawner at all, and which ore), and mining it ran in each game alone, so the same
+  spawner held different veins in different games and two players could mine the same one out twice over; the
+  ore and stone a follower's swing dropped were struck from their game as loot the owner didn't have (the
+  host's included, where a client had got to the cave first and ran it). Now the place's owner sends its veins
+  as they stand as players come together (and every so often after), matched by their spawner's place - each
+  game's veins made to match, stage and mined-out included - and a swing's damage goes to the others, breaking
+  the stage there as it did here (OreSync, LootSync). Veins are no longer read as opened containers
+  (ChestSync). Protocol 5010, so every player needs this version.
+- **Fixed: ore veins made to match the owner's could vanish from a place when its save was loaded.** A vein
+  made from the owner's roster (OreSync) carried no room-entity stamp of a spawner's own, so the place's save
+  never kept it - and on the next load the game's static check took away the spawner's rerolled vein at that
+  place for a hash its save didn't have, leaving none standing (a follower that was last out handed its save
+  over, so the vein went for everyone). A roster-made vein is now stamped as its spawner stamps its own -
+  type, tag and preset, and the hash the game makes of its object and place - so the save keeps it as it
+  keeps a spawner's, and a loaded save beside a spawner's rerolled vein leaves one. Protocol 5011, so every
+  player needs this version.
+- **Fixed: an ore vein could turn invisible where it stood - its tile occupied, nothing there.** Reading or
+  touching a culled (off-screen) vein took it out of the culling controller's list, then put it down
+  deactivated without putting it back: the controller only brings back what its list holds, so the vein was
+  never on screen again though it was still there (OreSync). A vein put down is back in the list now.
 - **Fixed: a client rejoining into a dungeon had no dark vision - nothing lit around them, only the dim explored
   tiles - until their first step.** The sight around a player new to a room is o_fogrender's flood fill, run by its
   user event 2 - and the game's room-entry way of running that is the making of the darkness effect

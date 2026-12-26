@@ -27,6 +27,19 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the road-side chapel's ambush still stalling a client at the crossbow step - its own copy of the
+  cutscene's dialogue waiting on the priest's bolt that only the host's priest fires, every input held, the
+  bandits passive, the turn never coming.** The cutscene's stop is the bolt's doing mid-dialogue - told
+  before a client's copy has reached the cutscene, and a client's own start then spends the skip that word
+  earned (CutsceneReleaseSync's). Now the dialogue's end is the word: any game whose dialogue is destroyed
+  with its end set - any conversation run to its end; a listener's or a yielded window is retired with the
+  end unset, and one closed mid-conversation never sets it - tells everyone the dialogue's root
+  (DialogueEndedPacket), and a game the word reaches for a cutscene dialogue whose end is known - the
+  chapel's - stops the cutscene on it, closes its own window of that dialogue quietly (no turn spent on the
+  close, the camera back on the player), and enters the battle the story ends in: the game's own bandit_agro
+  over its own bandits - the script's object indices find them here as they do in the talker's game - the
+  chapel's duelist on the priest's side (DialogueEndSync). The bolt's kill is left to the talker's game and
+  the units' sharing, not repeated here. Protocol 5018, so every player needs this version.
 - **Fixed: a client left stuck in a cutscene, unable to leave it - every input held, the turn never coming -
   while the player whose dialogue was running it had long moved on.** A story cutscene runs where its dialogue
   runs: the talker's game, whose answers move it on. But its steps are shared story (Gwynel's house's among

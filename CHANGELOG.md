@@ -27,6 +27,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the loot a client rolled by opening a chest first being overwritten by another's - most seen with the
+  host or another player opening the same chest a breath or two later, the client's own roll answered with the
+  taken one and its open window made over with the other's loot.** The one first opening a container nobody has
+  opened claims its roll from the host (RollRequest) and rolls it in their own game, saying what the window opened
+  with back to the host (RollResult) for the host to take as the chest's one roll. But the claim stood but half
+  the asker's wait - 2 s of the 4 s - before another hand could claim it anew and have its own roll taken over
+  it, however the first opener's roll was still on its way (a laggy or heavy game says its roll seconds after the
+  grant): the first opener's roll then came after the chest's was taken and was answered with the taken one, and
+  their window - still standing exactly as it rolled - was made over with the other's loot. The claim now stands
+  twice the asker's wait (RollClaimMs), longer than any roll it stands for takes under any lag, so the roll of
+  the one who first opened is always the one the host takes and says to everyone, and a hand denied it waits on
+  that roll as any asker has. And a hand that leaves has its claims dropped as it goes, so a chest whose
+  claimant quit frees at once for the next to claim, rather than standing out the claim's time. Nothing sent
+  between games changed.
 - **Fixed: the caravan storage's tab in a trader's window opened a client's window of the storage only to have it
   shut at once.** The storage is one, and a client holds a session with the host before it uses it: as a trade or a
   storage window comes up it asks for all four tabs, and till the host has answered every one no window of the

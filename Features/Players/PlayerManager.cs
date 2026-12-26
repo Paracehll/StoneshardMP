@@ -18,6 +18,15 @@ public enum NameplateMode
     Always,
 }
 
+// How much of another player's skills the inspection card shows: the "showPlayerSkills" setting's three choices,
+// in their order.
+public enum PlayerSkillShow
+{
+    None,
+    Actives,
+    All,
+}
+
 // The other players on our screen: our state sent every other frame and our look when it changes (and to newcomers); each
 // player in the same place as us gets a Player object, made again after a room change, gone when they leave or go
 // elsewhere. Ctrl+Shift+G: the mirror test - our own player copied two cells to the right, for trying it with one game.
@@ -43,6 +52,10 @@ public sealed class PlayerManager
         // Its frames since the cell was last settled, and which stand-in that was (Step).
         public int Steps;
         public Instance Settled;
+        // Their skills as last put on this stand-in (ApplySkills): the halves' texts, null till first put on - and
+        // again when the stand-in is made anew (Place), theirs being the Alda record's then.
+        public string? AppliedActives;
+        public string? AppliedPassives;
     }
 
     // (A player's object goes when nothing's been heard of where they are for this long.)
@@ -95,6 +108,9 @@ public sealed class PlayerManager
     private readonly Func<double> _nameplateAlpha;
     private readonly Func<double> _nameplateOffsetX;
     private readonly Func<double> _nameplateOffsetY;
+    // How much of their skills the inspection card shows (the "showPlayerSkills" setting) - a local look, like
+    // the nameplates' mode above: ApplySkills shows that much of what a player's Skills packet carries.
+    private readonly Func<PlayerSkillShow> _showPlayerSkills;
     private readonly Player _object;
     private readonly NameplateLayer _layer;
     // (The game's speech cloud sprite, looked up once.)
@@ -104,6 +120,7 @@ public sealed class PlayerManager
     private int _frame;
     private string _sentLook = "";
     private string _sentProfile = "";
+    private string _sentSkills = "";
     private bool _wasInGame;
     // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
     private int _lootKeyFrame = -1;
@@ -120,7 +137,7 @@ public sealed class PlayerManager
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
         Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<int> hoverPlayerColor, Func<NameplateMode> nameplateMode,
         Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX,
-        Func<double> nameplateOffsetY)
+        Func<double> nameplateOffsetY, Func<PlayerSkillShow> showPlayerSkills)
     {
         _context = context;
         _session = session;
@@ -135,6 +152,7 @@ public sealed class PlayerManager
         _nameplateAlpha = nameplateAlpha;
         _nameplateOffsetX = nameplateOffsetX;
         _nameplateOffsetY = nameplateOffsetY;
+        _showPlayerSkills = showPlayerSkills;
         _object = new Player(this);
         context.Objects.Add(_object);
         _layer = new NameplateLayer(this);
@@ -150,8 +168,9 @@ public sealed class PlayerManager
             from.LookVersion++;
         });
         session.On<ProfilePacket>( (from, r) => from.Profile = PlayerProfile.Parse(r.Values));
+        session.On<SkillsPacket>( (from, r) => from.Skills = PlayerSkills.Parse(r.Values));
         // (A newcomer gets our look at once; a player who's gone takes their object.)
-        session.PlayerJoined += _ => { _sentLook = ""; _sentProfile = ""; };
+        session.PlayerJoined += _ => { _sentLook = ""; _sentProfile = ""; _sentSkills = ""; };
         session.PlayerLeft += player => Forget(player.Slot);
     }
 
@@ -266,6 +285,20 @@ public sealed class PlayerManager
                 if (_mirror != null)
                     _mirror.Profile = PlayerProfile.Parse(profile);
             }
+            // (Our skills, read now and then - the enumeration is the dearest part - and sent when they change: a
+            // cast starts a cooldown, a turn takes one off it, a bar swapped or a passive learned changes the set.
+            // Like the profile, now and then anyway, so a newcomer has them.)
+            if (_frame % 6 == 0)
+            {
+                string skills = OurPlayer.Skills();
+                if (skills != _sentSkills || _frame % 30 == 0)
+                {
+                    _sentSkills = skills;
+                    _session.Send(new SkillsPacket(skills));
+                    if (_mirror != null)
+                        _mirror.Skills = PlayerSkills.Parse(skills);
+                }
+            }
             if (_mirror != null && mine != null)
             {
                 _mirror.State = mine.Shifted(52);
@@ -311,6 +344,9 @@ public sealed class PlayerManager
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
                 view.Unit["mp_slot"] = player.Slot;
                 view.Placed = false;
+                // (The new stand-in carries the Alda record's skills: nothing of theirs is on it yet.)
+                view.AppliedActives = null;
+                view.AppliedPassives = null;
                 // (Their stand-in made on the cell we're standing on - they've just come in, and we've been here
                 // longer than a moment: we're the ones pushed aside, below, as the game pushes an NPC off a tile
                 // taken from under it. When we've only just come in ourselves, both of us are new here, and our
@@ -522,6 +558,7 @@ public sealed class PlayerManager
         self["max_mp"] = ProxyVitalMaximum;
         self["MP"] = ProxyVital(state.Energy, state.MaxEnergy);
         ApplyProfile(self, view.Player.Profile);
+        ApplySkills(self, view);
         // The light they carry, lighting what's around them here as it does in their game.
         var wantedLight = view.Player.Party?.Light ?? default;
         bool lightChanged = wantedLight != view.Light;
@@ -763,6 +800,11 @@ public sealed class PlayerManager
         }
     }
 
+    /// <summary>Their stand-in instance here, cleared (a manual clear from their party frame): their view and every
+    /// stand-in for them here, culled duplicates included, gone - if they're in our place it's made again from their
+    /// next state (Place). Their entry in the session is untouched: they stay a player here.</summary>
+    internal void ClearInstance(int slot) => Forget(slot);
+
     private void Forget(int slot)
     {
         _views.Remove(slot, out var view);
@@ -794,6 +836,14 @@ public sealed class PlayerManager
             return;
         if (unit.IsCulled)
             CullingList.Release(unit);
+        // Its Explore window goes first, as the game's own enemy death does (o_enemy's Destroy:
+        // scr_exploreMenuClose - AreaUnits' RemoveUnit): we take the stand-in out without its Destroy event, so
+        // the window would stay open - and its skill icons hold the stand-in's skill maps and passive instances,
+        // which go with it below.
+        int goneId = unit.Get("id").AsInt;
+        Instance owner = unit.Persist();
+        Game.CallScript("scr_exploreMenuClose", default, goneId);
+        CloseExplore(owner);
         // Its effects and its passive skills go out quietly, their Destroy events skipped (AreaUnits' KillEffects
         // and KillPassiveSkills): the events are the game's own death's bookkeeping, and a stand-in taken out
         // quietly has none of it coming - the torch's putting away (an effect's Destroy) reaches the skill
@@ -801,6 +851,26 @@ public sealed class PlayerManager
         KillEffects(unit);
         KillPassiveSkills(unit);
         Units.Remove(unit);
+    }
+
+    // A stand-in's Explore window, shut for good before it goes (AreaUnits' CloseExplore, word for word): its
+    // skill icons shut and destroyed at once - the card's render holds the stand-in's own skill maps, shared with
+    // its icons, and they go with the stand-in - and any window of its the game's close missed destroyed outright
+    // (its user event 15), and the cursor's inspect target cleared if it was the stand-in.
+    private static void CloseExplore(Instance gone)
+    {
+        gone = gone.Persist();
+        foreach (Instance icon in Instances.All(Gm.AssetGetIndex("o_skill_ico")))
+            if (icon.Exists && Instance.Of(icon.Get("owner")).Persist().Equals(gone))
+            {
+                icon["is_open"] = false;
+                icon.Destroy(runDestroyEvent: false);
+            }
+        foreach (Instance window in Instances.All(Gm.AssetGetIndex("o_exploreMenu")))
+            if (window.Exists && Instance.Of(window.Get("unit")).Persist().Equals(gone))
+                window.Destroy();
+        if (Instance.Of(Game.Global["unit_inspect_id"]).Persist().Equals(gone))
+            Game.Global["unit_inspect_id"] = -4;
     }
 
     // A stand-in's effects, destroyed at once and without their Destroy events (see AreaUnits' KillEffects): the
@@ -873,5 +943,184 @@ public sealed class PlayerManager
     {
         for (int i = 0; i < PlayerProfile.AllNames.Length; i++)
             unit[PlayerProfile.AllNames[i]] = profile?.Values[i] ?? 0;
+    }
+
+    // Their skills on their stand-in, so the game's inspection card shows them as it shows an enemy's: the actives
+    // in its skill_active_set with their cooldowns in its map_skills (the entries its icons read), and their open
+    // passives made as the game's own enemy passives are (their instances in its pass_skill list, open). Put on
+    // only what changed since last time (their texts): a cooldown counts down every turn, and the card, open, reads
+    // the same map entry - so a count goes down under it. Nothing is taken off an open card's unit (ApplyActives'
+    // removals, ApplyPassives whole): its icons hold the maps and the passive instances themselves, and taking
+    // them would stop the game in the card's next draw; what waits is put on when the card's shut.
+    private void ApplySkills(Instance unit, View view)
+    {
+        // What this screen shows of their skills (the "showPlayerSkills" setting): none - the Alda record's
+        // cleared below even before their first packet; actives only, their passives left off; or all of theirs.
+        // The skills everyone has are left out either way (GenericActives/GenericPassives): they say nothing
+        // about the player, and the card is short. Changing the setting re-puts the stand-ins as it next steps
+        // them: what it shows then differs from what was applied, in their texts.
+        PlayerSkillShow show = _showPlayerSkills();
+        PlayerSkills? sent = view.Player.Skills;
+        if (sent == null && show != PlayerSkillShow.None)
+            return;
+        PlayerSkills skills = show switch
+        {
+            PlayerSkillShow.None => NoSkills,
+            PlayerSkillShow.Actives => new PlayerSkills(ShownActives(sent), Array.Empty<string>()),
+            _ => new PlayerSkills(ShownActives(sent), ShownPassives(sent)),
+        };
+        bool? inspectOpen = null;
+        bool Open() => inspectOpen ??= InspectOpenOn(unit);
+        if (skills.ActivesText != view.AppliedActives)
+        {
+            ApplyActives(unit, skills, Open());
+            view.AppliedActives = skills.ActivesText;
+        }
+        if (skills.PassivesText != view.AppliedPassives && !Open())
+        {
+            ApplyPassives(unit, skills.Passives);
+            view.AppliedPassives = skills.PassivesText;
+        }
+    }
+
+    // No skills at all (PlayerSkillShow.None): both halves empty, as a player with none learned sends.
+    private static readonly PlayerSkills NoSkills = new(Array.Empty<(string, float)>(), Array.Empty<string>());
+
+    // The skills every character has - opened free with the Basic Skills and the survival tier 1 at creation
+    // (the fast panel's own alarm: scr_tier_open("Basic Skills"), the survival tier1's three ico): Craft and
+    // Trap Search on every panel from the start, the campfire and butchering with them, Torch Strike and
+    // Cauterize Wounds theirs to equip - and no character is without the Sudden Attacks and Halt passives.
+    // Left out of the card either way: they are no part of who the player is.
+    private static readonly HashSet<string> GenericActives = new()
+        { "Craft", "Set_Campfire", "Flaying", "Trap_Search", "Torch_Strike", "Cauterize_Wounds" };
+    private static readonly HashSet<string> GenericPassives = new()
+        { "o_pass_skill_Sudden_Attacks", "o_pass_skill_halt" };
+
+    // Their actives as this screen shows them: theirs minus the generic ones (GenericActives).
+    private static (string, float)[] ShownActives(PlayerSkills? sent)
+        => sent == null ? Array.Empty<(string, float)>()
+            : sent.Actives.Where(active => !GenericActives.Contains(active.Name)).ToArray();
+
+    // Their open passives as this screen shows them: theirs minus the generic ones (GenericPassives).
+    private static string[] ShownPassives(PlayerSkills? sent)
+        => sent == null ? Array.Empty<string>()
+            : sent.Passives.Where(passive => !GenericPassives.Contains(passive)).ToArray();
+
+    // Their actives on the stand-in: each one's entry made as the game makes an enemy's (scr_create_skill_map, on
+    // the stand-in itself - the entry and its place in the active set), then its cooldown put in - the same entry
+    // the card's icons hold, so an open card counts down with it. Entries they no longer have go (unless the card
+    // is open on the unit - and then they stay in the map, out of the set the card reads next time). The set itself
+    // is rewritten in place, as the game holds the array.
+    private static void ApplyActives(Instance unit, PlayerSkills skills, bool inspectOpen)
+    {
+        if (unit.Get("map_skills").AsDsMap is not { Exists: true } map)
+            return;
+        // (An active with no icon object (o_skill_<name>_ico) would stop the game in the card that makes it -
+        // "object <undefined> isn't interactive": left out here as the sender leaves it out (OurPlayer.Skills).)
+        var actives = skills.Actives
+            .Where(active => Gm.AssetGetIndex("o_skill_" + active.Name.ToLowerInvariant() + "_ico") >= 0)
+            .ToArray();
+        var wanted = new HashSet<string>();
+        foreach (var (name, kd) in actives)
+        {
+            wanted.Add(name);
+            DsMap? entry = map.GetMap(name);
+            if (entry == null)
+            {
+                try { Game.CallScript("scr_create_skill_map", unit, name); }
+                catch (GameCallException) { }
+                entry = map.GetMap(name);
+            }
+            if (entry is { } made)
+                made["KD"] = kd;
+        }
+        if (!inspectOpen)
+            foreach (GmValue key in map.Keys)
+                if (key.Kind == GmKind.String && !wanted.Contains(key.AsString))
+                    map.Remove(key);
+        var names = actives.Select(active => (GmValue)active.Name).ToArray();
+        if (unit.Get("skill_active_set").AsArray is { } set)
+        {
+            using (set)
+            {
+                if (set.Length > 0)
+                    set.Delete(0, set.Length);
+                if (names.Length > 0)
+                    set.Push(names);
+            }
+        }
+        else
+            unit["skill_active_set"] = GmArray.From(names);
+    }
+
+    // Their open passives on the stand-in, made anew whole: the ones on it (the Alda record's, then the last set
+    // put on) taken out quietly - instances, their list and their places in its skill sets - and theirs made as
+    // the game makes an enemy's passives (scr_create_skill_passive, on the stand-in: the instance owned by it, in
+    // its pass_skill list, open, an enemy skill), which is all the card reads of them.
+    private static void ApplyPassives(Instance unit, string[] names)
+    {
+        KillPassiveSkills(unit);
+        if (unit.Get("pass_skill").AsDsList is { Exists: true } list)
+            list.Clear();
+        PruneSkillSets(unit);
+        int interactive = Gm.AssetGetIndex("o_guiInteractive");
+        foreach (string name in names)
+        {
+            int obj = Gm.AssetGetIndex(name);
+            // (Made through scr_guiCreateInteractive, which stops the game on an object that isn't interactive.)
+            if (obj < 0 || (interactive >= 0 && !Gm.ObjectIsAncestor(obj, interactive)))
+                continue;
+            try { Game.CallScript("scr_create_skill_passive", unit, obj); }
+            catch (GameCallException) { }
+        }
+    }
+
+    // The dead passive ids out of the stand-in's skill sets: the sets hold their instances by id, and a set changed
+    // later (scr_enemy_change_skill_set) sets is_open across them - on a dead id the game stops ("Variable set
+    // failed is_open", AreaUnits' quiet removals). The actives' names in the sets stay: strings, harmless.
+    private static void PruneSkillSets(Instance unit)
+    {
+        if (unit.Get("skill_sets_map").AsDsMap is not { Exists: true } sets)
+            return;
+        foreach (GmValue key in sets.Keys)
+        {
+            if (sets[key].AsArray is not { } entries)
+                continue;
+            using (entries)
+            {
+                var kept = new List<GmValue>();
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    GmValue entry = entries[i];
+                    bool alive = entry.Kind switch
+                    {
+                        GmKind.String => true,
+                        GmKind.Instance => entry.AsInstance.Exists,
+                        GmKind.Real => entry.AsReal >= 0 && Game.CallBuiltin("instance_exists", entry).AsBool,
+                        _ => false,
+                    };
+                    if (alive)
+                        kept.Add(entry);
+                }
+                if (kept.Count == entries.Length)
+                    continue;
+                entries.Delete(0, entries.Length);
+                if (kept.Count > 0)
+                    entries.Push(kept.ToArray());
+            }
+        }
+    }
+
+    // Whether the inspection card is open on (or marking) this stand-in: its icons then hold its skill maps and its
+    // passive instances, neither of which may be taken from under it (ApplySkills).
+    private static bool InspectOpenOn(Instance unit)
+    {
+        Instance me = unit.Persist();
+        if (Instance.Of(Game.Global["unit_inspect_id"]).Persist().Equals(me))
+            return true;
+        foreach (Instance window in Instances.All(Gm.AssetGetIndex("o_exploreMenu")))
+            if (window.Exists && Instance.Of(window.Get("unit")).Persist().Equals(me))
+                return true;
+        return false;
     }
 }

@@ -62,6 +62,12 @@ namespace StoneshardMP.Features.Quests;
 //   whether *our* character has an item (the lost plane, the black tablet's key and relic), 1000 gold (the abbey
 //   contract) or the thief's wine. The player without it wound the quest back, which synced, and the holder's game
 //   moved it on again. While they run, "has it" means anyone in the world has it (QuestItemsPacket says who has what).
+// - The Brynn officials' workshop fees ("A 'Fee' for the Official" and its ruby and wine siblings): their payment
+//   moves the quest on with scr_quest_next_target - a step's advance, not a value set - so a payment whose shared
+//   call never landed (a sleep, a join, a dropped packet) leaves that game a step behind for good: the official's
+//   re-speak completes the quest from each game's own word of it, and the behind one waits for ever. Who's past the
+//   fee and who's done is told like an item check; a game behind takes the absolute state (scr_quest_set_progress,
+//   scr_quest_set_complete - no-ops where the state already holds, so the call can go to everyone).
 // - Quest cutscene steps (Verren and Gwynel's house: scr_rewards_find_guinnel_*): a dialogue's step moves, animates or
 //   hides NPCs and opens doors, which only works where they're real - the game running the area. A client's step is
 //   also made on the host when it's there (its units are the host's: AreaUnits); its quest progress is shared anyway.
@@ -86,6 +92,14 @@ public sealed class QuestSync
     // A character's value the story gives everyone: where Verren says Darrel is (picked at random, kept in the asking
     // character's data - the tavern's owner spawns him by its own character's).
     private const string DarrelLocationKey = "darrel_location";
+    // The Brynn officials' workshop fees: the quest, the task the fee pays past, and the check keys it's told by
+    // (who's past the fee, who's done with the quest).
+    private static readonly (string Quest, string Task, string Paid, string Done)[] Bribes =
+    {
+        ("VogtTailorBribe", "VogtTailorBribe_Find", "vogtTailorPaid", "vogtTailorDone"),
+        ("VogtCarpenterBribe", "VogtCarpenterBribe_Find", "vogtCarpenterPaid", "vogtCarpenterDone"),
+        ("VogtSmithBribe", "VogtSmithBribe_Find", "vogtSmithPaid", "vogtSmithDone"),
+    };
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -301,6 +315,30 @@ public sealed class QuestSync
         _triggers = _askingGame = false;
     }
 
+    /// <summary>Dev tools: a save already stuck at the officials' fees repaired. Every fee quest the book has
+    /// started but not complete is finished: the fee's step set (the payment whose quest call never landed - the
+    /// payer's own book included: a payment made in another player's dialogue window left no trace at all) and the
+    /// quest set complete. The shared absolute calls, so every book in the world takes them - one press, in any one
+    /// game; the workshops' trades follow on their own (the traders' own alarm re-reads the quest).</summary>
+    public void RepairFees()
+    {
+        if (!Gm.InGame)
+        {
+            _context.Log("The fee quests' repair: not in the game - nothing done");
+            return;
+        }
+        ShareBribes();
+        foreach (var (quest, task, _, _) in Bribes)
+        {
+            if (!Game.CallScript("scr_quest_get_started", default, quest).AsBool
+                || Game.CallScript("scr_quest_get_complete", default, quest).AsBool)
+                continue;
+            Game.CallScript("scr_quest_set_progress", default, quest, task, 1);
+            Game.CallScript("scr_quest_set_complete", default, quest);
+            _context.Log($"{quest}: the stuck fee quest set paid and complete (the repair)");
+        }
+    }
+
     // Whether we share our story: the host in a world with players, a client in the host's.
     private bool Sharing => _session.Mode switch
     {
@@ -405,7 +443,7 @@ public sealed class QuestSync
         => _session.Mode == Session.SessionMode.Host && player.State?.Place is { } place && place == Players.OurPlayer.Place;
 
     // The quest triggers (per turn: as our player; hourly) with the item checks shared: our 1000 gold counts as anyone's,
-    // and so does the thief's wine (its check: the hook above).
+    // and so does the thief's wine (its check: the hook above) - and the Brynn officials' fees are told (ShareBribes).
     private GmValue RunTriggers(ScriptCall call, bool perTurn)
     {
         if (!Sharing)
@@ -418,6 +456,7 @@ public sealed class QuestSync
             Have("gold1000", gold >= 1000);
             // (Ours told before the triggers ask: the others' see it, though their thief's quest isn't at that step.)
             Have("wine", HasWine(self));
+            ShareBribes();
             if (gold < 1000 && TheyHave("gold1000"))
                 self["gold"] = 1000;
         }
@@ -439,6 +478,33 @@ public sealed class QuestSync
         {
             _context.Log($"The thief's wine check failed: {e.Message}");
             return false;
+        }
+    }
+
+    // The Brynn officials' workshop fees (per turn, as our player, with the item checks): our word of each quest
+    // goes out, and a book behind the party's is set right - the quest started if its start never reached us
+    // (scr_quest_start skips what's started), the fee's step and the completion as the absolute set calls, told as
+    // they're made. Where the state already holds they're nothing: the game skips a set to the value it has, a
+    // complete to a quest complete - so the calls can go to everyone, whoever was behind.
+    private void ShareBribes()
+    {
+        foreach ((string quest, string task, string paid, string done) in Bribes)
+        {
+            bool complete = Game.CallScript("scr_quest_get_complete", default, quest).AsBool;
+            bool pastFee = complete || Game.CallScript("scr_quest_get_progress", default, quest, task).AsReal >= 1;
+            Have(paid, pastFee);
+            Have(done, complete);
+            if (!pastFee && TheyHave(paid))
+            {
+                Game.CallScript("scr_quest_start", default, quest);
+                Game.CallScript("scr_quest_set_progress", default, quest, task, 1);
+                _context.Log($"{quest}: the party's past the fee, our quest book wasn't - set right");
+            }
+            if (!complete && TheyHave(done))
+            {
+                Game.CallScript("scr_quest_set_complete", default, quest);
+                _context.Log($"{quest}: the party's completed it, our quest book wasn't - set right");
+            }
         }
     }
 

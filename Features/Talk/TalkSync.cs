@@ -191,18 +191,28 @@ public sealed class TalkSync
         _built = _builtText = "";
     }
 
+    // A dialogue window of ours to take down - a listener's, or ours yielded to the first starter: its Destroy
+    // reads its topic before anything else, and a window destroyed in the breath its conversation took to name one
+    // (both players starting on one NPC at once) died reading it. A topic said first: its own if the window has
+    // one, else nothing - the destroy's only read of it is a debug line.
+    private static void Retire(Instance panel)
+    {
+        if (panel.IsNone || !panel.Exists)
+            return;
+        if (panel.Get("topic").IsUndefined)
+            panel.Set("topic", "");
+        panel.Set("is_monologue", true);
+        panel.Set("dialogue_ended", false);
+        panel.Destroy();
+    }
+
     // Our listener's window closed by us: the talker finished, or we left.
     private void CloseListening(string message)
     {
         Instance panel = _panel;
         _context.Log("Talk: stopped listening" + (message.Length > 0 ? $" ({message})" : ""));
         StopListening();
-        if (panel.Exists)
-        {
-            panel.Set("is_monologue", true);
-            panel.Set("dialogue_ended", false);
-            panel.Destroy();
-        }
+        Retire(panel);
         if (message.Length > 0)
             Message(message);
     }
@@ -338,18 +348,11 @@ public sealed class TalkSync
         if (kind == TalkKind.Dialogue && theirs.Kind == TalkKind.Dialogue)
         {
             // (Ours closed without a turn, and theirs opened in its place to listen.)
-            panel.Set("is_monologue", true);
-            panel.Set("dialogue_ended", false);
-            panel.Destroy();
+            Retire(panel);
             Listen(slot, npc, who, theirs.NpcName);
             return;
         }
-        if (panel.Exists)
-        {
-            panel.Set("is_monologue", true);
-            panel.Set("dialogue_ended", false);
-            panel.Destroy();
-        }
+        Retire(panel);
         if (trade.Exists)
             trade.Destroy();
         Message(theirs.Kind == TalkKind.Trade ? $"{who} is trading with {theirs.NpcName}." : $"{who} is talking to {theirs.NpcName}.");

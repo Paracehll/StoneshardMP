@@ -10,6 +10,8 @@ using StoneshardMP.Net.Packets;
 
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
+[assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
+[assembly: HookScript(nameof(Scripts.scr_bed_get_state))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_list))]
@@ -75,6 +77,7 @@ public sealed class WorldSync
         _session = session;
         _join = join;
         _ownership = ownership;
+        SharedWorld.Logger = context;
         session.On<WorldDataPacket>(Receive);
         ItemLists.GuardLoading(context);
         new PlaceRepair(context);
@@ -91,6 +94,59 @@ public sealed class WorldSync
             if (SharedWorld.TileSeedValidate(Arg(call, 0), Arg(call, 1), Arg(call, 2)) is { } tile)
                 _changedTiles.Add(tile);
             return true;
+        });
+        // A tile's own value set (scr_globaltile_set: the location's keys - a room's rent among them): its tile to
+        // send, the data map with it now (TileExport). Applied news doesn't go back out (_applying), and out of the
+        // shared world what's queued is dropped (Tick), so a world's own load says nothing. A rent's word set is
+        // said as it happens: a room booked here is the trace of it the others' beds sleep on.
+        Scripts.scr_globaltile_set.Before(context, call =>
+        {
+            if (!_applying)
+            {
+                if (Arg(call, 0).AsString is { } key && key.StartsWith("rent"))
+                    _context.Log($"The room's rent: {key} = {Arg(call, 1).AsReal:0} at the tile we're on");
+                QueueTile(Arg(call, 2), Arg(call, 3));
+            }
+            return false;
+        });
+        // A repair for tiles the data sync's first build poisoned: an enter marker's list is a data structure this
+        // game owns, and that first build sent its number across - the receiver's tile pointed at a structure that
+        // isn't there, and the game's own marker step died reading it (scr_enterMarkerExists). A marker's step over
+        // such a tile heals it: the dead word deleted, and the game's own list made anew as the marker adds itself.
+        context.OnCode("gml_Object_o_enter_marker_Step_0", before: (_, _) =>
+        {
+            if (WorldMap.PlayerCell is not { } tile || tile.Saved is not { } saved
+                || saved["enterMarkersList"] is not { Kind: GmKind.Real } list
+                || SharedWorld.LiveStructure(list))
+                return false;
+            Game.CallBuiltin("ds_map_delete", saved, "enterMarkersList");
+            _context.Log($"The enter markers' list at {tile.Tag} was another game's structure - deleted; the marker makes its own");
+            return false;
+        });
+        // What a bed here says, and the word of the rent it read it from (0: the rent refuses it - not booked on
+        // this tile, or run out; 1: wanted here; 2: angered mobs near; 3: a fatal status on us; 4: sleepable). The
+        // trace of a room booked on another screen: if the bed refuses, the word says whether the rent arrived.
+        Scripts.scr_bed_get_state.After(context, call =>
+        {
+            if (WorldMap.PlayerCell is not { } tile)
+                return;
+            string rent = "no saved word on the tile";
+            string days = "";
+            if (tile.Saved is { } saved)
+            {
+                var parts = new List<string>();
+                foreach (GmValue key in saved.Keys)
+                    if (key.Kind == GmKind.String && key.AsString.StartsWith("rent"))
+                    {
+                        GmValue value = saved[key.AsString];
+                        parts.Add(value.Kind == GmKind.Real ? $"{key.AsString}={value.AsReal:0}" : $"{key.AsString}={value}");
+                        if (key.AsString == "rentRoomTimestamp" && value.Kind == GmKind.Real)
+                            days = $", {Game.CallScript("scr_timeGetPassed", default, value, 3).AsReal:0} day(s) since it";
+                    }
+                if (parts.Count > 0)
+                    rent = string.Join(", ", parts);
+            }
+            _context.Log($"A bed here says {call.Result.AsReal:0}: {rent}{days} (tile {tile.Tag})");
         });
         // A dungeon's value set - a number or text, a map, a list: its tile to send.
         Func<ScriptCall, bool> dungeonSet = call =>
@@ -180,14 +236,20 @@ public sealed class WorldSync
     {
         // In the host's world now: ask for everything it has - once, as we come into it (not again at each room change: the
         // game's between rooms for a moment then - and a copy of everything again brought back the host's older copies of
-        // the places we'd just been in).
+        // the places we'd just been in). Our own world's data - the locations and tiles of the world we played alone - is
+        // emptied first: its word for a cell reads otherwise than the host's (a tile of ours is a different location in our
+        // world than in theirs), and a crossing that reads it loads the wrong place - a client crossing a tavern's floors
+        // landed in the pine forest their own world had on the cell. (Our own save file keeps our world for our return.)
         if (!_join.ClientInWorld)
             _wasInWorld = false;
         else if (Gm.InGame && !_wasInWorld)
         {
             _wasInWorld = true;
+            foreach (string map in new[] { "locationsRoomsDataMap", "globalmapLocationsDataMap" })
+                if (Game.Global[map].AsDsMap is { Exists: true } world)
+                    Game.CallBuiltin("ds_map_clear", world);
             _session.Send(new WorldDataPacket(WorldData.CopyRequest, SharedWorld.WorldSeed(), Array.Empty<byte>()), to: 0);
-            _context.Log("In the host's world: asking for its copy of the world");
+            _context.Log("In the host's world: our own world's data cleared, asking for its copy of the world");
         }
     }
 

@@ -96,6 +96,34 @@ public sealed class AreaUnits
         _playerObject = playerObject;
         session.On<AreaUnitsPacket>(Receive);
         ownership.Changed += RoleChanged;
+        // A room's end, before the game tears its instances down: the units we stream - ours (the owner's) and the
+        // copies (a follower's) - removed quietly, their Destroy events skipped. The destruction's cascade ran the
+        // enemy bookkeeping (a torch's toggle, the skill sets it changes) over skill instances the same destruction
+        // had already taken, and the game died reading one (a client leaving a building's floors, the torch-bearing
+        // dark ones among them). The place is saved by now: what's here is what the save keeps.
+        Rooms.OnLeaving(context, _ =>
+        {
+            if (!Gm.InGame)
+                return;
+            int playerObject = _playerObject();
+            int removed = 0;
+            var names = new List<string>();
+            foreach (Instance unit in Instances.All(GameObjectId.o_enemy))
+            {
+                int obj = unit.Get("object_index").AsInt;
+                // (Another player's stand-in, or a player's summon: its caster's game runs it.)
+                if (obj == playerObject || SummonSync.IsPlayers(unit) || IsCampPerson(obj))
+                    continue;
+                if (removed < 8)
+                    names.Add(Gm.ObjectGetName(obj));
+                removed++;
+                Units.Remove(unit);
+            }
+            // (The floor's people taken out: what the save keeps comes back as the floor is built again. When one
+            // is found missing or amiss after, this says what left and how much.)
+            if (removed > 0)
+                _context.Log($"A floor's end: {removed} unit(s) here removed quietly ({string.Join(", ", names)}{(removed > 8 ? ", ..." : "")})");
+        });
     }
 
     public void Clear()
@@ -497,29 +525,34 @@ public sealed class AreaUnits
     }
 
     // Follower: a copy's effects made the owner's - each of the owner's there with its duration (made as the game makes one,
-    // from the copy itself, if it isn't), and any the owner hasn't taken off.
+    // from the copy itself, if it isn't), and any the owner hasn't taken off. (The durations are the rule's word already -
+    // stretched where they were made - so the making is held inside the status-length rule: without the hold, every map's
+    // enter stretched the copy's long statuses again, once a time.)
     private void MatchEffects(Instance unit, JsonArray hosts)
     {
         var ours = ShownEffects(unit);
-        foreach (JsonNode? entry in hosts)
+        using (Clock.StatusLength.Hold())
         {
-            if (entry is not JsonArray { Count: 2 } pair || pair[0]?.GetValue<string>() is not { } name)
-                continue;
-            double duration = Number(pair[1]);
-            int at = ours.FindIndex(e => e.Name == name);
-            if (at >= 0)
+            foreach (JsonNode? entry in hosts)
             {
-                if (ours[at].Duration != duration)
+                if (entry is not JsonArray { Count: 2 } pair || pair[0]?.GetValue<string>() is not { } name)
+                    continue;
+                double duration = Number(pair[1]);
+                int at = ours.FindIndex(e => e.Name == name);
+                if (at >= 0)
                 {
-                    Instance effect = ours[at].Instance;
-                    effect["duration"] = duration;
+                    if (ours[at].Duration != duration)
+                    {
+                        Instance effect = ours[at].Instance;
+                        effect["duration"] = duration;
+                    }
+                    ours.RemoveAt(at);
+                    continue;
                 }
-                ours.RemoveAt(at);
-                continue;
+                Instance made = UnitEffects.Create(name, unit, duration);
+                if (!made.IsNone && made.Exists)
+                    made["duration"] = duration;
             }
-            Instance made = UnitEffects.Create(name, unit, duration);
-            if (!made.IsNone && made.Exists)
-                made["duration"] = duration;
         }
         // (Not one our own player put on it - a debuff of ours, a spell's mark: ours to keep, whatever the owner reports.
         // Taken off here, Wormhole's mark went with it a turn after it was cast - its Destroy clears the mark.)

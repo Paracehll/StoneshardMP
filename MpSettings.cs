@@ -1,5 +1,9 @@
 using System.Collections.Generic;
+using System.Globalization;
 using StoneForge;
+using StoneshardMP.Features.Menu;
+using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
 
 namespace StoneshardMP;
 
@@ -18,21 +22,61 @@ public sealed class MpSettings
     public ToggleSetting PartyFrames { get; }
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
+    // Where the frames sit (the game's own place is the screen's right edge, from the top).
+    public SliderSetting PartyOffsetX { get; }
+    public SliderSetting PartyOffsetY { get; }
+    public SliderSetting PartyScale { get; }
+    // The turn order (under the status effects, screen centre): where it sits, how big, and which way it runs.
+    public SliderSetting TurnOffsetX { get; }
+    public SliderSetting TurnOffsetY { get; }
+    public SliderSetting TurnScale { get; }
+    public ChoiceSetting TurnDirection { get; }
 
-    // Start Drafts (Not implemented yet)
     // Nameplate settings (NameplateEnabled is a choice: off, on hover, always show - NameplateMode)
-    // public ChoiceSetting NameplateEnabled { get; }
-    // public SliderSetting NameplateSize { get; }
-    // public NumberSetting NameplateColor { get; }
-    // public SliderSetting NameplateAlpha { get; }
-    // Logging settings
-    // public ToggleSetting ShowOtherPlayersLogs { get; }
-    // End Drafts
+    public ChoiceSetting NameplateEnabled { get; }
+    public SliderSetting NameplateSize { get; }
+    public SliderSetting NameplateOffsetX { get; }
+    public SliderSetting NameplateOffsetY { get; }
+    public ColorSetting NameplateColor { get; }
+    public SliderSetting NameplateAlpha { get; }
 
+    // Logging settings
+    public ToggleSetting ShowOtherPlayersLogs { get; }
+
+    // Teamkill: when on, an attack or a spell that reaches another player deals its damage and puts its status
+    // effects on them, as CombatSync sends it to their game. When off (the default) they can't be harmed - but
+    // the movement spells that trade places (Wormhole, Planar Exchange) still take them, via CombatSync's
+    // teleport packets. Auto-targeting never locks onto players either way (TargetingSync).
+    public ToggleSetting AllowTeamkill { get; }
+
+    // The colour attacking a player wears: the attack highlight on a stand-in under the cursor in the game's
+    // attack-select mode (PlayerManager draws it), and the attack cursor over them (PlayerCursor tints it).
+    // A local, visual setting - what the game's own attack red is on our screen is ours to choose: picked on a
+    // slider and previewed beside it (ColorSetting), the game's own attack red by default.
+    public ColorSetting AttackPlayerColor { get; }
+
+    // Whether a projectile in flight (an arrow, a thrown stone, a bolt, a fireball...) may take a player standing
+    // on its line of fire as its target, as the game does for any unit on it (TargetingSync watches the scan that
+    // picks such targets). Off, players are transparent to shots that weren't aimed at them: nothing on the line
+    // swings onto one of us, and a stray miss never picks us either - only an aim at the cell we stand on does.
+    public ToggleSetting PlayerInterceptProjectiles { get; }
+
+    // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
+    // container open; the others' game closes their window again the moment it opens, before anything of their
+    // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
+
+    // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
+    // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // (ServerSettings): one rule for the session, wherever the drops are made.
+    public NumberSetting ItemRetention { get; }
 
     // Every setting indexed by the key it was registered with under ModSettings, so the menu's page (MpTab) can
     // read and write values generically by key instead of hardcoding each key in a switch statement.
     private readonly Dictionary<string, object> _byKey = new();
+
+    // The settings that are the server's (the host's) to set - marked as they're declared, by Server.
+    private readonly HashSet<ModSetting> _server = new();
 
     public MpSettings(ModSettings settings, ModLocalization texts)
     {
@@ -40,13 +84,54 @@ public sealed class MpSettings
         JoinAddress = settings.Text("joinAddress", texts.Get("joinAddress"), "127.0.0.1", maxLength: 64, tooltip: texts.Get("joinAddress.tooltip"));
         JoinAddress.Visible = false;
         // (Typed - digits only - and a port: 1 to 65535, what a UDP port can be.)
-        Port = settings.Number("port", texts.Get("port"), 7777, min: 1, max: ushort.MaxValue, tooltip: texts.Get("port.tooltip"));
-        MaxPlayers = settings.Slider("maxPlayers", texts.Get("maxPlayers"), 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: texts.Get("maxPlayers.tooltip"));
+        Port = Server(settings.Number("port", texts.Get("port"), 7777, min: 1, max: ushort.MaxValue, tooltip: texts.Get("port.tooltip")));
+        MaxPlayers = Server(settings.Slider("maxPlayers", texts.Get("maxPlayers"), 4, min: 2, max: Net.Session.MaxPlayers, step: 1, tooltip: texts.Get("maxPlayers.tooltip")));
         MaxPlayers.Format = value => $"{value:0}";
         ShowNames = settings.Toggle("showNames", texts.Get("showNames"), true, texts.Get("showNames.tooltip"));
         PartyFrames = settings.Toggle("partyFrames", texts.Get("partyFrames"), true, texts.Get("partyFrames.tooltip"));
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
+        PartyOffsetX = settings.Slider("partyOffsetX", texts.Get("partyOffsetX"), 0, min: -900, max: 0, step: 1, tooltip: texts.Get("partyOffsetX.tooltip"));
+        PartyOffsetY = settings.Slider("partyOffsetY", texts.Get("partyOffsetY"), 0, min: -250, max: 500, step: 1, tooltip: texts.Get("partyOffsetY.tooltip"));
+        PartyOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        PartyScale = settings.Slider("partyScale", texts.Get("partyScale"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("partyScale.tooltip"));
+        PartyScale.Format = value => $"{value:0.0}x";
+        TurnOffsetX = settings.Slider("turnOffsetX", texts.Get("turnOffsetX"), 0, min: -600, max: 600, step: 2, tooltip: texts.Get("turnOffsetX.tooltip"));
+        TurnOffsetY = settings.Slider("turnOffsetY", texts.Get("turnOffsetY"), 0, min: -200, max: 600, step: 2, tooltip: texts.Get("turnOffsetY.tooltip"));
+        TurnOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        TurnScale = settings.Slider("turnScale", texts.Get("turnScale"), 1.0, min: 0.5, max: 2.0, step: 0.1, tooltip: texts.Get("turnScale.tooltip"));
+        TurnScale.Format = value => $"{value:0.0}x";
+        // (ChoiceSetting saves by the option's text, so a language change gives way to the default again.)
+        TurnDirection = settings.Choice("turnDirection", texts.Get("turnDirection"),
+            new[] { texts.Get("turnLayout.horizontal"), texts.Get("turnLayout.vertical") },
+            defaultIndex: 0, texts.Get("turnDirection.tooltip"));
+
+        // Nameplate settings group. The choice's options are this folder's localization texts, as its other
+        // settings' labels are (the Mods window shows them as declared), in NameplateMode's order: 2 (Always)
+        // is the old toggle's default - on. (ChoiceSetting saves by the option's text, so a language change
+        // gives way to the default again.)
+        NameplateEnabled = settings.Choice("nameplateEnabled", texts.Get("nameplateEnabled"),
+            new[] { texts.Get("nameplateMode.off"), texts.Get("nameplateMode.hover"), texts.Get("nameplateMode.always") },
+            defaultIndex: 2, texts.Get("nameplateEnabled.tooltip"));
+        NameplateSize = settings.Slider("nameplateSize", texts.Get("nameplateSize"), 1.0, min: 0.1, max: 2.0, step: 0.1, tooltip: texts.Get("nameplateSize.tooltip"));
+        NameplateSize.Format = value => $"{value:0.0}x";
+        NameplateOffsetX = settings.Slider("nameplateOffsetX", texts.Get("nameplateOffsetX"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetX.tooltip"));
+        NameplateOffsetY = settings.Slider("nameplateOffsetY", texts.Get("nameplateOffsetY"), 0, min: -50, max: 50, step: 1, tooltip: texts.Get("nameplateOffsetY.tooltip"));
+        NameplateOffsetX.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        NameplateOffsetY.Format = value => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+        NameplateColor = new ColorSetting(settings.Number("nameplateColor", texts.Get("nameplateColor"), 0xFFFF00, min: 0, max: 0xFFFFFF, tooltip: texts.Get("nameplateColor.tooltip")));
+        NameplateAlpha = settings.Slider("nameplateAlpha", texts.Get("nameplateAlpha"), 1.0, min: 0.0, max: 1.0, step: 0.1, tooltip: texts.Get("nameplateAlpha.tooltip"));
+        NameplateAlpha.Format = value => $"{value:0%}";
+
+        // Logging settings
+        ShowOtherPlayersLogs = settings.Toggle("showOtherPlayersLogs", texts.Get("showOtherPlayersLogs"), true, texts.Get("showOtherPlayersLogs.tooltip"));
+        AllowTeamkill = Server(settings.Toggle("allowTeamkill", texts.Get("allowTeamkill"), false, texts.Get("allowTeamkill.tooltip")));
+        AttackPlayerColor = new ColorSetting(settings.Number("attackPlayerColor", texts.Get("attackPlayerColor"), 0xC20202, min: 0, max: 0xFFFFFF, tooltip: texts.Get("attackPlayerColor.tooltip")));
+        PlayerInterceptProjectiles = Server(settings.Toggle("playerInterceptProjectiles", texts.Get("playerInterceptProjectiles"), true, texts.Get("playerInterceptProjectiles.tooltip")));
+        ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), false, texts.Get("containerMutex.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -55,7 +140,26 @@ public sealed class MpSettings
         _byKey["maxPlayers"] = MaxPlayers;
         _byKey["showNames"] = ShowNames;
         _byKey["partyFrames"] = PartyFrames;
+        _byKey["partyOffsetX"] = PartyOffsetX;
+        _byKey["partyOffsetY"] = PartyOffsetY;
+        _byKey["partyScale"] = PartyScale;
+        _byKey["turnOffsetX"] = TurnOffsetX;
+        _byKey["turnOffsetY"] = TurnOffsetY;
+        _byKey["turnScale"] = TurnScale;
+        _byKey["turnDirection"] = TurnDirection;
         _byKey["partyHidden"] = PartyHidden;
+        _byKey["nameplateEnabled"] = NameplateEnabled;
+        _byKey["nameplateSize"] = NameplateSize;
+        _byKey["nameplateOffsetX"] = NameplateOffsetX;
+        _byKey["nameplateOffsetY"] = NameplateOffsetY;
+        _byKey["nameplateColor"] = NameplateColor;
+        _byKey["nameplateAlpha"] = NameplateAlpha;
+        _byKey["showOtherPlayersLogs"] = ShowOtherPlayersLogs;
+        _byKey["allowTeamkill"] = AllowTeamkill;
+        _byKey["attackPlayerColor"] = AttackPlayerColor;
+        _byKey["playerInterceptProjectiles"] = PlayerInterceptProjectiles;
+        _byKey["containerMutex"] = ContainerMutex;
+        _byKey["itemRetention"] = ItemRetention;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>
@@ -64,4 +168,16 @@ public sealed class MpSettings
         _byKey.TryGetValue(key, out var value);
         return value as T;
     }
-}
+
+    // A setting declared the server's (the host's) to set - the session's rules (ServerSettings) or what the
+    // host alone carries (port, maxPlayers): the wrap marks it, at the line it's declared on. The settings
+    // page asks IsServer as it builds a row, and puts the mark before the tooltip itself - Localization's
+    // serverSide, read in the page's language - so no tooltip's text carries the mark written into it.
+    private T Server<T>(T setting) where T : ModSetting
+    {
+        _server.Add(setting);
+        return setting;
+    }
+
+    /// <summary>Whether a setting is the server's (the host's) to set: its tooltip carries the server mark.</summary>
+    public bool IsServer(ModSetting setting) => _server.Contains(setting);

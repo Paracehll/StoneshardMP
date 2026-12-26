@@ -35,6 +35,7 @@ using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Saves;
 using StoneshardMP.Features.Sounds;
+using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
@@ -53,6 +54,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private EffectManager _effects = null!;
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
+    private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
     private CrimeSync _crimes = null!;
@@ -90,12 +92,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private DebugDump _dump = null!;
     private JoinManager _join = null!;
     private WorldSync _world = null!;
+    private TransitGuard _transitGuard = null!;
     private LootSync _loot = null!;
     private GatherSync _gather = null!;
     private QuestSync _quests = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
+    private ServerSettings _serverRules = null!;
 
     public void Load(ModContext context)
     {
@@ -108,13 +112,24 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
+        // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
+        // projectiles" and "Enable Container Mutex Lock" are the server's to set, and every game runs them as
+        // the host has them - the host's word put into the settings themselves as it's heard (ServerSettings).
+        _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
+            settings.PlayerInterceptProjectiles, settings.ContainerMutex, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
+            () => _serverRules.AllowTeamkill,
+            // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
+            // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
+            () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
-            () => settings.NameplateColor.Value,
-            () => settings.NameplateAlpha.Value);
+            () => ColorSetting.GameColour(settings.NameplateColor.Value),
+            () => settings.NameplateAlpha.Value,
+            () => settings.NameplateOffsetX.Value,
+            () => settings.NameplateOffsetY.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
@@ -125,14 +140,24 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
+        // or hear but someone else does gets the game's own "?" over it, and another player out of our vision always
+        // has one (Vision\SenseSync).
+        _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld);
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // (Nobody pushed across a cell while a round's turns are where everyone stands.)
+        _players.RoundActive = () => _rounds.Active;
         // The action log: each frame's lines go to the others in the same place.
         _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
-        // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
-            () => _join.InSharedWorld);
+        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
+        // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
+        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
+        // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
+        // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
+            () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
         _players.JustSwapped = unit => _combat.JustSwapped(unit);
@@ -143,8 +168,11 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
         // with their turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
-        // Looking at a unit is not an action: the Explore card still opens while another player has the turn.
-        new InspectInRound(context, _rounds);
+        // Looking at a unit or another player is not an action: Explore still opens while another player has the turn.
+        new InspectInRound(context, _rounds, _players);
+        // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
+        // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
+        new PlayerCursor(context, _players);
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
@@ -154,16 +182,15 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
-        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting.
-        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld);
+        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
+        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
-        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games.
-        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
         _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.
@@ -188,6 +215,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _join = new JoinManager(context, _session, PlayerName, _slots);
         // One world for everyone in it: areas built alike, what's in them shared, the host's weather.
         _world = new WorldSync(context, _session, _join, _ownership);
+        // A room change the game refused (another still under way) leaves the next arrival's placement set:
+        // watched, and put back before anything spends it.
+        _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);
         // A multiplayer world's saves are named for who plays in it.
         new SaveNames(context, _session, PlayerName);
         // Before each save, what we know can go wrong put right. (Backing saves up, and asking about one after an error,
@@ -211,8 +241,10 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _groundEffects = new GroundEffectSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Thrown bombs where players are together: their burst seen and heard by all, a jar's swarm the owner's.
         _bombs = new BombSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // Chests, barrels and tombs where players are together: one set of contents, one player in each at a time.
-        _chests = new ChestSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // Chests, barrels and tombs where players are together: one set of contents - one player in each at a
+        // time, as the host's "Enable Container Mutex Lock" has it (a client's own toggle is nobody's word).
+        _chests = new ChestSync(context, _session, _ownership, () => _join.InSharedWorld,
+            () => _serverRules.ContainerMutex);
         // The chest by the bed: each player's own stash in it, kept in the host's world.
         // Crates, barrels and furniture where players are together: one health pool each, broken for everyone.
         _breakables = new BreakableSync(context, _session, _ownership, () => _join.InSharedWorld);
@@ -242,6 +274,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("ground effects", () => _groundEffects.DevSummary),
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
+                ("chests", () => _chests.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
@@ -275,6 +308,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _effects.Clear();
         _ownership.Clear();
         _areaUnits.Clear();
+        _sense.Clear();
         _combat.Clear();
         _rounds.Clear();
         _turnTime.Clear();
@@ -305,6 +339,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _clock.Clear();
         _join.Clear();
         _world.Clear();
+        _transitGuard.Clear();
         _loot.Clear();
         _gather.Clear();
         _quests.Clear();
@@ -320,12 +355,15 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // (Each part timed for StoneForge's profiler, Ctrl+Shift+P. The network's time includes what the packets it hands
         // out do - an area's units applied, loot made...)
         Profiler.Measure(_context, "network", _session.Poll);
+        // (The host's rules - teamkill, projectile interception - put out to the session as they change.)
+        _serverRules.Tick();
         if (Game.Running)
         {
             Profiler.Measure(_context, "menu", _menu.Tick);
             Profiler.Measure(_context, "slots", _roster.Tick);
             Profiler.Measure(_context, "join", _join.Tick);
             Profiler.Measure(_context, "world", _world.Tick);
+            Profiler.Measure(_context, "transit guard", _transitGuard.Tick);
             // (Who runs our place, before anything that goes by it.)
             Profiler.Measure(_context, "ownership", _ownership.Tick);
             Profiler.Measure(_context, "loot", _loot.Tick);
@@ -359,6 +397,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);
             Profiler.Measure(_context, "area units", _areaUnits.Tick);
+            Profiler.Measure(_context, "senses", _sense.Tick);
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);
             Profiler.Measure(_context, "clock", _clock.Tick);

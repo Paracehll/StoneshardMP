@@ -4,6 +4,7 @@ using System.Linq;
 using LiteNetLib;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
@@ -74,6 +75,14 @@ public sealed class PlayerManager
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
+    // Whether attacking another player is on offer: the host's "Allow teamkill" on, and the game's attack-select
+    // mode held (MayAttackPlayers below) - CombatSync gates the attack behind it, and Draw and PlayerCursor read
+    // the same to show a stand-in as attackable.
+    private readonly Func<bool> _allowTeamkill;
+    // The colour that offer wears - the stand-in's attack highlight (Draw) and the attack cursor over them
+    // (PlayerCursor): the "attackPlayerColor" setting's (the wiring hands it over as the game's drawing reads
+    // colours), the game's own attack red by default.
+    private readonly Func<int> _attackPlayerColor;
     private readonly Func<NameplateMode> _nameplateMode;
     private readonly Func<double> _nameplateSize;
     private readonly Func<int> _nameplateColor;
@@ -101,13 +110,15 @@ public sealed class PlayerManager
     private long _pushUntil;
 
     public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
-        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
-        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
+        Func<bool> allowTeamkill, Func<int> attackPlayerColor, Func<NameplateMode> nameplateMode, Func<double> nameplateSize,
+        Func<int> nameplateColor, Func<double> nameplateAlpha, Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
+        _allowTeamkill = allowTeamkill;
+        _attackPlayerColor = attackPlayerColor;
         _nameplateMode = nameplateMode;
         _nameplateSize = nameplateSize;
         _nameplateColor = nameplateColor;
@@ -139,6 +150,19 @@ public sealed class PlayerManager
 
     /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
     public string ObjectName => _object.ObjectName;
+
+    // Whether attacking another player is on offer right now: the "Allow teamkill" setting on, and the game's
+    // attack-select mode held - global.attack_mode_on, the ATTACK_MODE key (Ctrl by default) or the aggressive
+    // stance. CombatSync gates the attack behind this, Draw shows a stand-in as attackable by it, and PlayerCursor
+    // lets the game's attack cursor onto them by it.
+    internal bool MayAttackPlayers => _allowTeamkill() && Game.Global["attack_mode_on"].AsBool;
+
+    // The colour that offer wears (the "attackPlayerColor" setting's).
+    internal int AttackPlayerColor => _attackPlayerColor();
+
+    // One of our stand-ins (a player's, or a summon's): the enemy-shaped object the game sees as a unit on its cell.
+    internal bool IsStandIn(Instance unit)
+        => !unit.IsNone && unit.Exists && unit.Get("object_index").AsInt == ObjectIndex;
 
     /// <summary>What a player (by slot) is talking or trading with here - none if it's not one we know - or null if they
     /// aren't (TalkSync): a speech cloud over them, and over it.</summary>
@@ -525,6 +549,14 @@ public sealed class PlayerManager
     // them, while the game's menus and black screen would sit under a Draw End's.
     internal void Draw(Instance self)
     {
+        // (As DrawOverlays: a throw here lets the game's own Draw run in its place - this one draws the stand-in
+        // whole, and a half-drawn one is better than whatever its inherited event would make of it.)
+        try { DrawOne(self); }
+        catch (Exception e) { _logOnce("stand-in", e); }
+    }
+
+    private void DrawOne(Instance self)
+    {
         if (IsSummon(self))
         {
             SummonDraw?.Invoke(self);
@@ -542,6 +574,16 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
+        // Attacking them on offer (MayAttackPlayers) and the cursor on them - the hover the game's own test
+        // (scr_hl_check, as its highlights ask it) - the stand-in wears the game's own attack highlight, outline
+        // and all, as any enemy does under the cursor. The game can't make one: its highlight copies the unit its
+        // compositor rendered, and a stand-in's look is drawn here, never by the compositor. In the attack-player
+        // colour, not the game's red: that much is ours to choose.
+        if (_inSharedWorld() && MayAttackPlayers && Game.CallScript("scr_hl_check", self).AsBool)
+        {
+            Game.CallScript("scr_drawSpriteHighlight", self, sprite, state.Frame, view.VisX, view.VisY,
+                state.ScaleX, state.ScaleY, state.Angle, AttackPlayerColor, state.Alpha, state.Alpha * 0.3);
+        }
     }
 
     // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - and
@@ -550,21 +592,43 @@ public sealed class PlayerManager
     // would sit under a Draw End's.
     internal void DrawOverlays()
     {
-        NameplateMode mode = _nameplateMode();
-        foreach (View view in _views.Values)
+        // (A draw that throws must never let the throw out: the hook's boundary would let the game's own Draw run
+        // in its place, and this layer's instance has no sprite - the game stops on it, "trying to draw
+        // non-existing sprite", as a client's first moments here did. One bad view is skipped, one bad frame
+        // draws nothing; the log has the first of each.)
+        try
         {
-            // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
-            // stand-in would float alone, and a culled one is off screen.)
-            if (view.Unit.IsNone || view.Unit.IsGone
-                || view.Player.State is not { } state || !state.Visible
-                || view.Sprites is not { IsDisposed: false })
-                continue;
-            if (_showNames() && mode != NameplateMode.Off
-                && (mode == NameplateMode.Always
-                    || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
-                DrawName(view);
-            DrawCloud(view);
+            NameplateMode mode = _nameplateMode();
+            foreach (View view in _views.Values)
+            {
+                // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
+                // stand-in would float alone, and a culled one is off screen.)
+                if (view.Unit.IsNone || view.Unit.IsGone
+                    || view.Player.State is not { } state || !state.Visible
+                    || view.Sprites is not { IsDisposed: false })
+                    continue;
+                try
+                {
+                    if (_showNames() && mode != NameplateMode.Off
+                        && (mode == NameplateMode.Always
+                            || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
+                        DrawName(view);
+                    DrawCloud(view);
+                }
+                catch (Exception e) { _logOnce("nameplates", e); }
+            }
         }
+        catch (Exception e) { _logOnce("nameplates", e); }
+    }
+
+    // Logs a draw failure once (a draw runs every frame: one line, not a thousand).
+    private bool _loggedDrawFailure;
+    private void _logOnce(string what, Exception e)
+    {
+        if (_loggedDrawFailure)
+            return;
+        _loggedDrawFailure = true;
+        _context.Log($"The {what} draw threw and is skipped until it can: {e.Message}");
     }
 
     // Their name over them, in the world's font. As the game's own scr_drawText: the name scales with the
@@ -689,14 +753,31 @@ public sealed class PlayerManager
     }
 
     // Units.Remove ignores a deactivated unit. Bring a culled stand-in back first so it also leaves the grids, turns,
-    // factions and effects, without running the inherited Destroy event. SummonSync uses this for its stand-ins too.
+    // factions and effects, without running the inherited Destroy event - and it must leave the culling controller's
+    // list as it goes (CullingList.Release, not a raw activate): destroyed while still listed there, its id stays in
+    // the list, and the controller's walk - which reads each listed instance with no instance_exists check - reads one
+    // that's gone, and the game stops. SummonSync uses this for its stand-ins too.
     internal static void RemoveProxy(Instance unit)
     {
         if (unit.IsNone || unit.IsGone)
             return;
         if (unit.IsCulled)
-            Game.CallBuiltin("instance_activate_object", unit);
+            CullingList.Release(unit);
+        KillPassiveSkills(unit);
         Units.Remove(unit);
+    }
+
+    // A stand-in's passive skills, destroyed at once: Units.Remove takes them too, but only marked for the frame's end
+    // (the game's instance_destroy's second word) - a tick of theirs still this frame would read the stand-in, gone
+    // since (see AreaUnits' KillPassiveSkills, the Mannshire orchard's beehive).
+    private static void KillPassiveSkills(Instance unit)
+    {
+        if (unit.IsNone)
+            return;
+        Instance owner = unit.Persist();
+        foreach (Instance skill in Instances.All(GameObjectId.o_skill_passive, includeCulled: true))
+            if (skill.Exists && Instance.Of(skill.Get("owner")).Persist().Equals(owner))
+                skill.Destroy(runDestroyEvent: false);
     }
 
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>

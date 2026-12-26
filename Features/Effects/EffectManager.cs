@@ -47,6 +47,13 @@ public sealed class EffectManager
         // streaming it shows the flight there, and nothing is ever drawn twice. (Thrown items fly already, as the
         // item LootSync carries along the arc; a spell's shell is o_shell above.)
         "o_arrow", "o_net_throw",
+        // A spell's, or a skill's, impact flash (scr_skill_create_impact): made in the game whose action it is alone -
+        // a missile's burst on its target, a swipe's flash. The games the hit lands in take the damage as packets and
+        // make no flash of their own, so streaming it shows the burst there, and nothing is ever drawn twice. (Its
+        // children - an AOE spell's o_spellimpact_damage, o_flamewave_spellimpact - draw with it, and stream too. The
+        // scorch and sparks a burst leaves are left out: the fire flask's are remade by BombSync, and streaming them
+        // would double them there.)
+        "o_spellimpact",
     };
 
     private readonly ModContext _context;

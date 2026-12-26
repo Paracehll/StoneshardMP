@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using StoneForge;
 
@@ -16,38 +17,64 @@ namespace StoneshardMP.Features.Menu;
 public sealed class MpTab : UIScrollArea
 {
     // The sections shown, top to bottom, by the keys the settings were registered with under ModSettings.
-    // (The nameplates and logs sections return here with the features they belong to - not implemented yet.)
     private static readonly (string Title, string[] Keys)[] Sections =
     {
         ("Multiplayer", new[] {
             "name",
-            "showNames",
-            "partyFrames"
+            // "showNames",
+            "partyFrames",
+            "partyOffsetX",
+            "partyOffsetY",
+            "partyScale"
+        }),
+
+        ("TurnOrder", new[] {
+            "turnOffsetX",
+            "turnOffsetY",
+            "turnScale",
+            "turnDirection"
+        }),
+        // (The rules of playing together - who may harm whom, whether shots take us in flight, whether one
+        // player at a time has a container open: the host's to set, as their tooltips say. The colour an
+        // attack on a player wears is each screen's own.)
+        ("Player", new[] {
+            "attackPlayerColor",
+            "allowTeamkill",
+            "playerInterceptProjectiles"
+        }),
+
+        ("World", new[] {
+            "containerMutex",
+            "itemRetention"
+        }),
+
+        ("Nameplates", new[] {
+            "nameplateEnabled",
+            "nameplateSize",
+            "nameplateOffsetX",
+            "nameplateOffsetY",
+            "nameplateColor",
+            "nameplateAlpha"
+        }),
+
+        ("Logs", new[] {
+            "showOtherPlayersLogs"
         }),
 
         ("Hosting", new[] {
             "port",
             "maxPlayers"
         }),
-
-        // Start Drafts (Not implemented yet)
-        // ("Nameplates", new[] {
-        //     "nameplateEnabled",
-        //     "nameplateSize",
-        //     "nameplateColor",
-        //     "nameplateAlpha"
-        // }),
-        // ("Logs", new[] {
-        //     "showOtherPlayersLogs"
-        // }),
-        // End Drafts
     };
 
     // The game menu's page column (310) with the scrollbar strip the menu draws beside it, and where a control
     // starts after its label.
-    private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155;
+    private const double PageWidth = 325, PageHeight = 247, ControlX = 118, ControlWidth = 155, RowHeight = 18,
+        SwatchWidth = 16, SwatchMargin = 8;
 
     private readonly MpSettings _settings;
+    // The rows shown, by the setting each is for: a middle-click on one puts that setting back as it shipped.
+    private readonly List<(UIElement Row, ModSetting Setting)> _rows = new();
     private readonly ModLocalization _texts;
 
     public MpTab(MpSettings settings, ModLocalization texts) : base(0, 0, PageWidth, PageHeight)
@@ -62,11 +89,12 @@ public sealed class MpTab : UIScrollArea
     public void Rebuild()
     {
         Clear();
+        _rows.Clear();
         foreach (var (title, keys) in Sections)
         {
             AddHeader(_texts.Get(title));
             foreach (string key in keys)
-                if (_settings.Get<ModSetting>(key) is { Visible: true } setting)
+                if (_settings.Get<object>(key) is { } setting && Shown(setting))
                     AddSetting(setting);
         }
     }
@@ -87,6 +115,19 @@ public sealed class MpTab : UIScrollArea
             + Game.Global["gameframe_offset_left"].AsReal + Game.Global["window_offset_x"].AsReal / unit;
         Y = Game.CallScript("scr_guiScreenInstanceY", default, page).AsReal
             + Game.Global["gameframe_offset_top"].AsReal + Game.Global["window_offset_y"].AsReal / unit;
+        // (Middle-click a row: that setting is as it shipped - the control rebuilt showing it. The game's own
+        // Defaults button asks first and does them all; this is the one-setting, no-questions way.)
+        if (!Mouse.Pressed(Mouse.Middle))
+            return;
+        double mx = Mouse.X, my = Mouse.Y;
+        foreach (var (row, setting) in _rows)
+        {
+            if (mx < row.ScreenX || mx >= row.ScreenX + row.Width || my < row.ScreenY || my >= row.ScreenY + row.Height)
+                continue;
+            setting.Reset();
+            Rebuild();
+            break;
+        }
     }
 
     // The menu's page container.
@@ -99,18 +140,62 @@ public sealed class MpTab : UIScrollArea
         return menu.Exists ? menu.Get("rightContainer").AsInstance : default;
     }
 
+    // Only what's visible gets a row (the rest is just saved - JoinAddress, PartyHidden); a colour setting is
+    // shown by its wrapped NumberSetting's own.
+    private static bool Shown(object setting) => setting switch
+    {
+        ColorSetting colour => colour.Visible,
+        ModSetting saved => saved.Visible,
+        _ => false
+    };
+
     // Every kind of setting gets the control its class describes. Adding a setting of another kind means adding
     // one case here; nothing else on the page needs to know its key or its value.
-    private void AddSetting(ModSetting setting)
+    private void AddSetting(object setting)
     {
-        string label = _texts.Get(setting.Key);
-        string? tooltip = _texts.Get(setting.Key + ".tooltip");
+        ModSetting? of = setting switch { ColorSetting colour => colour.Setting, ModSetting saved => saved, _ => null };
+        string key = of?.Key ?? "";
+        string label = _texts.Get(key);
+        // A server setting's short mark before its label, as the long one is before its tooltip (SettingTooltip):
+        // "[S] Allow teamkill" - the row says at a glance whose word the setting is.
+        if (of is { } mod && _settings.IsServer(mod))
+            label = $"{_texts.Get("serverSide.short")} {label}";
+        string? tooltip = setting switch { ColorSetting colour => SettingTooltip(colour.Setting), ModSetting saved => SettingTooltip(saved), _ => null };
+        UIElement? row = null;
+
         switch (setting)
         {
+            case ColorSetting colour:
+            {
+                // Three sliders share the row with the name: the colour's hue, its saturation and its brightness -
+                // no numbers shown, their places saying which is which. The rectangle at the row's right, a margin in
+                // from its edge (which the scroll area cuts at), is the colour they make, live.
+                double swatchX = ContentWidth - 5 - SwatchMargin - SwatchWidth;
+                double sliders = swatchX - 6 - ControlX;
+                double width = Math.Floor((sliders - 12) / 3);
+                row = Row(label, tooltip);
+                var hue = row.Add(new UISlider(ControlX, 1, 0, 360, colour.Hue, width) { ShowValue = false });
+                hue.Changed += value => colour.Value = ColorSetting.WithHue(colour.Value, value);
+                var saturation = row.Add(new UISlider(ControlX + width + 6, 1, 0, 1, colour.Saturation, width)
+                { ShowValue = false });
+                saturation.Changed += value => colour.Value = colour.AtSaturation(value);
+                var brightness = row.Add(new UISlider(ControlX + (width + 6) * 2, 1, 0, 1, colour.Brightness, width)
+                { ShowValue = false });
+                brightness.Changed += value => colour.Value = colour.AtBrightness(value);
+                // The preview, a line of the page's text tall, mid the row high - drawn from the value as it
+                // changes, so it moves with the sliders.
+                UIElement preview = row.Add(colour.Preview());
+                preview.Width = SwatchWidth;
+                preview.Height = Draw.TextHeight("0", 100);
+                preview.X = swatchX;
+                preview.Y = (RowHeight - preview.Height) / 2;
+                break;
+            }
             case ToggleSetting toggle:
             {
                 var box = AddCheckbox(label, toggle.Value, tooltip);
                 box.Changed += value => toggle.Value = value;
+                row = box;
                 break;
             }
             case SliderSetting slider:
@@ -119,6 +204,7 @@ public sealed class MpTab : UIScrollArea
                     slider.Value, ControlWidth)
                 { Step = slider.Step, Format = slider.Format });
                 control.Changed += value => slider.Value = value;
+                row = control.Parent;
                 break;
             }
             case TextSetting text:
@@ -126,20 +212,24 @@ public sealed class MpTab : UIScrollArea
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, text.Value)
                 { MaxLength = text.MaxLength });
                 control.Submitted += value => text.Value = value;
+                row = control.Parent;
                 break;
             }
             case NumberSetting number:
             {
-                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth, Text(number))
-                { MaxLength = 12, Accepts = character => char.IsDigit(character)
-                    || (IsColour(number) && "xXabcdefABCDEF#".Contains(character)) });
+                // (A minus sign where the setting's range has one: "Player item retention" goes down to -1,
+                // its never-cleared.)
+                var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth,
+                    number.Value.ToString(CultureInfo.InvariantCulture))
+                { MaxLength = 12, Accepts = number.Min < 0 ? (Func<char, bool>)(c => char.IsDigit(c) || c == '-') : char.IsDigit });
                 control.Submitted += value =>
                 {
-                    if (TryParse(value, out int parsed))
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
                         number.Value = parsed;
                     else
-                        control.Text = Text(number);
+                        control.Text = number.Value.ToString(CultureInfo.InvariantCulture);
                 };
+                row = control.Parent;
                 break;
             }
             case ChoiceSetting choice:
@@ -147,15 +237,32 @@ public sealed class MpTab : UIScrollArea
                 var control = Row(label, tooltip).Add(
                     new UIDropdown(choice.Options, ControlX, 0, ControlWidth, choice.Value));
                 control.Changed += index => choice.Value = index;
+                row = control.Parent;
                 break;
             }
         }
+        if (row != null && of is { } known)
+            _rows.Add((row, known));
+    }
+
+    // A setting's tooltip by its key - with the server mark before it when the setting is the server's (the
+    // host's) to set (MpSettings.IsServer): the mark is Localization's "serverSide", read in the language the
+    // page is on, so one translation of it serves every server setting and none of their texts carries it.
+    // The whole of it is wrapped here, before it's set: the game breaks a drawn line on spaces only, so a
+    // tooltip in Chinese (no spaces) drew as one long line off its frame - TextWrap breaks where the writing
+    // does.
+    private string? SettingTooltip(ModSetting setting)
+    {
+        string tooltip = _texts.Get(setting.Key + ".tooltip");
+        if (_settings.IsServer(setting))
+            tooltip = $"{_texts.Get("serverSide")} {tooltip}";
+        return TextWrap.Wrap(tooltip, TextWrap.TooltipWidth);
     }
 
     // A row holds a label and one control, at the game's label / control split.
     private UIGroup Row(string label, string? tooltip)
     {
-        var row = Add(new UIGroup(0, 0, ContentWidth - 5, 18) { Tooltip = tooltip });
+        var row = Add(new UIGroup(0, 0, ContentWidth - 5, RowHeight) { Tooltip = tooltip });
         row.Add(new UILabel(label, 0, 2, Draw.Muted));
         return row;
     }

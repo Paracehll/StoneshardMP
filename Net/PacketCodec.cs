@@ -33,6 +33,7 @@ using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Talk;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Traps;
+using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 namespace StoneshardMP.Net;
 
@@ -119,7 +120,6 @@ public static class PacketCodec
             SummonsPacket.PacketId => SummonsPacket.Read(ref reader),
             SummonAttackedPacket.PacketId => SummonAttackedPacket.Read(ref reader),
             CaravanDataPacket.PacketId => CaravanDataPacket.Read(ref reader),
-            CaravanStashUsePacket.PacketId => CaravanStashUsePacket.Read(ref reader),
             CaravanMovedPacket.PacketId => CaravanMovedPacket.Read(ref reader),
             NoisePacket.PacketId => NoisePacket.Read(ref reader),
             TraderPacket.PacketId => TraderPacket.Read(ref reader),
@@ -142,6 +142,10 @@ public static class PacketCodec
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
             SwapPacket.PacketId => SwapPacket.Read(ref reader),
             SoundPacket.PacketId => SoundPacket.Read(ref reader),
+            SensePacket.PacketId => SensePacket.Read(ref reader),
+            PlayerTeleportedPacket.PacketId => PlayerTeleportedPacket.Read(ref reader),
+            PlayerEffectPacket.PacketId => PlayerEffectPacket.Read(ref reader),
+            HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

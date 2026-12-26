@@ -18,7 +18,6 @@ using StoneshardMP.Features.Doors;
 using StoneshardMP.Features.Effects;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Music;
-using StoneshardMP.Features.Npcs;
 using StoneshardMP.Features.GroundEffects;
 using StoneshardMP.Features.Join;
 using StoneshardMP.Features.Log;
@@ -69,7 +68,6 @@ public static class PacketCodec
             BeamPacket.PacketId => BeamPacket.Read(ref reader),
             DecalPacket.PacketId => DecalPacket.Read(ref reader),
             ProfilePacket.PacketId => ProfilePacket.Read(ref reader),
-            SkillsPacket.PacketId => SkillsPacket.Read(ref reader),
             PartyPacket.PacketId => PartyPacket.Read(ref reader),
             WorldTickPacket.PacketId => WorldTickPacket.Read(ref reader),
             WorldActionPacket.PacketId => WorldActionPacket.Read(ref reader),
@@ -94,7 +92,6 @@ public static class PacketCodec
             UnitKilledPacket.PacketId => UnitKilledPacket.Read(ref reader),
             UnitMovedPacket.PacketId => UnitMovedPacket.Read(ref reader),
             UnitEffectPacket.PacketId => UnitEffectPacket.Read(ref reader),
-            UnitEffectRemovedPacket.PacketId => UnitEffectRemovedPacket.Read(ref reader),
             TurnStatusPacket.PacketId => TurnStatusPacket.Read(ref reader),
             RoundPacket.PacketId => RoundPacket.Read(ref reader),
             DoorPacket.PacketId => DoorPacket.Read(ref reader),
@@ -105,7 +102,6 @@ public static class PacketCodec
             SlotsPacket.PacketId => SlotsPacket.Read(ref reader),
             BreakablePacket.PacketId => BreakablePacket.Read(ref reader),
             TrapDiscoveredPacket.PacketId => TrapDiscoveredPacket.Read(ref reader),
-            SnakeTrapSprungPacket.PacketId => SnakeTrapSprungPacket.Read(ref reader),
             CorpsesPacket.PacketId => CorpsesPacket.Read(ref reader),
             PlaceablesPacket.PacketId => PlaceablesPacket.Read(ref reader),
             PlaceableChangePacket.PacketId => PlaceableChangePacket.Read(ref reader),
@@ -125,8 +121,6 @@ public static class PacketCodec
             SummonAttackedPacket.PacketId => SummonAttackedPacket.Read(ref reader),
             CaravanDataPacket.PacketId => CaravanDataPacket.Read(ref reader),
             CaravanMovedPacket.PacketId => CaravanMovedPacket.Read(ref reader),
-            CartRidePacket.PacketId => CartRidePacket.Read(ref reader),
-            CartRideEndPacket.PacketId => CartRideEndPacket.Read(ref reader),
             NoisePacket.PacketId => NoisePacket.Read(ref reader),
             TraderPacket.PacketId => TraderPacket.Read(ref reader),
             GatherPacket.PacketId => GatherPacket.Read(ref reader),
@@ -134,29 +128,25 @@ public static class PacketCodec
             PlacedTrapChangePacket.PacketId => PlacedTrapChangePacket.Read(ref reader),
             BombLandedPacket.PacketId => BombLandedPacket.Read(ref reader),
             SwarmReleasedPacket.PacketId => SwarmReleasedPacket.Read(ref reader),
-            AmbushTriggeredPacket.PacketId => AmbushTriggeredPacket.Read(ref reader),
-            CutsceneTriggerPacket.PacketId => CutsceneTriggerPacket.Read(ref reader),
             SituationsPacket.PacketId => SituationsPacket.Read(ref reader),
             EntranceUnlockedPacket.PacketId => EntranceUnlockedPacket.Read(ref reader),
             CartTravelPacket.PacketId => CartTravelPacket.Read(ref reader),
             LuteNotePacket.PacketId => LuteNotePacket.Read(ref reader),
             MapFogPacket.PacketId => MapFogPacket.Read(ref reader),
             StuckArrowPacket.PacketId => StuckArrowPacket.Read(ref reader),
+            PlayerHitPacket.PacketId => PlayerHitPacket.Read(ref reader),
             PlayerMovedPacket.PacketId => PlayerMovedPacket.Read(ref reader),
             PlayerBlockPacket.PacketId => PlayerBlockPacket.Read(ref reader),
             HealthChangePacket.PacketId => HealthChangePacket.Read(ref reader),
             StandInHitPacket.PacketId => StandInHitPacket.Read(ref reader),
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
             SwapPacket.PacketId => SwapPacket.Read(ref reader),
-            PlayerTeleportedPacket.PacketId => PlayerTeleportedPacket.Read(ref reader),
-            PlayerEffectPacket.PacketId => PlayerEffectPacket.Read(ref reader),
             SoundPacket.PacketId => SoundPacket.Read(ref reader),
             SensePacket.PacketId => SensePacket.Read(ref reader),
+            PlayerTeleportedPacket.PacketId => PlayerTeleportedPacket.Read(ref reader),
+            PlayerEffectPacket.PacketId => PlayerEffectPacket.Read(ref reader),
             HostSettingsPacket.PacketId => HostSettingsPacket.Read(ref reader),
             StatusesClearPacket.PacketId => StatusesClearPacket.Read(ref reader),
-            NpcDataPacket.PacketId => NpcDataPacket.Read(ref reader),
-            AreaUnitsDeltaPacket.PacketId => AreaUnitsDeltaPacket.Read(ref reader),
-            UnitsResyncPacket.PacketId => UnitsResyncPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

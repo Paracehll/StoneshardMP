@@ -19,8 +19,6 @@ namespace StoneshardMP.Features.Players;
 //   on the menu).
 public sealed class SwapSync
 {
-    private const string Key = "mp_swap";
-
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly PlayerManager _players;
@@ -42,8 +40,10 @@ public sealed class SwapSync
             int slot = slotValue.AsInt;
             if (CanSwap(slot) is null)
                 return;
-            menu.Add(Key, _ => Swap(slot), hover: $"Trade places with {NameOf(slot)}");
-            menu.SetText(Key, _context.Localization.Get("Swap Position"));
+            // (The text at Add time: the menu's own key for the entry is made of the text, so a SetText after
+            // with the mod's own key found nothing, and the menu said the raw key - "mp_swap" - instead.)
+            menu.Add(_context.Localization.Get("Swap Position"), _ => Swap(slot),
+                hover: _context.Localization.Get("swap.hover", NameOf(slot)));
         });
         session.On<SwapPacket>(Receive);
     }
@@ -72,10 +72,13 @@ public sealed class SwapSync
             || CanSwap(slot) is not { } swap)
             return;
         var (me, mine, theirs) = swap;
-        // (The game's o_context_button, case "Swap": onto the cell they're on, then the turn where turns are counted.)
+        // (The game's o_context_button, case "Swap": onto the cell they're on, then the turn where turns are counted -
+        // run as our player: scr_global_turn starts by asking scr_is_cutscene, which reads the running instance's
+        // object_index, and with none the game stops. The game's own swap runs it from the menu's button, an
+        // instance all the same.)
         Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
         if (Game.Global["floor_counter"].AsInt > 0)
-            Game.CallScript("scr_allturn", default);
+            Game.CallScript("scr_allturn", me);
         _session.Send(new SwapPacket(OurPlayer.Place ?? "", (short)mine.X, (short)mine.Y), slot);
         _context.Log($"Swapped places with {NameOf(slot)}");
     }
@@ -111,9 +114,6 @@ public sealed class SwapSync
     private static bool Idle(Instance me)
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
-
-    // The display text for the swap option on the right-click menu.
-    private static string Label() => "Swap Position";
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? "them";
 }

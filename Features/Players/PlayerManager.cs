@@ -60,6 +60,8 @@ public sealed class PlayerManager
 
     // (A player's object goes when nothing's been heard of where they are for this long.)
     private const long StaleMs = 3000;
+    // (Every couple of seconds, what a disconnect left behind is swept (SweepOrphans).)
+    private const int SweepEvery = 120;
     // (Another player is drawn this far behind what we've heard - between the positions either side - so states that come
     // late, then several at once, still make a steady walk; a move this far in one step is a jump, drawn at once; how
     // long their positions are kept.)
@@ -317,6 +319,8 @@ public sealed class PlayerManager
         Place(mine);
         Yield(mine);
         StepAside(mine);
+        if (_frame % SweepEvery == 0)
+            SweepOrphans();
     }
 
     // Each player in our place has a live Player object; nobody else has one.
@@ -811,6 +815,47 @@ public sealed class PlayerManager
         view?.Sprites?.Dispose();
         if (Game.Running)
             RemoveProxies(slot);
+    }
+
+    // Every couple of seconds: what an unexpected disconnect left behind, taken out. A player leaving does both at
+    // once (PlayerLeft: Forget - the view, its sprites, every stand-in for them), but a removal that couldn't finish
+    // leaves them for good: the game not running (RemoveProxies can't touch instances then), a game call that threw
+    // halfway, a player removed from the session with no PlayerLeft raised (a handler that threw before ours). Over
+    // a session of crashes and reconnects those pile up - stand-ins with no player behind them, and views of players
+    // long gone. Swept here: a view of one no longer in the session (the mirror's, only while it's on), and every
+    // stand-in whose slot has no such view, or that isn't the view's own unit (a duplicate stranded off screen, or
+    // one made without its slot set). A summon's stand-in is SummonSync's, in its own list - untouched.
+    private void SweepOrphans()
+    {
+        if (!Gm.InGame || Rooms.IsChanging || _object.Index < 0)
+            return;
+        int views = 0;
+        foreach (var (slot, view) in _views.ToList())
+        {
+            // (A view is a player's while that very player is in the session - a slot taken by another player
+            // leaves the old one's view stale - or the mirror's, while it's on.)
+            bool live = slot == MirrorSlot
+                ? _mirror != null && view.Player == _mirror
+                : _session.Players.Any(p => p.Slot == slot && p == view.Player);
+            if (live)
+                continue;
+            Forget(slot);
+            views++;
+        }
+        int standIns = 0;
+        foreach (Instance unit in Instances.All(_object, includeCulled: true))
+        {
+            if (IsSummon(unit))
+                continue;
+            bool live = unit.Get("mp_slot") is { Kind: GmKind.Real } slot
+                && _views.TryGetValue(slot.AsInt, out var view) && !view.Unit.IsNone && view.Unit.Equals(unit);
+            if (live)
+                continue;
+            RemoveProxy(unit);
+            standIns++;
+        }
+        if (views > 0 || standIns > 0)
+            _context.Log($"Swept what gone players left behind: {views} view(s), {standIns} stand-in(s)");
     }
 
     // Every stand-in for a leaving player, including duplicates stranded off screen. Summons use the same object but

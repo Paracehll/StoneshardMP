@@ -22,6 +22,7 @@ using StoneshardMP.Features.Recipes;
 using StoneshardMP.Features.Summons;
 using StoneshardMP.Features.Caravan;
 using StoneshardMP.Features.Music;
+using StoneshardMP.Features.Npcs;
 using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
@@ -72,6 +73,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private BattleMusic _battleMusic = null!;
     private MapFogSync _mapFog = null!;
     private MerchantSync _merchants = null!;
+    private NpcDataSync _npcData = null!;
     private TurnRounds _rounds = null!;
     private TurnTime _turnTime = null!;
     private DoorSync _doors = null!;
@@ -114,17 +116,17 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // session's and joining's statuses, the death screen, the party frames and turn order, and the sleep's black screen).
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
-        new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
         // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
         // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
-        // the two lengths and their mode (automatic by the players now, or manual), and how much of what players
-        // sense is shared, are the server's to set, and every game runs them as the host has them - the host's
-        // word put into the settings themselves as it's heard (ServerSettings).
+        // the two lengths and their mode (automatic by the players now, or manual), how much of what players
+        // sense is shared, and whether only the host may sleep, are the server's to set, and every game runs
+        // them as the host has them - the host's word put into the settings themselves as it's heard
+        // (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
             settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
-            settings.SharedIntel, context.Log);
+            settings.SharedIntel, settings.HostOnlySleep, context.Log);
         _players = new PlayerManager(context, _session,
             () => settings.ShowNames.Value,
             () => _join.InSharedWorld,
@@ -132,6 +134,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Both colours are 0xRRGGBB as typed; the game's drawing reads its colours the other way about -
             // red in the low byte. ColorSetting.GameColour turns one into the other at the one place they're wired.)
             () => ColorSetting.GameColour(settings.AttackPlayerColor.Value),
+            () => ColorSetting.GameColour(settings.HoverPlayerColor.Value),
             () => (NameplateMode)settings.NameplateEnabled.Value,
             () => settings.NameplateSize.Value,
             () => ColorSetting.GameColour(settings.NameplateColor.Value),
@@ -184,9 +187,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The cursor over another player's stand-in: the game's attack cursor only where an attack may land, and in
         // the attack-player colour then (PlayerManager.MayAttackPlayers is the gate the attack itself sits behind).
         new PlayerCursor(context, _players);
+        context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization, settings));
+        _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
-        // Only the host sleeps; everyone fades out with it, and wakes at its clock.
-        _sleep = new SleepSync(context, _session, () => _join.InSharedWorld);
+        // Anyone sleeps; everyone fades out with it, and wakes at the sleeper's clock - unless the host's rule keeps
+        // sleep to the host alone ("Only the host can sleep").
+        _sleep = new SleepSync(context, _session, () => _join.InSharedWorld, () => _serverRules.HostOnlySleep);
         // Recipes and schematics are the party's: one player learning one teaches everyone.
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
@@ -209,6 +215,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _mapFog = new MapFogSync(context, _session, () => _join.InSharedWorld);
         // One stock per trader: a trade's end sends the trader's goods, gold and sold-out uniques to everyone.
         _merchants = new MerchantSync(context, _session, () => _join.InSharedWorld);
+        // An NPC's word of the world data (the hostage's following among them): what one game's dialogue says, all say.
+        _npcData = new NpcDataSync(context, _session, () => _join.InSharedWorld);
         _turnTime = new TurnTime(context, _session, () => _join.InSharedWorld, () => _rounds.Active,
             () => _serverRules.DayLength, context.Log);
         // The long-lasting statuses (prayers, drugs, medicines, trainings, the sleep's vigor...) last as many turns
@@ -279,6 +287,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // One set of settlement situations - a fair, a pilgrimage, the economy: the host's.
         _situations = new SituationSync(context, _session, _join);
         _menu = new MultiplayerMenu(context, _session, settings, PlayerName, join, () => _join.Status, _slots, _roster, lobby);
+        // Our version line on the main menu's bottom-right, mirroring the one StoneForge injects at the
+        // bottom-left (VersionStamp).
+        new VersionStamp(context, context.Localization);
         // Dev tools for the mod's contributors (mod.json): Ctrl+Shift+M.
         _dev = new DevTools(context, new DevHooks
         {
@@ -318,6 +329,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 _doors.Clear();
                 _entrances.Clear();
             },
+            SyncStash = () => _chests.SyncStash(),
         });
         context.Log($"StoneshardMP {context.Manifest.Version} (protocol {Session.Protocol}), LiteNetLib networking");
     }
@@ -353,6 +365,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _sounds.Clear();
         _caravan.Clear();
         _merchants.Clear();
+        _npcData.Clear();
         _chests.Clear();
         _breakables.Clear();
         _stash.Clear();

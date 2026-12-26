@@ -18,6 +18,8 @@ public sealed class DevHooks
     public required IReadOnlyList<(string Name, Func<string> State)> Features { get; init; }
     /// <summary>Everything kept about the place we're in, dropped: each feature starts it over (asks the owner again).</summary>
     public required Action Resync { get; init; }
+    /// <summary>The caravan storage's word asked of the host anew, and taken over: this game's snapshot of it made the host's.</summary>
+    public required Action SyncStash { get; init; }
     /// <summary>The debug dump (Ctrl+Shift+D's), written now.</summary>
     public required Action Dump { get; init; }
     /// <summary>Whether we're in the shared world (not on the menu, not alone).</summary>

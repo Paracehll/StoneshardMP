@@ -229,11 +229,19 @@ internal static class ItemLists
     // which the loader takes too.)
     private static bool IsItem(DsList item)
     {
-        if (item.Count < 2)
+        // scr_inv_container_add reads an item's name (0), which container's (2) and which cell's (3) as a camp
+        // rises, and does the cell's arithmetic with them - a number gone stale, landing on a list too short to
+        // hold them or holding something else there, faults the game on the cell's modulo ("undefined value" in
+        // scr_inv_container_add, a caravan coop's eggs among the reads). So an item runs to at least those four,
+        // the container's and the cell's real numbers as the game reads them.
+        if (item.Count < 4)
             return false;
         GmValue what = item[0];
-        return what.Kind == GmKind.String
-            || what.Kind == GmKind.Real && what.AsReal >= 0 && Game.CallBuiltin("object_exists", what).AsBool;
+        if (!(what.Kind == GmKind.String
+            || what.Kind == GmKind.Real && what.AsReal >= 0 && Game.CallBuiltin("object_exists", what).AsBool))
+            return false;
+        GmValue container = item[2], cell = item[3];
+        return container.Kind == GmKind.Real && cell.Kind == GmKind.Real;
     }
 
     private static bool IsItem(GmValue entry)

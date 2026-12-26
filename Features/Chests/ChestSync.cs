@@ -10,10 +10,14 @@ using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
-// The game script whose untelling of a thing's cells the origin sweep rides (CellsUntold): wherever the game gives
-// a thing's cells up by its own hand, every cell of its container still reading as the thing goes with them (the
-// patcher makes it hookable).
+// The game scripts the pocket's putting-right rides: the one whose untelling of a thing's cells the origin sweep
+// rides (CellsUntold) - wherever the game gives a thing's cells up by its own hand, every cell of its container
+// still reading as the thing goes with them - and the one whose putting of a thing on a cell the standing saying
+// and the move's end's own ghost check ride (AttachedToCell, RepairPockets forced): whatever the game lays on a
+// cell by its own hand, the thing is said seen on it there, and the move that ends with the laying looks every
+// cell of the pockets' and the open windows' over once, at once (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_item_cells_update))]
+[assembly: HookScript(nameof(Scripts.scr_item_attach_to_cell))]
 
 namespace StoneshardMP.Features.Chests;
 
@@ -396,6 +400,23 @@ public sealed class ChestSync
         // - till the pockets' next putting-right, and in the breath before that, blocking. Whatever measure it
         // was told at, the cells go with it as it moves.
         Scripts.scr_item_cells_update.After(context, CellsUntold);
+        // The game's own putting of a thing on a cell (scr_item_attach_to_cell - the drop, the swap's handoff, the
+        // loader's and scr_inventory_add's alike - and the sort's and the quick-shift's, which lay by it too) run:
+        // the thing is said seen as it stands, its offsets from its cell given up, and it is laid on its cell at
+        // once (AttachedToCell) - and the move's end is the ghost check too (RepairPockets, forced past its
+        // throttle): a move ends with this attaching, and whatever the move left reading as a gone thing - a ghost
+        // cell, taking no put, move or take-away - is put right the breath the thing stands, not at the sweep's
+        // next throttled look. scr_inventory_add says all this before it attaches; the drag's drop and the swap's
+        // handoff attach with no such saying - so a thing that carried an offset from where it was last laid (an
+        // equipment slot's centring, a window's place) stands told in its cells yet drawn away from them, out of
+        // the pocket's sight: the ghost - cells occupied by a thing the eye can't find, put right never by the
+        // sweep's saying over alone (it stands, it is told, the cells read as theirs). Said here for every attach,
+        // so what stands in a cell is drawn on it.
+        Scripts.scr_item_attach_to_cell.After(context, call =>
+        {
+            AttachedToCell(call);
+            RepairPockets(true);
+        });
     }
 
     public string DevSummary
@@ -3543,7 +3564,7 @@ public sealed class ChestSync
         if (open.Window.IsNone)
             return;
         var standing = new List<(double Id, int Container, int Column, int Row, int Wide, int Tall)>();
-        int unseen = 0;
+        int unseen = 0, misplaced = 0;
         foreach (InventoryItem item in open.Items())
         {
             Instance slot = item.Slot;
@@ -3562,6 +3583,18 @@ public sealed class ChestSync
                 continue;
             }
             Instance anchor = Instance.Of(slot.Get("guiParent"));
+            // (A thing that stands and is told in its cells yet is not drawn on them - drawn away from them by an
+            // offset it carried from where it was last laid (an equipment slot's centring, a window's place: the
+            // drag's drop and the swap's handoff attach with no saying of scr_inventory_add's, so an offset stays) -
+            // is the ghost: cells read as its while the eye finds no thing there, put right never by the saying over
+            // alone (it stands, it is told, the cells read as theirs). Made to stand and be seen on its cell here
+            // (SetStanding), then it stands as its cells say. Only the place is said here, not the seeing: a
+            // window's things are shared with the others' words, and a window's own hidden breaths are no ghost's.)
+            if (!DrawnOnCell(slot, anchor, false))
+            {
+                misplaced++;
+                SetStanding(slot, anchor);
+            }
             int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
             standing.Add((own.AsReal, cell / 1024, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
                 wide < 1 ? 1 : wide, tall < 1 ? 1 : tall));
@@ -3602,9 +3635,11 @@ public sealed class ChestSync
                 repaired++;
             }
         }
-        if (repaired > 0)
+        if (repaired > 0 || misplaced > 0)
         {
             string said = unseen > 0 ? $"; {unseen} thing(s) stood unseen in it, left out of what stands" : "";
+            if (misplaced > 0)
+                said += $"; {misplaced} thing(s) stood told in their cells yet drawn away from them, made to stand on them";
             _context.Log($"Containers here: {key} - {repaired} cell(s) read as gone or empty under what stands there, put right{said}");
         }
     }
@@ -3613,11 +3648,19 @@ public sealed class ChestSync
     // window: a cell of the grid can be left reading as a thing that's gone - occupied, showing empty,
     // nothing put in, moved or taken from it - when an item is picked up out of the pockets at a measure
     // other than the one it was laid there at (its cells untold at the smaller measure), or taken off the
-    // player by a word from another game (Revert, a refused put's answer) with its cells untold no better.
+    // player by a word from another game (Revert, a refused put's answer) with its cells untold no better. Or a
+    // thing of no owner of ours stands in the grid - a handoff's leftover, a copy a race's word left behind ("it
+    // has already moved on"), a thing made and never told: its own telling re-marks its cells whatever the
+    // freeing says, and the ghost stands for good, the freeing never lasting. The cell's claim is asked for where
+    // no thing standing covers it: a thing of no owner of ours is taken off with its claims (its own game has its
+    // copy), a cell saying no number at all is made to say the empty - the game counts any mark that isn't -4 as
+    // taken (scr_inventory_cells_get_items).
     // Left alone it stands: the empty cell takes nothing, however often it is asked. Only the grid itself
     // is put right - the equipment slots beside it are not its cells, and a worn thing's cell is an
     // equipment slot's, not the grid's to clear under it. Throttled: the look is a few times a second,
-    // and a cell put right here is right until the next move makes another.
+    // and a cell put right here is right until the next move makes another - forced past the throttle at
+    // the pockets' opening (PocketsOpened) and at every attach, the end of every move (the attach's hook):
+    // a move's own ghost goes the breath the move ends, not at the next throttled look.
     // The same for every open window: a window of our own (a backpack, a bag - no shared reconcile ever
     // looks at it: not shared, and alone here its tick stops before the shared looks), and a shared window
     // while nobody else is here to run them - a thing moved in one at a measure other than the one it was
@@ -3655,8 +3698,13 @@ public sealed class ChestSync
         Instance main = Instance.Of(owner.Get("cellsContainer"));
         if (main.IsNone || DsList.From(main.Get("guiChildrenList")) is not { } cells)
             return;
+        // (The pockets' own open and seen: then a thing of the grid is seen, and one standing unseen is no
+        // thing's right. The closed pockets (the game's closing - active false, the whole panel told unseen and
+        // put away) leave every thing unseen and the grid off the screen: there only the place is said of a
+        // standing thing, not the seeing.)
+        bool pocketsOpen = owner.Get("active").AsBool && owner.Get("visible").AsBool;
         var standing = new List<(double Id, int Column, int Row, int Wide, int Tall)>();
-        int repaired = 0;
+        int repaired = 0, misplaced = 0, purged = 0, unmarked = 0;
         foreach (InventoryItem item in Inventory.Items())
         {
             Instance slot = item.Slot;
@@ -3677,6 +3725,19 @@ public sealed class ChestSync
                 ItemDestroy(slot);
                 continue;
             }
+            // (A thing that stands and is told in its cells yet is not drawn on them - drawn away from them by an
+            // offset it carried from where it was last laid (an equipment slot's centring, a window's place: the
+            // drag's drop and the swap's handoff attach with no saying of scr_inventory_add's, so an offset stays),
+            // or left unseen while the pockets are open and seen - is the ghost: cells read as its while the eye
+            // finds no thing there, put right never by the saying over alone (it stands, it is told, the cells read
+            // as theirs). Made to stand and be seen on its cell here (SetStanding), then it stands as its cells
+            // say - the thing kept, its cells kept, and the eye finds it at last.)
+            if (!DrawnOnCell(slot, anchor, pocketsOpen))
+            {
+                _context.Log($"Containers here: {item.Name} stood in the pockets told in its cells yet not drawn on them - made to stand on them, its cells kept");
+                misplaced++;
+                SetStanding(slot, anchor);
+            }
             int wide = slot.Get("cells_x").AsInt, tall = slot.Get("cells_y").AsInt;
             standing.Add((own.AsReal, anchor.Get("column").AsInt, anchor.Get("row").AsInt,
                 wide < 1 ? 1 : wide, tall < 1 ? 1 : tall));
@@ -3687,8 +3748,19 @@ public sealed class ChestSync
             if (found.Kind != GmKind.Real || found.AsReal < 0)
                 continue;
             Instance cell = Instance.Of(found);
-            if (cell.IsNone || !cell.Exists || cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+            if (cell.IsNone || !cell.Exists)
                 continue;
+            if (cell.Get("itemID") is not { Kind: GmKind.Real } mark)
+            {
+                // (A cell saying no thing at all - no id, or none the game's numbers read: the game's own looking
+                // for a free cell counts any mark that isn't the empty's -4 as a thing's (scr_inventory_cells_get_items
+                // reads the id and asks nothing of the thing behind it), so a cell left saying no number takes no
+                // put, move or take-away either, empty on the screen. The empty is the -4 every untelling leaves;
+                // said so here, whatever way the saying went.)
+                cell["itemID"] = -4;
+                unmarked++;
+                continue;
+            }
             int column = cell.Get("column").AsInt, row = cell.Get("row").AsInt;
             double? covering = null;
             foreach (var (id, atColumn, atRow, wide, tall) in standing)
@@ -3712,12 +3784,33 @@ public sealed class ChestSync
             }
             else if (mark.AsReal != -4)
             {
+                // (A cell saying a thing that doesn't stand here: the thing it says may yet stand - an item of no
+                // owner of ours laid in the grid by a handoff that never came of it, a thing made and never told,
+                // a copy a race's word left behind ("it has already moved on"): such a thing's own telling re-marks
+                // its cells whatever this freeing says, and the ghost stands for good, the freeing never lasting -
+                // the mark's thing gone, the freeing is the last of it; the mark's thing standing and no one's of
+                // ours, the two say against each other every breath. The thing is asked for and taken off with its
+                // claims here - an item of no owner of ours has no standing in our grid, and its own game has its
+                // copy. What's gone needs no taking off: the cell is simply given up.)
+                Instance claim = Instance.Of(mark);
+                Instance holder = Instance.Of(claim.Get("owner"));
+                if (!claim.IsNone && !claim.IsGone && !holder.IsNone && !holder.Equals(owner))
+                {
+                    _context.Log($"Containers here: {new InventoryItem(claim).Name} stood in our pockets owned by no one of ours - taken off with its claims");
+                    ItemDestroy(claim);
+                    purged++;
+                }
                 cell["itemID"] = -4;
                 repaired++;
             }
         }
-        if (repaired > 0)
-            _context.Log($"Containers here: {repaired} pockets cell(s) read as gone or empty under what stands there, put right");
+        if (repaired > 0 || misplaced > 0)
+        {
+            string said = purged > 0 ? $"; {purged} thing(s) of no owner of ours stood in the grid, taken off with their claims" : "";
+            said += unmarked > 0 ? $"; {unmarked} cell(s) said no thing at all, made to say the empty" : "";
+            said += misplaced > 0 ? $"; {misplaced} thing(s) stood told in their cells yet drawn away from them, made to stand on them" : "";
+            _context.Log($"Containers here: {repaired} pockets cell(s) read as gone or empty under what stands there, put right{said}");
+        }
     }
 
     // The pockets' grid put right at the moment it's opened (the open hook's after): whatever the last sweep
@@ -3965,6 +4058,65 @@ public sealed class ChestSync
                 && mark.AsReal == own.AsReal)
                 covered["itemID"] = -4;
         }
+    }
+
+    // A thing put on a cell by the game's own attaching (scr_item_attach_to_cell - the drop, the swap's handoff, the
+    // loader's, scr_inventory_add's) run: made to stand on its cell and be seen standing there (SetStanding), the
+    // saying scr_inventory_add gives before it attaches, given here for every attach alike. What stands in a cell is
+    // drawn on it: no cell reads as a thing's while the thing is drawn away from it, out of sight - the ghost.
+    private static void AttachedToCell(ScriptCall call)
+    {
+        if (call.Args.Length < 2)
+            return;
+        Instance slot = Instance.Of(call.Args[0]);
+        Instance cell = Instance.Of(call.Args[1]);
+        if (slot.IsNone || !slot.Exists || cell.IsNone || !cell.Exists)
+            return;
+        SetStanding(slot, cell);
+    }
+
+    // A thing made to stand on its cell and be seen standing there, as scr_inventory_add makes a thing it places:
+    // said seen (scr_guiVisibleUpdate's true - a thing's guiVisibility is true from its making, so this only says
+    // what the thing's own breath left unseen), its offsets from the cell given up (an equipment slot's centring, a
+    // window's place - whatever it carried from where it was last laid: scr_guiLayoutOffsetUpdate's and
+    // scr_guiPositionOffsetUpdate's zeroes), put in its cell's list of children (the game's own adding - a no-op
+    // where it's already there, a mending of the chain where it isn't: a thing out of its cell's list is out of the
+    // laying's and the seeing's reach), and the cell's laying run again so the thing is on its cell this breath, not
+    // at the next update's (the game's own attaching ran its laying before the offsets were given up here). A thing
+    // already seen and on its cell is left as it is - every saying here is a no-op then (the offsets are given up,
+    // the thing is in its list, the laying says the same place again).
+    private static void SetStanding(Instance slot, Instance anchor)
+    {
+        if (slot.IsNone || !slot.Exists)
+            return;
+        Game.CallScript("scr_guiVisibleUpdate", default, slot, true);
+        Game.CallScript("scr_guiLayoutOffsetUpdate", default, slot, 0, 0);
+        Game.CallScript("scr_guiPositionOffsetUpdate", default, slot, 0, 0);
+        // (The laying's sayings are a container's: a thing whose parent is no container of the grid's making is
+        // left to the sweep's own saying over, not laid on a place that isn't one.)
+        if (anchor.IsNone || !anchor.Exists || anchor.Get("guiType").AsInt != 0)
+            return;
+        Game.CallScript("scr_guiContainerChildAdd", default, anchor, slot);
+        Game.CallScript("scr_guiContainerRebuild", default, anchor);
+        Game.CallScript("scr_guiContainerUpdate", default, anchor);
+    }
+
+    // Whether a thing standing in a cell is drawn on it: at its place - the cell's place and its own offsets from
+    // it (a thing in a cell is on the cell; an offset away from it is the ghost's) - and, where the seeing is wanted
+    // (the pockets open and seen: a thing of the grid is seen then), seen. The place is said within two pixels: the
+    // game's laying rounds a thing's place to its precision's step, and a thing told at its cell stands within a
+    // breath of it; an offset worth mending (an equipment slot's centring, a window's place) is away beyond that.
+    // A thing with no place to be drawn on - no anchor, or none the game made - is left as the sweep's own criteria
+    // rule it, not said of here.
+    private static bool DrawnOnCell(Instance slot, Instance anchor, bool seenWanted)
+    {
+        if (slot.IsNone || !slot.Exists || anchor.IsNone || !anchor.Exists)
+            return true;
+        double placeX = anchor.Get("x").AsReal + anchor.Get("guiChildrenOffsetLeft").AsReal;
+        double placeY = anchor.Get("y").AsReal + anchor.Get("guiChildrenOffsetTop").AsReal;
+        if (Math.Abs(slot.Get("x").AsReal - placeX) > 2 || Math.Abs(slot.Get("y").AsReal - placeY) > 2)
+            return false;
+        return !seenWanted || (slot.Get("visible").AsBool && slot.Get("guiVisible").AsBool);
     }
 
     // A saved item's cell in the window it was saved from: its container and its place in it, as the game's save of

@@ -109,10 +109,6 @@ public sealed class CombatSync
     private const long SwappedKeepMs = 1500;
     // Showing a health-change text we received (not one to send back).
     private bool _showingHealthChange;
-    // Recent remote hits on our units (sync id -> when), and on our player: the game makes its own floating text for a
-    // hit applied here, so don't send that one on or show the other game's copy of it as well.
-    private readonly Dictionary<long, long> _recentRemoteHits = new();
-    private long _remotePlayerHitUntil;
     // Owner: the attack on a player's stand-in that a hook has just begun, paired with _attacks above (null otherwise).
     private readonly Stack<PendingAttack?> _pendingAttacks = new();
 
@@ -276,8 +272,6 @@ public sealed class CombatSync
         _damages.Clear();
         _justSwapped.Clear();
         _standInHits.Clear();
-        _recentRemoteHits.Clear();
-        _remotePlayerHitUntil = 0;
         _pendingAttacks.Clear();
         _showingHealthChange = false;
     }
@@ -450,7 +444,6 @@ public sealed class CombatSync
             _context.Log($"{from.Name} hit unit {hit.UnitId}, which isn't here any more");
             return;
         }
-        _recentRemoteHits[hit.UnitId] = Environment.TickCount64 + 1500;
         if (!_hitBy.TryGetValue(hit.UnitId, out var hitters))
             _hitBy[hit.UnitId] = hitters = new();
         hitters.Add(from.Slot);
@@ -573,7 +566,6 @@ public sealed class CombatSync
         {
             // Who hit us, as the owner's game has it: the unit we run here, not their instance id.
             target["last_attacker"] = unit;
-            _remotePlayerHitUntil = Environment.TickCount64 + 1500;
             _hostsAttack++;
             try
             {
@@ -819,23 +811,9 @@ public sealed class CombatSync
         int color = self.Get("col_dmg").IsUndefined ? 16777215 : self.Get("col_dmg").AsInt;
         if (TryDamageTarget(self.Get("x").AsReal, self.Get("y").AsReal, crit, out var target))
         {
-            // A remote hit we just applied on the owner: the sender may have already broadcast this text.
-            if (Owning && target.Kind == HealthChangePacket.Unit && _recentRemoteHits.TryGetValue(target.UnitId, out long until))
-            {
-                if (Environment.TickCount64 <= until)
-                {
-                    self["mp_remote"] = true;
-                    return;
-                }
-                _recentRemoteHits.Remove(target.UnitId);
-            }
-            // The other half: a hit sent to us was applied to our real character, which made this text here already.
-            if (!Owning && target.Kind == HealthChangePacket.Player && target.PlayerSlot == _session.Slot
-                && Environment.TickCount64 <= _remotePlayerHitUntil)
-            {
-                self["mp_remote"] = true;
-                return;
-            }
+            // (Every game shows every other game's health-change texts: a hit applied from a packet - Combat.Hit - makes
+            // no text of its own, so the sender's broadcast is the one number there is. Only an attack replayed here makes
+            // one, and then the attacker's game skipped that attack and sent none.)
             _session.Send(new HealthChangePacket(place, target.Kind, target.UnitId, target.PlayerSlot, target.BreakableKey, text, crit, color));
         }
     }
@@ -927,13 +905,8 @@ public sealed class CombatSync
     {
         if (!Gm.InGame || !_inSharedWorld() || OurPlayer.State()?.Place != packet.Place)
             return;
-        // The hit itself was applied here just now: our game's own text is already showing, so don't show it twice.
-        if (Owning && packet.Kind == HealthChangePacket.Unit
-            && _recentRemoteHits.TryGetValue(packet.UnitId, out long until) && Environment.TickCount64 <= until)
-            return;
-        if (Following && packet.Kind == HealthChangePacket.Player && packet.PlayerSlot == _session.Slot
-            && Environment.TickCount64 <= _remotePlayerHitUntil)
-            return;
+        // (Shown as it comes: the hit itself was applied - or skipped - elsewhere, and a hit applied here from a packet
+        // makes no text of its own, so this is the one number there is for it in this game.)
 
         Instance target = packet.Kind switch
         {

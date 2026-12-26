@@ -27,6 +27,20 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: Verren's caravan talk - the Communications branch of his caravan hub - never opening in a shared world.**
+  The talk is the game's one-time cutscene (Verren walking over to the player, the conversation that follows), and
+  its trigger runs once, only in the game that bought the upgrade, where the caravan's rebuild leaves it: a trigger
+  that doesn't run there (the camp's rebuild coming up short between games), or one whose walk's ending talk is
+  refused (a dialogue window open at the walk's end), leaves the talk unmade for good - and the hub's Communications
+  branch waits on marks (verrenCommA00, verrenCommB05) only that conversation's telling sets. The camp is now looked
+  over while Verren stands in it: a talk due by the trigger's own counts (four upgrades open, or ten with the pigeon
+  and the network), and unmade, is made as the game's trigger would make it - the walk's mark put off first, so the
+  walk's end's cutscene stop doesn't run the trigger into a second walk, and the walk made with the talk to follow at
+  its end - three times in a stay at most, then left till the camp is left and reached again. And the camp's state
+  (the counts, the marks, the game's walk controller and its mark, the purchase's key) is said in the log once a stay
+  while the first talk's mark is off, so a trigger that never ran, or ran on counts that weren't there, can be seen.
+  Nothing sent between games changed: the talk's marks travel as they always have, and a talk made in any one game is
+  everyone's.
 - **Added: the dev tools' "Inventory dump" button.** The Tools tab's new button writes what this game's player carries
   - worn and in hand, as the game's save counts them (scr_save_item) - to a file of its own, one per game, beside the
   debug dump: each item and its whole data map as the game writes it (json_encode), with its name, whether it's worn

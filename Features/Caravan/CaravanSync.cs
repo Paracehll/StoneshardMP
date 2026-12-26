@@ -19,8 +19,10 @@ namespace StoneshardMP.Features.Caravan;
 //   to anyone coming in); a client whose own action changed it (an upgrade, a recruit, an event) sends it to the host,
 //   which takes it and sends it on. Taken in place (DsMap.AssignFrom), so the game's globals pointing into it
 //   (global.caravanUpgradesList, global.caravanFollowersList...) stay good. Its camp is in it too (roomMap,
-//   global.caravanRoomMap: what the camp had as it was last left - the foraging spots' harvest, the coop, the horses),
-//   so what one player foraged there is gone for everyone; players at the camp together share its ground loot (LootSync).
+//   global.caravanRoomMap: what the camp had as it was last left - the foraging spots' harvest, the coop, the horses,
+//   the campfire's pot and what's in it, kept so its item lists are ours and a save writes them whole, the game's own
+//   rot with them (ItemLists.Take)), so what one player foraged there is gone for everyone; players at the camp
+//   together share its ground loot (LootSync).
 // - Its storage - the four tabs, caravanStashDataList1-4, where its fodder is too - is shared live, many players in it
 //   at once, cell by cell and tab by tab, as a container is (ChestSync: the storage is one of its windows).
 // - Only the host moves it (the world map's travel button, riding with it or sending it ahead by pigeon - a client's is
@@ -226,7 +228,9 @@ public sealed class CaravanSync
 
     // The given caravan state taken into ours in place, as DsMap.AssignFrom does - a key at a time, nested maps followed
     // down, so one that fails (the game stopped reading a map deep in it - "Packet receive failed", an SEHException in
-    // AssignFrom, #73) is said by where it is and skipped, and the rest is still taken.
+    // AssignFrom, #73) is said by where it is and skipped, and the rest is still taken. A container's loot_list in it is
+    // taken so its item lists are ours - owned, nested (ItemLists.Take) - and the save written of them keeps the items,
+    // their rot with them.
     private void Merge(DsMap mine, DsMap given, string path)
     {
         foreach (GmValue key in mine.Keys)
@@ -244,14 +248,23 @@ public sealed class CaravanSync
                         Merge(nested, map, $"{path}.{key}");
                     else
                     {
+                        // (Made empty and taken a key at a time, as ours is: a loot_list deep in it is then taken so
+                        // its item lists are ours - owned - which a copy taken whole would leave held by their
+                        // numbers alone, and the save written of numbers loads as nothing.)
                         DsMap made = DsMap.Create();
-                        made.AssignFrom(map);
                         mine.AddMap(key, made);
+                        Merge(made, map, $"{path}.{key}");
                     }
                 }
                 else if (given.GetList(key) is { } list)
                 {
-                    if (mine.GetList(key) is { } nested)
+                    // (A container's loot_list is taken so its item lists stay ours - nested, owned, not held by
+                    // their numbers: held so, the save's json_encode writes the numbers, and a load finds nothing
+                    // behind them - the campfire's pot emptied of its food and its spoilage across a save. Any other
+                    // list is taken as the game takes one.)
+                    if (ItemLists.IsLootList(key))
+                        TakeLootList(mine, list, key);
+                    else if (mine.GetList(key) is { } nested)
                         nested.AssignFrom(list);
                     else
                     {
@@ -263,6 +276,20 @@ public sealed class CaravanSync
                 else
                     mine[key] = given[key];
             });
+    }
+
+    // A loot_list of the caravan's state taken into ours: ours' own kept (ItemLists.Take copies their contents in
+    // place where the given entries are the lists themselves), the given's made ours where they're numbers yet.
+    private void TakeLootList(DsMap mine, DsList list, GmValue key)
+    {
+        if (mine.GetList(key) is { } nested)
+            ItemLists.Take(nested, list);
+        else
+        {
+            DsList made = DsList.Create();
+            ItemLists.Take(made, list);
+            mine.AddList(key, made);
+        }
     }
 
     private void Try(string path, GmValue key, Action action)

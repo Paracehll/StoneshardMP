@@ -26,6 +26,7 @@ using StoneshardMP.Features.Trade;
 using StoneshardMP.Features.Gathering;
 using StoneshardMP.Features.Effects;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Log;
 using StoneshardMP.Features.Loot;
 using StoneshardMP.Features.Map;
 using StoneshardMP.Features.Menu;
@@ -33,6 +34,8 @@ using StoneshardMP.Features.Party;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Quests;
 using StoneshardMP.Features.Saves;
+using StoneshardMP.Features.Sounds;
+using StoneshardMP.Features.Vision;
 using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
@@ -51,6 +54,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private EffectManager _effects = null!;
     private AreaOwnership _ownership = null!;
     private AreaUnits _areaUnits = null!;
+    private SenseSync _sense = null!;
     private GridRepair _gridRepair = null!;
     private CombatFeature _combat = null!;
     private CrimeSync _crimes = null!;
@@ -62,6 +66,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
     private LuteSync _lute = null!;
+    private SoundSync _sounds = null!;
     private BattleMusic _battleMusic = null!;
     private MapFogSync _mapFog = null!;
     private MerchantSync _merchants = null!;
@@ -92,6 +97,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private QuestSync _quests = null!;
     private ContractSync _contracts = null!;
     private SituationSync _situations = null!;
+    private FrameLogSync _frameLog = null!;
 
     public void Load(ModContext context)
     {
@@ -104,7 +110,13 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         new SettingsMenuIntegration(context, settings);
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
-        _players = new PlayerManager(context, _session, () => settings.ShowNames.Value, () => _join.InSharedWorld);
+        _players = new PlayerManager(context, _session,
+            () => settings.ShowNames.Value,
+            () => _join.InSharedWorld,
+            () => (NameplateMode)settings.NameplateEnabled.Value,
+            () => settings.NameplateSize.Value,
+            () => settings.NameplateColor.Value,
+            () => settings.NameplateAlpha.Value);
         // A frame for each of the others: health, energy, level, effects, which way they are.
         _party = new PartyFrames(context, _session, settings, () => _join.InSharedWorld);
         // "Follow" on another player's right-click menu: walk after them.
@@ -115,11 +127,18 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        // What each player senses here - the units they see or hear, told to the others: a unit no one here can see
+        // or hear but someone else does gets the game's own "?" over it, and another player out of our vision always
+        // has one (Vision\SenseSync).
+        _sense = new SenseSync(_session, _ownership, _areaUnits, _players, () => _join.InSharedWorld);
         _gridRepair = new GridRepair(context, _players);
         // (Running a place, our units step off a cell another player's on.)
         _players.OwnsArea = () => _ownership.Role == AreaRole.Owner;
+        // The action log: each frame's lines go to the others in the same place.
+        _frameLog = new FrameLogSync(context, _session, () => _join.InSharedWorld, () => settings.ShowOtherPlayersLogs.Value);
         // Combat where players are together: fights, noise, Determination's strikes.
-        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, () => _join.InSharedWorld);
+        _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog,
+            () => _join.InSharedWorld);
         // (Running a place, a unit a follower's Planar Exchange just swapped stays put - their stand-in's stale state
         // would push it aside.)
         _players.JustSwapped = unit => _combat.JustSwapped(unit);
@@ -130,8 +149,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Shared turn-based rounds where players are together and anyone needs turns (in combat, bleeding out, on fire),
         // with their turn order shown on the HUD.
         _rounds = new TurnRounds(context, _session, _ownership, () => _join.InSharedWorld, slot => _players.UnitOf(slot));
-        // (Waiting in a round, the swap is off: the menu's turns are where everyone stands - the round's word.)
-        _players.RoundActive = () => _rounds.Active;
+        // Looking at a unit is not an action: the Explore card still opens while another player has the turn.
+        new InspectInRound(context, _rounds);
         context.UI.Hud.Add(new TurnOrder(_rounds, _session, () => _players.ObjectIndex, context.Localization));
         _clock = new WorldClock(context, _session, _ownership, () => _join.InSharedWorld, _ => _rounds.Active);
         // A move's time shared out: 30 seconds over the number of players in the world (a round's turn keeps its 30).
@@ -141,12 +160,16 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _recipes = new RecipeSync(_session, () => _join.InSharedWorld);
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
+        // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting.
+        new TargetingSync(context, _players, _summons, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
         // Verren's cart: the players where it leaves ride along.
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
+        // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games.
+        _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
         _battleMusic = new BattleMusic(() => _join.InSharedWorld, () => _rounds.InCombat);
         // The world map's explored land: what one player uncovers, everyone has.
@@ -225,6 +248,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("ground effects", () => _groundEffects.DevSummary),
                 ("bombs", () => _bombs.DevSummary),
                 ("situations", () => _situations.DevSummary),
+                ("chests", () => _chests.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("talk", () => _talk.DevSummary),
                 ("rounds", () => _rounds.Active ? "a round is on" : "no round"),
@@ -258,6 +282,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _effects.Clear();
         _ownership.Clear();
         _areaUnits.Clear();
+        _sense.Clear();
         _combat.Clear();
         _rounds.Clear();
         _turnTime.Clear();
@@ -275,6 +300,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _recipes.Clear();
         _mapFog.Clear();
         _summons.Clear();
+        _sounds.Clear();
         _caravan.Clear();
         _merchants.Clear();
         _chests.Clear();
@@ -292,6 +318,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _quests.Clear();
         _contracts.Clear();
         _situations.Clear();
+        _frameLog.Clear();
     }
 
     public void Tick(double deltaTime)
@@ -325,6 +352,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
+            Profiler.Measure(_context, "sounds", _sounds.Tick);
             Profiler.Measure(_context, "battle music", _battleMusic.Tick);
             Profiler.Measure(_context, "map fog", _mapFog.Tick);
             Profiler.Measure(_context, "chests", _chests.Tick);
@@ -334,10 +362,12 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "quests", _quests.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);
+            Profiler.Measure(_context, "frame log", _frameLog.Tick);
             Profiler.Measure(_context, "players", _players.Tick);
             Profiler.Measure(_context, "party", _party.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);
             Profiler.Measure(_context, "area units", _areaUnits.Tick);
+            Profiler.Measure(_context, "senses", _sense.Tick);
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);
             Profiler.Measure(_context, "clock", _clock.Tick);

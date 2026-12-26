@@ -33,6 +33,7 @@ public sealed class MpTab : UIScrollArea
             "sharedIntel",
             // world
             "npcSimulation",
+            "poiUpdateTime",
             // turn
             "turnTimeout",
             "itemRetention",
@@ -78,6 +79,9 @@ public sealed class MpTab : UIScrollArea
             "attackPlayerColor",
             "showPlayerSkills",
             "showOtherPlayersLogs",
+            // (A local performance option rather than a rule of play: where the ground loot's packets are
+            // built - off the game's thread, or right on it.)
+            "itemWorker",
         }), (""),
         
         // ("Logs", new[] { 

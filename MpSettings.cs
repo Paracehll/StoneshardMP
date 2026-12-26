@@ -92,6 +92,14 @@ public sealed class MpSettings
     // A local look like the other two: off, and no icon instances are made for the frames at all.
     public ToggleSetting ShowPlayerSkillCooldowns { get; }
 
+    // Whether the ground loot's owner packets (LootSync: its snapshots of, and changes to, the loot sent to
+    // the followers) have their wire body - JSON document, gzip, packet layout - built on a worker thread
+    // off the game's (Net\Worker's ItemWorker), the game's thread only capturing the loot's state and
+    // sending what comes back. Off: built right on the game's thread, as it always was. A local performance
+    // option - what one screen spends its own CPU on is its own's to choose, and the packets sent are the
+    // same either way. On by default.
+    public ToggleSetting ItemWorker { get; }
+
     // The container mutex lock: when on (the host's word - ServerSettings), only one player at a time has a
     // container open; the others' game closes their window again the moment it opens, before anything of their
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
@@ -99,7 +107,8 @@ public sealed class MpSettings
 
     // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
     // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
-    // either way they're spared the game's wipe of dropped loot where a place respawns it. The host's word
+    // either way they're spared the game's wipe of dropped loot where a place respawns it. Changed in play, the
+    // new length is put on the things already lying there too, counted from each one's drop. The host's word
     // (ServerSettings): one rule for the session, wherever the drops are made.
     public NumberSetting ItemRetention { get; }
 
@@ -129,6 +138,12 @@ public sealed class MpSettings
     // rest stood down till they're near or the level rises. The host's word (ServerSettings): whoever runs a place
     // runs its folk as it says.
     public SliderSetting NpcSimulation { get; }
+
+    // How long places take to respawn ("POI update time", PoiUpdateTime), in days: -1, the default, leaves
+    // each as the game's own tables have it - a settlement 3 hours, a point of interest 4 to 28 by how wild
+    // it stands, growth 10 to 20 days; N makes every place the game respawns take N days, 0 respawning it
+    // the moment it's entered again. The host's word (ServerSettings): one pace for the session's world.
+    public NumberSetting PoiUpdateTime { get; }
 
     // How many turns a day takes, over the game's own 2880 (TurnTime divides each world turn's 30 seconds by it):
     // at 2, a day is 5760 moves long and its hours pass twice as slowly move by move. The host's word: the sun
@@ -220,10 +235,11 @@ public sealed class MpSettings
             defaultIndex: 2, texts.Get("showPlayerSkills.tooltip"));
         ShowPlayerStatusEffects = settings.Toggle("showPlayerStatusEffects", texts.Get("showPlayerStatusEffects"), true, texts.Get("showPlayerStatusEffects.tooltip"));
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
+        ItemWorker = settings.Toggle("itemWorker", texts.Get("itemWorker"), true, texts.Get("itemWorker.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
-        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), -1, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
+        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
-        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 30, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
+        TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 60, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
         // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
         TurnMultiplier = Server(settings.Choice("turnMultiplier", texts.Get("turnMultiplier"),
             new[] { texts.Get("turnMultiplier.auto"), texts.Get("turnMultiplier.manual") },
@@ -238,6 +254,7 @@ public sealed class MpSettings
         HostOnlySleep = Server(settings.Toggle("hostOnlySleep", texts.Get("hostOnlySleep"), false, texts.Get("hostOnlySleep.tooltip")));
         NpcSimulation = Server(settings.Slider("npcSimulation", texts.Get("npcSimulation"), 1.0, min: 0.1, max: 1.0, step: 0.1, tooltip: texts.Get("npcSimulation.tooltip")));
         NpcSimulation.Format = value => $"{value:0%}";
+        PoiUpdateTime = Server(settings.Number("poiUpdateTime", texts.Get("poiUpdateTime"), -1, min: -1, max: 365, tooltip: texts.Get("poiUpdateTime.tooltip")));
 
         // Index each setting by the key it was created with, so the menu's page can look it up generically.
         _byKey["name"] = Name;
@@ -269,6 +286,7 @@ public sealed class MpSettings
         _byKey["showPlayerSkills"] = ShowPlayerSkills;
         _byKey["showPlayerStatusEffects"] = ShowPlayerStatusEffects;
         _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
+        _byKey["itemWorker"] = ItemWorker;
         _byKey["containerMutex"] = ContainerMutex;
         _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
@@ -279,6 +297,7 @@ public sealed class MpSettings
         _byKey["sharedIntel"] = SharedIntel;
         _byKey["hostOnlySleep"] = HostOnlySleep;
         _byKey["npcSimulation"] = NpcSimulation;
+        _byKey["poiUpdateTime"] = PoiUpdateTime;
     }
 
     /// <summary>Looks up a setting by the key it was registered with under ModSettings.</summary>

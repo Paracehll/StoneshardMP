@@ -216,6 +216,28 @@ public sealed class Session : INetEventListener
         Transmit(data, to, delivery);
     }
 
+    // Sends a packet whose body is already encoded - built off the game's thread by the item worker
+    // (Net\Worker): the header ([id][from][to]) framed here as Send's is, the body as it came. typeName is
+    // what the dev tools' packet stats call it.
+    public void SendPreEncoded(byte packetId, byte[] body, int to = Everyone, string typeName = "Packet",
+        DeliveryMethod delivery = DeliveryMethod.ReliableOrdered)
+    {
+        if (_net == null || !Connected) return;
+        byte[] data = new byte[body.Length + 3];
+        data[0] = packetId;
+        data[1] = (byte)Slot;
+        data[2] = (byte)to;
+        Buffer.BlockCopy(body, 0, data, 3, body.Length);
+        NetStats.Sent(typeName, data.Length, to);
+        if (SimulatedDelayMs > 0)
+        {
+            // (Dev tools: every packet we send held back a while, in order.)
+            _delayed.Enqueue((Environment.TickCount64 + SimulatedDelayMs, () => Transmit(data, to, delivery)));
+            return;
+        }
+        Transmit(data, to, delivery);
+    }
+
     /// <summary>Dev tools: how long every packet we send is held back before it goes (0: not), to try the game on a slow
     /// connection - both ways, if each player sets it.</summary>
     public int SimulatedDelayMs { get; set; }

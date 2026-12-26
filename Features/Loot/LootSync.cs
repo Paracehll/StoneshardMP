@@ -7,6 +7,7 @@ using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
+using StoneshardMP.Net.Worker;
 
 // The game script whose "dropped" log line marks the player's own drops (the patcher makes it hookable).
 [assembly: HookScript(nameof(Scripts.scr_actionsLogItem))]
@@ -16,7 +17,10 @@ namespace StoneshardMP.Features.Loot;
 // Live ground loot where players are together (legacy StoneshardMP's loot sync). The place's owner (AreaOwnership:
 // whoever got there first) has the real loot, and the others follow:
 // - The owner sends a snapshot of all its loot when a follower arrives (or asks), then every few frames what changed:
-//   new loot at once (in the air or not), loot that left (picked up by anyone).
+//   new loot at once (in the air or not), loot that left (picked up by anyone). Its packets' wire half - the JSON
+//   document, the gzip, the packet body - is built off the game's thread where it can be (Net\Worker's ItemWorker):
+//   the game's thread captures the loot's state into a job, the worker builds the packet, and the game's thread
+//   applies the result and sends it - at most one build in flight, the owner's tables only touched where it's applied.
 // - A follower takes it: twins from the same save are bound, the rest made from the owner's data, anything else
 //   removed. Its own pickups go to the owner, which removes them too. Its own drops go to the owner, which makes
 //   them; they come back in its changes, and the follower's own copy becomes the one synced item. Its own drops are
@@ -49,6 +53,20 @@ public sealed class LootSync
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
     private readonly AreaOwnership _ownership;
+    // The owner's packets' wire half, built off the game's thread (Net\Worker) - unless the setting has it off,
+    // when it's built right here (ItemWorker.RunInline).
+    private readonly ItemWorker _worker;
+    private readonly Func<bool> _useWorker;
+    // Owner: a build in flight - its capture done, its result not yet applied. Until it is, nothing new is
+    // captured: the tables are only touched where the result is applied (ApplyLoot), so one pass at a time,
+    // and a failed or refused build costs nothing - the next pass re-derives.
+    private bool _jobOutstanding;
+    // What a job's entries say of the game's instances (sync id -> instance), kept for the apply - the job
+    // itself carries only pure data, and _known is folded from this where the result lands.
+    private List<(long Uid, Instance Item)>? _captured;
+    // Bumped whenever the tables start over (Reset): a result built of an older generation is of a world
+    // we've left, and dropped where it comes back.
+    private long _generation;
     private readonly Random _random = new();
     private int _frame;
     private long _dropUntil;
@@ -98,12 +116,15 @@ public sealed class LootSync
     private int _presentFrame = -1;
     private long _nextToken;
 
-    public LootSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld)
+    public LootSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
+        ItemWorker worker, Func<bool> useWorker)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
+        _worker = worker;
+        _useWorker = useWorker;
         session.On<LootPacket>((sender, packet) => Profiler.Measure(context, "loot received", () => Receive(sender, packet)));
         Scripts.scr_actionsLogItem.Before(context, call =>
         {
@@ -392,6 +413,10 @@ public sealed class LootSync
     // The loot tables start over (a new area, or a new role in it).
     private void Reset()
     {
+        // (A build of the tables as they were is of a world we've left: it's dropped where it comes back -
+        // the generation it was captured with no longer matches. _jobOutstanding is left be: the build in
+        // flight is still in flight, and its (stale) result clears it where it's applied.)
+        _generation++;
         _uidOf.Clear();
         _known.Clear();
         _tokenOf.Clear();
@@ -605,18 +630,82 @@ public sealed class LootSync
             if (_followers.Add(player.Slot))
                 _snapshotOwed = true;
         _followers.IntersectWith(here.Select(p => p.Slot));
+        // (A build in flight: its capture is done and its result not yet applied - nothing new is captured
+        // until it is. Level-triggered: the next pass tries again, a snapshot still owed or a diff re-derived.)
+        if (_jobOutstanding)
+            return;
         if (_snapshotOwed)
         {
             _snapshotOwed = false;
-            SendToFollowers(LootKind.Snapshot, OwnerSnapshot());
+            Profiler.Measure(_context, "loot capture", () => Capture(snapshot: true));
             return;
         }
-        if (OwnerDiff() is { } changes)
+        Profiler.Measure(_context, "loot capture", () => Capture(snapshot: false));
+    }
+
+    // Owner: the ground as it lies, captured for the wire - a snapshot (all of it, for followers starting
+    // over) or the changes since (new loot, loot gone) - as a job of pure data for the worker to build the
+    // packet from (ItemWorker), or right here when the setting has it off. What the game's thread does of it:
+    // reading the loot's state (its saved JSON, its throw, its data's health). The wire half - the JSON
+    // document, the gzip, the packet body - is the worker's. The tables (_known, the snapshot's debt) are
+    // only touched where the result is applied (ApplyLoot): a build in flight, refused or failed costs
+    // nothing - the next pass re-derives.
+    private void Capture(bool snapshot)
+    {
+        LootBuildJob job;
+        if (snapshot)
+            job = SnapshotJob();
+        else if (DiffJob() is not { } changes)
+            return;
+        else
+            job = changes;
+        if (!_useWorker())
         {
-            SendToFollowers(LootKind.Changes, changes);
-            if (JsonNode.Parse(changes) is JsonObject diff)
-                _context.Log($"Ground loot here: sent {(diff["add"] as JsonArray)?.Count ?? 0} new, {(diff["gone"] as JsonArray)?.Count ?? 0} gone");
+            ApplyLoot(job.Build());
+            return;
         }
+        _jobOutstanding = true;
+        if (!_worker.Enqueue(job))
+        {
+            _jobOutstanding = false;
+            if (snapshot)
+                _snapshotOwed = true;
+            _context.Log("Ground loot packet not queued: the item worker is behind");
+        }
+    }
+
+    // The worker's (or an inline) build back: folded into the owner's tables and sent to the followers it was
+    // captured for. A result of tables that have since started over (the place or our role changed - Reset
+    // bumped the generation) is dropped: what it says is of a world we've left. A failed build is said, and a
+    // snapshot owed again - the followers never got it; the tables were never touched, so the next pass
+    // re-derives.
+    public void ApplyLoot(LootBuildResult result)
+    {
+        _jobOutstanding = false;
+        List<(long Uid, Instance Item)>? captured = _captured;
+        _captured = null;
+        if (result.Failed)
+        {
+            if (result.Kind == LootKind.Snapshot)
+                _snapshotOwed = true;
+            _context.Log($"Ground loot packet not built: {result.Why}");
+            return;
+        }
+        if (result.Place != (_place ?? "") || result.Generation != _generation)
+            return;
+        if (result.Kind == LootKind.Snapshot)
+            _known.Clear();
+        if (captured != null)
+            foreach (var (uid, item) in captured)
+                _known[uid] = item;
+        foreach (long uid in result.Gone)
+            _known.Remove(uid);
+        if (result.Body is not { } body)
+            return;
+        foreach (int slot in result.Followers)
+            _session.SendPreEncoded(LootPacket.PacketId, body, slot, "LootPacket");
+        if (result.Kind == LootKind.Changes)
+            _context.Log($"Ground loot here: sent {result.Entries} new, {result.Gone.Length} gone");
     }
 
     // Owner: loot's sync id, given on first use.
@@ -627,14 +716,13 @@ public sealed class LootSync
         return uid;
     }
 
-    // Owner: one loot item for followers - {u: sync id, k: matching key, j: its saved state, f: its throw if it's in
-    // the air, t: the drop token a follower gave it ("" if none) - so the follower whose drop it is keeps its own
-    // instead of getting a second}.
-    private JsonObject? Entry(GroundItem item)
+    // Owner: one loot item for the wire, as captured - its sync id, matching key, saved state, throw and drop
+    // token (LootEntry; the worker makes the entry's {u, k, j, f, t} JSON of it, so the follower whose drop it
+    // is keeps its own instead of getting a second). Static loot has no saved state by design. Dynamic loot
+    // whose data isn't there yet waits for another pass - unless it's a dead entry in it (worn gear dropped):
+    // repaired first, so it can go out at all instead of waiting forever.
+    private LootEntry? CaptureEntry(GroundItem item)
     {
-        // Static loot has no saved state by design. Dynamic loot whose data isn't there yet waits for another
-        // pass - unless it's a dead entry in it (worn gear dropped): repaired first, so it can go out at all
-        // instead of waiting forever.
         if (!Static(item) && !HasData(item.Instance))
         {
             if (RepairData(item.Instance) && HasData(item.Instance))
@@ -645,49 +733,53 @@ public sealed class LootSync
                 return null;
             }
         }
-        return new()
-        {
-            ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = ItemJson(item) ?? "", ["f"] = Flight(item),
-            ["t"] = _tokenOf.GetValueOrDefault(item.Instance, ""),
-        };
+        return new LootEntry(Uid(item.Instance), Key(item), ItemJson(item) ?? "",
+            item.Flight is { } flight ? flight.ToJson() : null,
+            _tokenOf.GetValueOrDefault(item.Instance, ""));
     }
 
-    // Owner: all our ground loot, for followers starting over - everything in it is now known.
-    private string OwnerSnapshot()
+    // Owner: all our ground loot, for followers starting over - captured as the job's entries (the instances
+    // their ids name kept for the apply, which takes _known over from them: everything in it is then known).
+    private LootBuildJob SnapshotJob()
     {
-        _known.Clear();
-        var all = new JsonArray();
+        var entries = new List<LootEntry>();
+        var captured = new List<(long Uid, Instance Item)>();
         foreach (GroundItem item in All())
         {
-            if (Entry(item) is not { } entry)
+            if (CaptureEntry(item) is not { } entry)
                 continue;
-            _known[entry["u"]!.GetValue<long>()] = item.Instance;
-            all.Add(entry);
+            entries.Add(entry);
+            captured.Add((entry.Uid, item.Instance));
         }
-        return all.ToJsonString();
+        _captured = captured;
+        return new LootBuildJob(LootKind.Snapshot, _place ?? "", _followers.ToArray(), entries, Array.Empty<long>(),
+            _generation);
     }
 
     // Owner, every few frames: what changed since - new loot (drops, kills, a follower's drop we made), at once, in the
-    // air or not; and loot that left (picked up by anyone). {add: [entries], gone: [sync ids]}; null if nothing did.
-    private string? OwnerDiff()
+    // air or not; and loot that left (picked up by anyone). Null if nothing did. The tables stay as they are
+    // until the result is applied (ApplyLoot): the entries' ids fold into _known, the gone ones out of it.
+    private LootBuildJob? DiffJob()
     {
-        var add = new JsonArray();
+        var entries = new List<LootEntry>();
+        var captured = new List<(long Uid, Instance Item)>();
         foreach (GroundItem item in All())
         {
             long uid = Uid(item.Instance);
-            if (_known.ContainsKey(uid) || Entry(item) is not { } entry)
+            if (_known.ContainsKey(uid) || CaptureEntry(item) is not { } entry)
                 continue;
-            _known.Add(uid, item.Instance);
-            add.Add(entry);
+            entries.Add(entry);
+            captured.Add((uid, item.Instance));
         }
-        var gone = new JsonArray();
-        foreach (var (uid, id) in _known.ToList())
+        var gone = new List<long>();
+        foreach (var (uid, id) in _known)
             if (Gone(id))
-            {
-                _known.Remove(uid);
                 gone.Add(uid);
-            }
-        return add.Count == 0 && gone.Count == 0 ? null : new JsonObject { ["add"] = add, ["gone"] = gone }.ToJsonString();
+        if (entries.Count == 0 && gone.Count == 0)
+            return null;
+        _captured = captured;
+        return new LootBuildJob(LootKind.Changes, _place ?? "", _followers.ToArray(), entries, gone.ToArray(),
+            _generation);
     }
 
     // Owner: a follower dropped something - {j: its saved state, f: its throw, t: its token}. Made here and thrown along
@@ -915,12 +1007,6 @@ public sealed class LootSync
     }
 
     // ---- network ----
-
-    private void SendToFollowers(LootKind kind, string json)
-    {
-        foreach (int slot in _followers)
-            Send(kind, json, slot);
-    }
 
     private void Send(LootKind kind, string json, int to)
         => _session.Send(new LootPacket(kind, _place ?? "", JoinCompression.Compress(json)), to);

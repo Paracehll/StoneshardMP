@@ -234,13 +234,39 @@ internal static class ItemLists
         var items = new JsonArray();
         foreach (JsonNode? entry in ids)
         {
+            JsonNode? item = null;
             if (entry is JsonArray already)
-                items.Add(already.DeepClone());
+                item = already.DeepClone();
             else if (entry is JsonValue number && number.TryGetValue(out double id)
-                && DsList.From(id) is { Exists: true } item)
-                items.Add(item.ToJsonNode());
+                && DsList.From(id) is { Exists: true } live)
+                item = live.ToJsonNode();
+            if (item != null)
+                items.Add(NoNulls(item));
         }
         return items;
+    }
+
+    // An item's JSON with the null members of its maps taken out: the game reads JSON's null as a pointer, which can't
+    // be put in a map of ours (a unit's saved callerId, undefined written as null, stopped every caravan update at each
+    // unit in its camp, #73; and a value the game has no JSON for - a NaN, an undefined - is written as null). A list's
+    // elements stay where they are: an item's list is positional, and taking one out would shift the rest.
+    private static JsonNode NoNulls(JsonNode node)
+    {
+        if (node is JsonObject map)
+        {
+            foreach (var (key, value) in map.ToList())
+                if (value is null)
+                    map.Remove(key);
+                else
+                    NoNulls(value);
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (JsonNode? element in array)
+                if (element is not null)
+                    NoNulls(element);
+        }
+        return node;
     }
 
     private static JsonArray ToLocal(JsonArray items)

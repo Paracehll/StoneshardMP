@@ -147,23 +147,31 @@ public sealed class LootSync
         });
         // Picking loot up (o_floor_target's user event 0) copies each item's data map into the inventory's item: one whose
         // map is gone - the game stopped there, "Data structure with index does not exist" in scr_inv_atr, picking up an
-        // arrow (#72) - is taken away instead, before the pickup reaches it.
+        // arrow (#72) - is taken away instead, before the pickup reaches it. And the copy must carry the look (i_index)
+        // the inventory item's alarm reads out of it: without one the alarm takes the item apart and makes it again
+        // (scr_inventory_change_item_same), and the pickup goes on reading the dead item's data - the same error in the
+        // same place. Loot on the ground with no look in its data is given the one it lies there with.
         context.OnCode("gml_Object_o_floor_target_Other_10", before: (target, _) =>
         {
             DropBroken(target);
+            KeepLook(target);
             return false;
         });
     }
 
-    // The loot a pickup will copy (its loot_target, or any on the ground) whose item data map, or a map or list in it,
-    // no longer exists: removed.
-    private void DropBroken(Instance target)
+    // The loot a pickup will copy: its loot_target, or any on the ground (none named).
+    private static IEnumerable<Instance> TargetLoot(Instance target)
     {
         Instance chosen = target.Exists ? Instance.Of(target.Get("loot_target")) : default;
-        IEnumerable<Instance> loot = !chosen.IsNone && chosen.Exists
+        return !chosen.IsNone && chosen.Exists
             ? new[] { chosen }
             : GroundItems.All(includeCulled: false).Select(item => item.Instance);
-        foreach (Instance item in loot.ToList())
+    }
+
+    // The loot a pickup will copy whose item data map, or a map or list in it, no longer exists: removed.
+    private void DropBroken(Instance target)
+    {
+        foreach (Instance item in TargetLoot(target).ToList())
         {
             // (Not a coin - never picked up this way - nor a plant: the game gives the inventory's own data to those.)
             int obj = item.Get("object_index").AsInt;
@@ -178,6 +186,29 @@ public sealed class LootSync
             }
             _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data, or part of it was gone: removed rather than picked up");
             Destroy(item);
+        }
+    }
+
+    // The look (i_index) written into ground loot's data where it has none - see the pickup hook in the constructor.
+    // The item's own look as it lies there is the one its copy would have had; a stackable item's alarm works its own
+    // out from its stack just after reading this key, so there only the key being there matters.
+    private void KeepLook(Instance target)
+    {
+        foreach (Instance item in TargetLoot(target))
+        {
+            // (The same as DropBroken leaves alone: a coin isn't picked up this way, and a plant's data is the
+            // inventory's own. Gone by now: DropBroken may have taken it.)
+            if (!item.Exists)
+                continue;
+            int obj = item.Get("object_index").AsInt;
+            if (obj == (int)GameObjectId.o_coin || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_abstractGrow))
+                continue;
+            if (item.Get("data").AsDsMap is not { Exists: true } data || !data["i_index"].IsUndefined)
+                continue;
+            if (item.Get("i_index") is not { Kind: GmKind.Real } look)
+                continue;
+            Game.CallBuiltin("ds_map_replace", data.Id, "i_index", look);
+            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no look in its item data: written in ({look.AsInt})");
         }
     }
 

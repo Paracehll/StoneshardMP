@@ -20,8 +20,12 @@ namespace StoneshardMP.Features.GroundEffects;
 // Ground effects where players are together - fire, acid, smoke and poison clouds, blood and lava (the game's tile marks:
 // c_tile_mark, saved with a place as scr_locationRoomEntityMarksSaveDataGet keeps them) - follow the area owner's. Wormhole's
 // runes and Seal of Insight's Places of Power are shared the same way: each game's marks are its own, so a follower's copy
-// shows the rune and its player eats the buff off it. The dungeon's summoning circle (the rune that calls golems) too:
-// a follower sees it, and stepping on it there is stepping on it in the owner's game - the owner puts its own out.
+// shows the rune and its player eats the buff off it. The runes the casters put under players' feet (Draining Sigil's and
+// Sign of Darkness's), and the Geomancy marks (Earthquake's and Coals and Embers' tiles, the Blood Archont's lake), are
+// shared the same way: a follower sees them, and standing on a copy there runs the game's own step event - it hurts, as
+// standing on the real one would (a strike that needs a caster borrows one, see LendOwner). The dungeon's summoning
+// circle (the rune that calls golems) too: a follower sees it, and stepping on it there is stepping on it in the owner's
+// game - the owner puts its own out.
 // - The owner sends its list when it changes (and every few seconds); each follower makes it so: what's missing is made,
 //   what the owner hasn't got is taken away, and the rest take the owner's turns left. A follower's copies don't count
 //   down on their own (each turn's tick is undone), so one never ends before the owner's does: it ends when the owner's
@@ -36,13 +40,16 @@ public sealed class GroundEffectSync
 {
     // (Their parents: what's under each is synced too - c_skill_aura_smoke is every cloud, smoke and poison. Wormhole's
     // marks and Seal of Insight's Places of Power are c_tile_mark children as well, so they come along with it. The
-    // dungeon's summoning circle - the rune that calls golems - is one too: it's the owner's, and a player stepping on
-    // it puts it out.)
+    // casters' runes - Draining Sigil's and Sign of Darkness's - are c_tile_mark children too, and so are the Geomancy
+    // marks (Earthquake's and Coals and Embers' tiles) and the Blood Archont's lake. The dungeon's summoning circle -
+    // the rune that calls golems - is one as well: it's the owner's, and a player stepping on it puts it out.)
     private static readonly GameObjectId[] Kinds =
     {
         GameObjectId.o_p_fire, GameObjectId.o_inferno_tile, GameObjectId.o_bone_fire, GameObjectId.o_acidpool,
         GameObjectId.c_skill_aura_smoke, GameObjectId.o_blood_puddle, GameObjectId.o_lava_tile,
         GameObjectId.o_wormhole_mark, GameObjectId.o_seal_of_insight, GameObjectId.o_sign_of_darkness_summoning,
+        GameObjectId.o_vampire_rune, GameObjectId.o_sign_of_darkness,
+        GameObjectId.o_earth_quake_tile, GameObjectId.o_coals_and_embers_tile, GameObjectId.o_bonelake,
     };
     // The circle is the place's own, never a follower's doing: one a follower's game made of itself isn't sent as made.
     private static readonly GameObjectId[] NeverAdded = { GameObjectId.o_sign_of_darkness_summoning };
@@ -108,6 +115,21 @@ public sealed class GroundEffectSync
         context.OnCode("gml_Object_o_sign_of_darkness_summoning_Other_10",
             before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
         context.OnCode("gml_Object_o_sign_of_darkness_summoning_Other_11", before: (self, _) => SteppedOnCopy(self));
+        // The runes a caster puts under players' feet (Draining Sigil's 吸血魔印, Sign of Darkness's 渎圣魔印): their own
+        // turn zeroes their duration when their caster is gone - and the caster's instance never crosses the wire, so
+        // a copy would end itself the first turn it stood. On a follower the turn is skipped: the owner's list carries
+        // the turns left and the ending, and stepping on the copy here runs the game's own step event, which hurts.
+        context.OnCode("gml_Object_o_vampire_rune_Other_10",
+            before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
+        context.OnCode("gml_Object_o_sign_of_darkness_Other_10",
+            before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
+        // Their steps, and the other strikes a caster's absence would stop: the Sign of Darkness's and the coals'
+        // only name the caster (the energy drain, the burn's credit - both nothing on a mark), so a copy stands in
+        // for it and the strike strikes. Earthquake's strike is of the caster's magic - a copy borrows our player,
+        // the only caster with powers here (the mark itself hasn't the variables to read).
+        context.OnCode("gml_Object_o_sign_of_darkness_Other_11", before: (self, _) => LendOwner(self, false));
+        context.OnCode("gml_Object_o_coals_and_embers_tile_Other_11", before: (self, _) => LendOwner(self, false));
+        context.OnCode("gml_Object_o_earth_quake_tile_Other_11", before: (self, _) => LendOwner(self, true));
     }
 
     // Whether this is a copy of the owner's, made by syncing.
@@ -127,6 +149,30 @@ public sealed class GroundEffectSync
             _session.Send(new GroundEffectChangePacket(_ownership.Place!, GroundEffectChangeKind.Removed, StateOf(self)),
                 _ownership.Owner);
         return true;
+    }
+
+    // A copy about to strike what stands on it with no caster behind it (one was never sent over): a caster that
+    // exists is lent, so the strike strikes. What the strike would pay the caster - the Sign's energy, the burn's
+    // credit - is nothing on the mark that stands in, and stays the caster's own game's. True lends our player
+    // instead: the strike reads the caster's powers, which a mark hasn't the variables of - with no player to
+    // lend, the strike is left as it is (it passes when no caster's there).
+    private bool LendOwner(Instance self, bool player)
+    {
+        Instance copy = self.Persist();
+        if (!_copies.Contains(copy))
+            return false;
+        GmValue owner = self.Get("owner");
+        if (owner.Kind == GmKind.Real && Game.CallBuiltin("instance_exists", owner).AsBool)
+            return false;
+        Instance who = copy;
+        if (player)
+        {
+            who = OurPlayer.Instance;
+            if (who.IsNone)
+                return false;
+        }
+        self.Set("owner", who);
+        return false;
     }
 
     /// <summary>Dev tools: a line on where it's got to.</summary>

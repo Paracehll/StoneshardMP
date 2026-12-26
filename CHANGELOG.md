@@ -27,6 +27,32 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a client could enter a different dungeon than the host through the same entrance.** A dungeon's floor seeds
+  and levels live on its world-map tile, and the client took the host's copy of a tile only when it wasn't standing on
+  it - or when it had no dungeon of its own there at all. Standing at the dungeon's door it already had its dungeon map
+  (from the world copy), so the host's later words for that tile - the floor seeds its visits had written - were
+  skipped, and the client's floors were built from its own seed instead: another dungeon under the same door. The
+  standing tile's dungeon is now taken from the copy whenever no floor of it is live (on the surface, at its door);
+  inside, a live floor's dungeon is still left alone, but the per-floor seeds we have none of are taken (SharedWorld).
+- **Fixed: leaving a dungeon could leave its music playing under the area's.** A turn running during the exit's fade
+  (a follower's round turn among them) spends the music controller's stop before the room changes, and its next alarm
+  starts the dungeon's music again; the surface's own room-start update then finds music playing and starts none, so the
+  dungeon's plays on beside a village's own. Once the room change is done, the music controller is asked again with the
+  stop an area change asks for, and its pending area cues are dropped first (JoinManager).
+
+- **Fixed: a loot chest in the wilds opened onto a different roll in every game - host and client each saw their
+  own loot, and both could be carried away.** A wilderness container's first roll reads the tile's containersSeed,
+  which is not the same word in every game (a tile that respawned, or whose seed never travelled to the game
+  standing on it), so the one-roll sync that dungeon chests got - first opener claims its roll from the host,
+  rolls it in their own game, and the host takes the first roll said for it as the one roll, said to everyone -
+  was never applied outside dungeons, and players who opened the same chest while the first opener was elsewhere
+  (or after they had left) rolled beside it. Now the first opener's roll is the one loot everywhere: any first
+  open claims it from the host (a host coming to the place, or first opening it with the roll already taken,
+  makes the taken roll its container's, rather than rolling a second loot), an opener alone in the place but
+  not in the session still says its roll to the host for whoever comes after, and a window opened in the same
+  breath as the claim, still
+  standing exactly as it rolled, takes the taken roll into it in place of its own. No wire change: the claim,
+  grant, roll and taken-roll packets are the ones dungeon chests already used.
 - **Fixed: the caravan's travel left the client behind, with nothing to show it was coming.** The move was taken only
   by players in the exact room the game keeps the caravan's tile under - a field's players stand in the field's own
   room, not that one, so at the camp they were passed over and stayed where they stood. Now whoever is riding along

@@ -374,7 +374,12 @@ public sealed class EffectManager
             echo["sprite_index_lt"] = 9502;
         // (Out of the list first - scr_set_lt removes before it derives - then in again with the new light.)
         DropLight(list, echo);
-        int light = Game.CallBuiltin("sprite_get_index", Draw.SpriteName(sprite) + "_lt", sprite).AsInt;
+        // (The twin by its name, as the game's own name lookups go: asset_get_index - sprite_get_index is not one
+        // this engine has, and a call to a built-in it doesn't throws on every lit echo. None by that name: the
+        // sprite itself is its light, as scr_set_lt gives it.)
+        int light = Gm.AssetGetIndex(Draw.SpriteName(sprite) + "_lt");
+        if (light < 0)
+            light = sprite;
         if (!Draw.SpriteExists(light) || light == 9502)
             return;
         if (echo.Get("sprite_index_lt").AsInt != light)
@@ -394,9 +399,9 @@ public sealed class EffectManager
     // game's own light users are never destroyed by the mod, so nothing else takes their ids out; an echo's must.
     internal static void DropLight(Instance echo)
     {
-        // (Only the lit ones are in the list: SetLight is what puts an echo there, and what gives it
-        // sprite_index_lt. A gone echo's variables read as none, and there's nothing to take out.)
-        if (echo.Get("sprite_index_lt").IsUndefined)
+        // (Asked in the Destroy event, where the game already counts the echo gone and its variables read as
+        // none - so this can't ask whether it was lit. Taking an id out of a list it isn't in finds nothing.)
+        if (echo.Id < 0)
             return;
         GmValue list = LightList();
         if (!list.IsUndefined)

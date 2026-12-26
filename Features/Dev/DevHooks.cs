@@ -26,6 +26,9 @@ public sealed class DevHooks
     public required Action RepairFees { get; init; }
     /// <summary>The debug dump (Ctrl+Shift+D's), written now.</summary>
     public required Action Dump { get; init; }
+    /// <summary>Every player's dropped item on this place's ground destroyed now (what the place was made with,
+    /// or a creature left, stays): how many went.</summary>
+    public required Func<int> ForceCleanDrops { get; init; }
     /// <summary>Whether we're in the shared world (not on the menu, not alone).</summary>
     public required Func<bool> InSharedWorld { get; init; }
 }

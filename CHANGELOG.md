@@ -58,6 +58,35 @@ releases them: the release workflow titles that section with the version, sets i
   the host, so the rebuilt camp could come up without the new altar. The builder now asks the host to count the
   shrine built as it buys it: the host's caravan upgrades list gets it, its word (ShrineStatePacket) goes out to
   everyone, and the camp being rebuilt has the altar (ShrineSync). Protocol 5015, so every player needs this version.
+- **Added: opening the world map reconciles the explored land between the games.** Whoever opens the world map - the
+  map button's, the journal's, a cart ride's cutscene's (MapFogSync watches o_globalmap open, an opening said once) -
+  sends its whole explored map, fog and paper alike, as one packet (MapSyncPacket) for the others to check against:
+  each side puts on the tiles the other has and it lacks, so a gap a dropped moment left - a room loading, a lost
+  packet - is filled the moment either player looks at their map, instead of waiting for someone to join or leave.
+  The host answers with its own whole map to the one who asked: every delta's destination, everyone's exploration put
+  together, so the opener's map is completed with all of it too, and the answer never comes back from a client (its
+  grid a subset of the host's - and an answer answered, round and round). Merging only adds: a tile already uncovered
+  or charted is left be. One packet id is new (110); an older build drops it with a log line and nothing else changes,
+  so a mismatched game keeps playing - without the reconciliation.
+- **Fixed: exploring reached the others' world maps only when someone came or went, not as it happened** (the
+  sharing #46 added). The game uncovers the land as its rooms load: the room's controller - among the room's first
+  instances - uncovers the cell walked into (scr_globalmapFogUpdate from o_controller's create), a moment the player
+  instance isn't there yet (the same moment SharedWorld's tile words met once: TileApply). The sharing waited on
+  that presence: tiles uncovered in it were not collected, what was collected was dropped at the tick while the game
+  wasn't up, and another game's tiles arriving in the same moment were turned away at the door - and a sender sends
+  what it uncovered once, the whole grid going again only when the players in the world change, so what was missed
+  stayed missed: a player walking new land saw it on their own map while the others' stayed covered, until someone
+  joined or left. Now a tile is collected on the shared session and the world's map being there alone (MapFogSync),
+  not the player's presence; what's queued waits for the room's first tick after instead of being dropped in the
+  moment between; and another game's tiles arriving while ours is in that moment are kept and put on the map once it
+  is - the paper map's kept the same way, and a game's own script stopping on a tile no longer takes the rest of the
+  packet with it. Nothing sent between games changed.
+- **Added: the dev tools' "Clean drops" button.** The Tools tab's new button destroys every player's dropped item
+  lying on this place's ground. Which is which is the player item retention's marks (ItemRetention): a player's
+  drop - by any player, its mark riding its data from game to game - is what goes; what the place was made with, or
+  a creature left, is unmarked and stays. The press works from either side: the place's owner's destroys its own and
+  its diff takes the followers' copies with it, a follower's is told to the owner as a pickup, and the owner's world
+  loses them the same (LootSync). Items in the air in a throw are left to land. Nothing sent between games changed.
 - **Fixed: the Brynn officials' workshop fees could leave a quest book stuck at the paid step for good.** "A 'Fee'
   for the Official" (and its ruby and wine siblings) takes the fee with `scr_quest_next_target` - a step's *advance*,
   which only lands where the quest stands where the payer's did. A payment whose shared call never landed (a sleep, a

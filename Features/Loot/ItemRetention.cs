@@ -494,6 +494,50 @@ public sealed class ItemRetention
         return false;
     }
 
+    // ---- the dev tools' hand ----
+
+    // "Clean drops" (the dev tools): every marked thing lying on this place's ground - a player's drop, whoever
+    // dropped it, the mark riding its data from game to game - destroyed now, its watch entry taken out with it.
+    // What the place was made with, or another creature left, is unmarked and stays. (Never one still turning in
+    // the air - a hop onto its tile, or a throw's arc: the game reads it when it lands, and removing it there
+    // crashed it; it goes with the next press once it lies still.) What leaves our world leaves the others' with
+    // it, as any loot that left (LootSync): a follower's press is told to the owner as a pickup, the owner's its
+    // diff. Returns how many went.
+    public int ForceClean()
+    {
+        if (!Gm.InGame)
+            return 0;
+        HashSet<Instance>? carried = null;
+        var cleared = new List<Instance>();
+        var names = new List<string>();
+        foreach (GroundItem item in GroundItems.All())
+        {
+            Instance id = item.Instance;
+            if (id.IsGone)
+                continue;
+            // (The mark read first - cheap, and a marked thing is a player's drop, never one of the place's own
+            // static ones: IsStatic, which wakes a culled one to read it, is asked only of the marked.)
+            if (!item.ModData(_context).Has(MarkKey) || item.IsStatic || item.InFlight)
+                continue;
+            carried ??= Carried();
+            if (carried.Contains(id))
+                continue;
+            cleared.Add(id);
+            if (names.Count < 5)
+                names.Add(item.ObjectName);
+        }
+        if (cleared.Count == 0)
+            return 0;
+        foreach (Instance id in cleared)
+        {
+            _watch.Remove(id);
+            id.Destroy();
+        }
+        _context.Log($"Dropped items cleaned: {cleared.Count} player-dropped item(s)"
+            + (names.Count > 0 ? $": {string.Join(", ", names)}" + (cleared.Count > names.Count ? ", ..." : "") : ""));
+        return cleared.Count;
+    }
+
     // ---- the game's own helpers, as LootSync keeps them ----
 
     // The items in the air in a throw (o_physical_shell carries its item as loot_object).

@@ -3,9 +3,11 @@ using StoneForge;
 namespace StoneshardMP.Features.Players;
 
 // Another player's character on our screen (o_stoneshardmp__player): their look, drawn where and as their game draws
-// them, with their shadow and a name tag. It is a passive child of o_enemy, so it occupies its actual cell and the
+// them, with their shadow. It is a passive child of o_enemy, so it occupies its actual cell and the
 // game recognizes it as a character, without inheriting the training dummy's protection-class interaction.
-// Which player's it is: its mp_slot. What it draws comes from PlayerManager's view of them.
+// Which player's it is: its mp_slot. What it draws comes from PlayerManager's view of them; their name and
+// speech cloud draw on the floating name layer (NameplateLayer), over the buildings a shared depth would put
+// in front of them.
 public sealed class Player : GameObject
 {
     private readonly PlayerManager _manager;

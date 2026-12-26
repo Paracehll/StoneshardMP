@@ -14,16 +14,13 @@ namespace StoneshardMP.Features.Players;
 //   costs where the floor counts turns (scr_allturn, the game's own condition). Their half is theirs to run:
 //   SwapPacket tells them the cell we've just left, and their game puts them on it the same way. Their stand-in here
 //   is nobody's to move - it's drawn from their state (PlayerManager), and walks over as their game moves them.
-//   The game's swap reads the character's live position at the click (interact_id.x / .y) and moves both in one
-//   place; ours is split over the wire, so each half checks the cell it takes is really the other's to give: ours
-//   only onto the stand-in as it stands (the state's word can be behind them), theirs only onto the cell their
-//   stand-in still holds - else the move takes the cell off someone else in the position grid, and the game reads
-//   two onto one cell and stops.
 // - One world turn for the swap, as for any action: ours here (scr_allturn, where the floor counts turns), the
 //   others' from the shared clock. Waiting in a round, the option never shows (InspectInRound leaves only Explore
 //   on the menu).
 public sealed class SwapSync
 {
+    private const string Key = "mp_swap";
+
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly PlayerManager _players;
@@ -45,10 +42,8 @@ public sealed class SwapSync
             int slot = slotValue.AsInt;
             if (CanSwap(slot) is null)
                 return;
-            // (The text at Add time: the menu's own key for the entry is made of the text, so a SetText after
-            // with the mod's own key found nothing, and the menu said the raw key - "mp_swap" - instead.)
-            menu.Add(_context.Localization.Get("swap"), _ => Swap(slot),
-                hover: _context.Localization.Get("swap.hover", NameOf(slot)));
+            menu.Add(Key, _ => Swap(slot), hover: $"Trade places with {NameOf(slot)}");
+            menu.SetText(Key, _context.Localization.Get("Swap Position"));
         });
         session.On<SwapPacket>(Receive);
     }
@@ -57,7 +52,7 @@ public sealed class SwapSync
     private (Instance Me, Cell Mine, Cell Theirs)? CanSwap(int slot)
     {
         Instance me = OurPlayer.Instance;
-        if (me.IsNone || Rooms.IsChanging || _players.RoundActive() || OurPlayer.Place is not { } place)
+        if (me.IsNone || Rooms.IsChanging || OurPlayer.Place is not { } place)
             return null;
         if (_session.Players.FirstOrDefault(p => p.Slot == slot) is not { } them
             || them.State is not { } state || state.Place != place || state.Health <= 0)
@@ -76,29 +71,9 @@ public sealed class SwapSync
         if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || Rooms.IsChanging
             || CanSwap(slot) is not { } swap)
             return;
-        var (me, mine, _) = swap;
-        // (Their stand-in is who we trade places with - the game's own swap trades with the character's
-        // live position, interact_id.x / .y read at the click (o_context_button's case "Swap"), not with
-        // where their last state said they were. They may have moved since the menu opened - their game
-        // walks them on - and the move takes the cell whoever's on it: onto anything but their stand-in
-        // would overwrite that unit in the position grid, and the game reads two onto one cell and stops.
-        // So: only while they stand beside us as drawn, only onto the cell their stand-in holds.)
-        Instance standIn = _players.UnitOf(slot);
-        if (standIn.IsNone || !standIn.Exists)
-        {
-            _context.Log($"{NameOf(slot)} has no stand-in here - swap missed");
-            return;
-        }
-        Cell standCell = Units.CellOf(standIn);
-        Instance holding = Units.At(standCell);
-        if (Units.CellOf(me).DistanceTo(standCell) > 1 || holding.IsNone || !holding.Exists
-            || !holding.Equals(standIn.Persist()))
-        {
-            _context.Log($"{NameOf(slot)} has moved on - swap missed");
-            return;
-        }
+        var (me, mine, theirs) = swap;
         // (The game's o_context_button, case "Swap": onto the cell they're on, then the turn where turns are counted.)
-        Game.CallScript("scr_change_coordinat", me, standCell.Center.X, standCell.Center.Y);
+        Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
         if (Game.Global["floor_counter"].AsInt > 0)
             Game.CallScript("scr_allturn", default);
         _session.Send(new SwapPacket(OurPlayer.Place ?? "", (short)mine.X, (short)mine.Y), slot);
@@ -128,17 +103,6 @@ public sealed class SwapSync
             _context.Log($"{from.Name} swapped places with us - we were busy, and stayed put");
             return;
         }
-        // (The cell they left: ours to take as nobody's on it here, or their stand-in still is - what their game
-        // saw leave. The move takes the cell whoever's on it, and onto anyone else would overwrite them in the
-        // position grid, and the game reads two onto one cell and stops.)
-        Instance left = Units.At(theirs);
-        Instance theirStandIn = _players.UnitOf(from.Slot);
-        if (!left.IsNone && left.Exists
-            && (theirStandIn.IsNone || !left.Equals(theirStandIn.Persist())))
-        {
-            _context.Log($"{from.Name} swapped places with us - someone's on the cell they left, and we stayed put");
-            return;
-        }
         Game.CallScript("scr_change_coordinat", me, theirs.Center.X, theirs.Center.Y);
         _context.Log($"Swapped places with {from.Name}");
     }
@@ -147,6 +111,9 @@ public sealed class SwapSync
     private static bool Idle(Instance me)
         => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
             && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
+
+    // The display text for the swap option on the right-click menu.
+    private static string Label() => "Swap Position";
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? "them";
 }

@@ -8,6 +8,14 @@ using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
 
+// How another player's nameplate shows: the "nameplateEnabled" setting's three choices, in their order.
+public enum NameplateMode 
+{
+    Off,
+    OnHover,
+    Always,
+}
+
 // The other players on our screen: our state sent every other frame and our look when it changes (and to newcomers); each
 // player in the same place as us gets a Player object, made again after a room change, gone when they leave or go
 // elsewhere. Ctrl+Shift+G: the mirror test - our own player copied two cells to the right, for trying it with one game.
@@ -30,7 +38,7 @@ public sealed class PlayerManager
         // The light on their stand-in (an on-unit light effect), and which light it is (PlayerLight).
         public Instance LightEffect;
         public PlayerLight Light;
-        // (Its stand-in's frames since what rarely changes was last put on it, and which stand-in it was - see Step.)
+        // Its frames since the cell was last settled, and which stand-in that was (Step).
         public int Steps;
         public Instance Settled;
     }
@@ -47,34 +55,69 @@ public sealed class PlayerManager
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
-    // (What rarely changes on a player's stand-in - its turns, its fixed values, resistances, light - put right this often,
-    // and for a new stand-in (their health and energy follow each state): every frame, for each player, it cost several milliseconds - their turns alone walked
-    // every unit's place in the turn list - all session long, #38.)
+    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
+    // A stand-in's cell is also settled now and then, for one whose target was occupied before.
     private const int SettleEvery = 30;
+    // (A cell we came in on found under another player: ours to step aside from for this long after arriving -
+    // later, standing together is a swap's or a follow's doing, theirs to manage. But first the player already
+    // there is given this long to be pushed aside for us, as the game pushes an NPC off a tile taken from under
+    // it; and a stand-in made on our cell has us step aside for only this long after it was made.)
+    private const long ArrivedMs = 4000, YieldWaitMs = 1000, HereMs = 1000, PushMs = 4000;
+    // The game's "show loot" bind (global.control_buttons 14, Left Alt by default - scr_control_init).
+    private const int ShowLootBind = 14;
+    // The layer the game draws its own floating name tags on (o_nameplate's Create): over the world, under
+    // its UI stack - the HUD's -12150, a menu's -12500, the black screen's -14000.
+    internal const int NameplateDepth = -11025;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly Func<bool> _showNames;
     private readonly Func<bool> _inSharedWorld;
+    private readonly Func<NameplateMode> _nameplateMode;
+    private readonly Func<double> _nameplateSize;
+    private readonly Func<int> _nameplateColor;
+    private readonly Func<double> _nameplateAlpha;
+    private readonly Func<double> _nameplateOffsetX;
+    private readonly Func<double> _nameplateOffsetY;
     private readonly Player _object;
+    private readonly NameplateLayer _layer;
     // (The game's speech cloud sprite, looked up once.)
     private int _cloud = -1;
     private readonly Dictionary<int, View> _views = new();
     private RemotePlayer? _mirror;
     private int _frame;
     private string _sentLook = "";
-    private string _sentProfile = "";
-    private bool _wasInGame;
+    // The place we're in, and when we came into it (a player found on our arrival cell steps us aside, once).
+    private string? _place;
+    private long _enteredAt;
+    private bool _steppedAsideLog;
+    // The loot key's state this frame (read once, however many stand-ins are drawn), and which frame that was.
+    private int _lootKeyFrame = -1;
+    private bool _lootKeyHeld;
+    // (A newcomer's stand-in made on the cell we're standing on: who, and how long we keep trying to step aside
+    // for them.)
+    private RemotePlayer? _pushedFor;
+    private long _pushUntil;
 
-    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld)
+    public PlayerManager(ModContext context, Session session, Func<bool> showNames, Func<bool> inSharedWorld,
+        Func<NameplateMode> nameplateMode, Func<double> nameplateSize, Func<int> nameplateColor, Func<double> nameplateAlpha,
+        Func<double> nameplateOffsetX, Func<double> nameplateOffsetY)
     {
         _context = context;
         _session = session;
         _showNames = showNames;
         _inSharedWorld = inSharedWorld;
+        _nameplateMode = nameplateMode;
+        _nameplateSize = nameplateSize;
+        _nameplateColor = nameplateColor;
+        _nameplateAlpha = nameplateAlpha;
+        _nameplateOffsetX = nameplateOffsetX;
+        _nameplateOffsetY = nameplateOffsetY;
         _object = new Player(this);
         context.Objects.Add(_object);
+        _layer = new NameplateLayer(this);
+        context.Objects.Add(_layer);
         session.On<StatePacket>( (from, r) =>
         {
             from.State = r.State;
@@ -93,6 +136,9 @@ public sealed class PlayerManager
 
     /// <summary>The object other players' units are (o_stoneshardmp__player; -1 before the game has it).</summary>
     public int ObjectIndex => _object.Index;
+
+    /// <summary>The game name of that object - for hooking its generated events ("gml_Object_...").</summary>
+    public string ObjectName => _object.ObjectName;
 
     /// <summary>What a player (by slot) is talking or trading with here - none if it's not one we know - or null if they
     /// aren't (TalkSync): a speech cloud over them, and over it.</summary>
@@ -138,19 +184,22 @@ public sealed class PlayerManager
             ToggleMirror();
         // (A client not yet in the host's world - making its character - is out of the game to everyone.)
         bool inGame = Gm.InGame && _inSharedWorld();
+        // The floating layer the names and clouds draw on (nothing once the game lacks the object - a
+        // restart's need; the log says so).
+        if (inGame)
+            _layer.Ensure();
         PlayerState? mine = null;
-        // (Nobody to tell - hosting alone: our state isn't read every frame for no one, and our look and resistances go
-        // out at once when someone comes, #38.)
-        if (inGame && _session.Players.Count == 0 && _mirror == null)
-        {
-            _sentLook = _sentProfile = "";
-            _wasInGame = false;
-            Place(null);
-            return;
-        }
         if (inGame)
         {
             mine = OurPlayer.State();
+            // (Come into a place - joined, through a door, across the map: another player already on the cell we
+            // landed on has us step aside, below.)
+            if (mine?.Place != _place)
+            {
+                _place = mine?.Place;
+                _enteredAt = Environment.TickCount64;
+                _steppedAsideLog = false;
+            }
             // (Just in - joined, or a world (re)loaded with other gear: our look goes first, every time, so the others
             // don't draw us where we are now in what we wore before.)
             bool entering = !_wasInGame;
@@ -172,9 +221,8 @@ public sealed class PlayerManager
             }
             if (mine != null && (entering || _frame % 2 == 0))
                 _session.Send(new StatePacket(mine), delivery: DeliveryMethod.Sequenced);
-            // (Read every half second - about thirty values: its equipment and effects change it, rarely.)
-            string profile = entering || _frame % 30 == 0 ? OurPlayer.Profile() : "";
-            if (profile.Length > 0)
+            string profile = OurPlayer.Profile();
+            if (profile.Length > 0 && (_frame % 30 == 0 || profile != _sentProfile))
             {
                 _sentProfile = profile;
                 _session.Send(new ProfilePacket(profile));
@@ -187,11 +235,18 @@ public sealed class PlayerManager
                 _mirror.StateAt = Environment.TickCount64;
             }
         }
-        else if (_wasInGame || _frame % 60 == 0)
-            // Out of the game: the others' copies of us go.
-            _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
+        else
+        {
+            // (Out of the game: coming back is an arrival again.)
+            _place = null;
+            if (_wasInGame || _frame % 60 == 0)
+                // Out of the game: the others' copies of us go.
+                _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
+        }
         _wasInGame = inGame;
         Place(mine);
+        Yield(mine);
+        StepAside(mine);
     }
 
     // Each player in our place has a live Player object; nobody else has one.
@@ -207,30 +262,165 @@ public sealed class PlayerManager
                 _views[player.Slot] = view = new View { Player = player };
             var state = player.State;
             bool here = mine != null && state != null && state.Place == mine.Place && now - player.StateAt < StaleMs;
-            bool exists = !view.Unit.IsNone && view.Unit.Exists;
+            // Off-screen stand-ins can be culled, not gone: Exists is false for those too, and making another then left
+            // the culled one behind. There is one stand-in per player until it has really left the world.
+            bool exists = !view.Unit.IsNone && !view.Unit.IsGone;
             if (here && !exists && _object.Index >= 0)
             {
+                // Clear any duplicate left by an earlier culled stand-in before making its replacement.
+                RemoveProxies(player.Slot);
                 // A dummy unit starts centred in the remote player's occupied cell. Its own x/y then remain the
                 // unit position; VisX/VisY below stay independent, for the player's smooth drawn movement.
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
                 view.Unit["mp_slot"] = player.Slot;
                 view.Placed = false;
+                // (Their stand-in made on the cell we're standing on - they've just come in, and we've been here
+                // longer than a moment: we're the ones pushed aside, below, as the game pushes an NPC off a tile
+                // taken from under it. When we've only just come in ourselves, both of us are new here, and our
+                // own StepAside decides.)
+                if (state.Cell == mine!.Cell && now - _enteredAt > HereMs)
+                {
+                    _pushedFor = player;
+                    _pushUntil = now + PushMs;
+                    _context.Log($"{player.Name} came in on our cell - stepping aside when we can");
+                }
             }
             else if (!here && exists)
             {
                 // Taken out quietly (legacy: scr_mp_unit_remove): out of the grids and the turn list, the effects on it
                 // with it, and no Destroy event. Left in the turn list, the units' turn - held in a round - reads a
                 // unit that's gone, and the game crashes.
-                Units.Remove(view.Unit);
+                RemoveProxies(player.Slot);
                 view.Unit = default;
             }
         }
+    }
+
+    // Another player was on the cell we came into the place on: we step aside onto the free cell nearest ours, as
+    // the game's swap moves a character out of the way (scr_change_coordinat). The player already there is pushed
+    // aside first (Yield, from their game) - this is the fallback for when they can't be moved (mid-walk, mid-menu,
+    // in a round), so it waits a moment for them, and only works just after coming in: later, sharing a cell is a
+    // swap's or a follow's doing, theirs to manage. (The game keeps one unit to a cell in its position grid; two on
+    // one is what it reads wrong - and what crossing a map onto a player looked like before it stopped the game.)
+    private void StepAside(PlayerState? mine)
+    {
+        long sinceArrival = Environment.TickCount64 - _enteredAt;
+        if (mine == null || Rooms.IsChanging || RoundActive() || _frame % 10 != 0
+            || sinceArrival < YieldWaitMs || sinceArrival > ArrivedMs)
+            return;
+        long now = Environment.TickCount64;
+        RemotePlayer? squatter = _session.Players.FirstOrDefault(p => p.State is { } state
+            && now - p.StateAt < StaleMs && state.Place == mine.Place && state.Cell == mine.Cell);
+        if (squatter == null)
+            return;
+        Instance me = OurPlayer.Instance;
+        if (me.IsNone || !Idle(me))
+            return;
+        if (FreeCellAround(mine.Cell, me) is not { } free)
+        {
+            if (!_steppedAsideLog)
+            {
+                _steppedAsideLog = true;
+                _context.Log($"{squatter.Name} is on the cell we came in on, and there's no free cell beside it");
+            }
+            return;
+        }
+        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
+        _steppedAsideLog = true;
+        _context.Log($"Stepped aside to {free} - {squatter.Name} was on the cell we came in on");
+    }
+
+    // Standing still: no path, not moving, on its cell, free to move (Follow's, for our own player here).
+    private static bool Idle(Instance me)
+        => me.Get("path").AsReal <= 0.5 && !me.Get("is_moving").AsBool && !me.Get("lock_movement").AsBool
+            && me.Get("xx").AsReal == me.Get("x").AsReal && me.Get("yy").AsReal == me.Get("y").AsReal;
+
+    // The free cell nearest one, as the game pushes an NPC off a tile taken from under it (scr_unit_push_from_tile:
+    // scr_free_tile_array around the tile, the nearest of them here). Null with none. (Not the game's
+    // scr_mpgridFindNearestFreeCell: that searches only along the line from the player to the cell asked - useless
+    // for the cell we're standing on, a line of one point, "no free cell" whatever was around.)
+    private static Cell? FreeCellAround(Cell cell, Instance me)
+    {
+        var (x, y) = cell.Center;
+        // (All the offsets, not one at random; the push's own call - the defaults alone, no asking after the newgrid:
+        // freshly into a place that grid can still read as blocking every tile around, and the game's own push has
+        // never needed it.)
+        using GmArray? free = Game.CallScript("scr_free_tile_array", default, x, y, 1).AsArray;
+        if (free is { Length: >= 2 })
+        {
+            Cell best = default;
+            int bestDistance = int.MaxValue;
+            for (int i = 0; i + 1 < free.Length; i += 2)
+            {
+                Cell found = cell.Offset(free[i].AsInt / Cell.Size, free[i + 1].AsInt / Cell.Size);
+                int distance = Math.Abs(found.X - cell.X) + Math.Abs(found.Y - cell.Y);
+                if (distance < bestDistance)
+                {
+                    best = found;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+        // (What a move itself needs, then: a cell beside it nothing stands on, and ground to stand on.)
+        Cell? nearest = null;
+        int nearestDistance = int.MaxValue;
+        foreach (Cell aside in cell.Neighbours)
+        {
+            if (aside.X < 0 || aside.Y < 0 || !Units.CanTake(me, aside))
+                continue;
+            if (!Game.CallScript("scr_is_ground", default, aside.Center.X, aside.Center.Y).AsBool)
+                continue;
+            int distance = Math.Abs(aside.X - cell.X) + Math.Abs(aside.Y - cell.Y);
+            if (distance < nearestDistance)
+            {
+                nearest = aside;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    // A newcomer's stand-in was made on the cell we're standing on: we were there first, but the cell is theirs
+    // now - we step aside onto the free cell nearest ours, as the game's swap moves a character out of the way
+    // (scr_change_coordinat). Only while the overlap lasts, only standing still, and never in a round: mid-walk,
+    // mid-menu or mid-turn we're left to finish, and their own StepAside takes the cell instead if we don't move.
+    private void Yield(PlayerState? mine)
+    {
+        RemotePlayer? pushing = _pushedFor;
+        if (mine == null || pushing == null || Environment.TickCount64 > _pushUntil)
+        {
+            _pushedFor = null;
+            _pushUntil = 0;
+            return;
+        }
+        Instance me = OurPlayer.Instance;
+        if (me.IsNone || Rooms.IsChanging || RoundActive() || !Idle(me))
+            return;
+        if (FreeCellAround(mine.Cell, me) is not { } free)
+        {
+            if (!_steppedAsideLog)
+            {
+                _steppedAsideLog = true;
+                _context.Log($"{pushing.Name} came in on the cell we're on, and there's no free cell beside it");
+            }
+            return;
+        }
+        // (One push, said once: the pending of it goes before anything the move or the log could do - the game's own
+        // push pushes once, and a second scr_change_coordinat here would yank us back off whatever walk we'd begun.)
+        _pushedFor = null;
+        Game.CallScript("scr_change_coordinat", me, free.Center.X, free.Center.Y);
+        _context.Log($"Stepped aside to {free} for {pushing.Name}, who came in on our cell");
     }
 
     // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
     // steady walk however the states come - and at once for jumps.
     internal void Step(Instance self)
     {
+        // CombatSync puts Unbreakable back for a stand-in's click events, so clicking it still does nothing; clear it
+        // again for the game's damage lookups, which skip Unbreakable enemies (scr_tile_get_instance).
+        if (self.Get("Unbreakable").AsBool)
+            self["Unbreakable"] = false;
         if (IsSummon(self))
         {
             SummonStep?.Invoke(self);
@@ -239,7 +429,6 @@ public sealed class PlayerManager
         if (ViewOf(self) is not { Player.State: { } state } view)
             return;
         long now = Environment.TickCount64;
-        bool fresh = !ReferenceEquals(state, view.Sampled);
         Instance stand = self.Persist();
         bool settle = ++view.Steps >= SettleEvery || !stand.Equals(view.Settled);
         if (settle)
@@ -247,7 +436,7 @@ public sealed class PlayerManager
             view.Steps = 0;
             view.Settled = stand;
         }
-        if (fresh)
+        if (!ReferenceEquals(state, view.Sampled))
         {
             view.Sampled = state;
             view.Samples.Add((view.Player.StateAt > 0 ? view.Player.StateAt : now, state.X, state.Y));
@@ -264,7 +453,8 @@ public sealed class PlayerManager
         // its own): our player, or an area unit, may be there for a moment - taking it would overwrite that unit in the
         // position grid, and the game crashes on it. It catches up once the cell's free. Snapped there, never walked: a
         // walking unit clears the cell it leaves as it starts, whoever's come onto it since (it's drawn from VisX / VisY).
-        // (Only when it isn't on their cell - or now and then, for a cell it couldn't take before.)
+        // Only across cells, or now and then for one it couldn't take before. An action such as a client's pickup passes
+        // a turn without moving them; needlessly moving the stand-in again read its old cell while that turn was under way.
         if (settle || Units.CellOf(self) != state.Cell)
         {
             if (Units.CanTake(self, state.Cell))
@@ -274,16 +464,6 @@ public sealed class PlayerManager
             else if (OwnsArea())
                 MakeWay(state.Cell);
         }
-        self["depth"] = state.Depth;
-        if (fresh || settle)
-        {
-            self["max_hp"] = ProxyVitalMaximum;
-            self["HP"] = ProxyVital(state.Health, state.MaxHealth);
-            self["max_mp"] = ProxyVitalMaximum;
-            self["MP"] = ProxyVital(state.Energy, state.MaxEnergy);
-        }
-        if (!settle)
-            return;
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).
         Instance me = self.Persist();
@@ -304,6 +484,10 @@ public sealed class PlayerManager
         self["roomEntityIsSavable"] = false;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
+        self["max_hp"] = ProxyVitalMaximum;
+        self["HP"] = ProxyVital(state.Health, state.MaxHealth);
+        self["max_mp"] = ProxyVitalMaximum;
+        self["MP"] = ProxyVital(state.Energy, state.MaxEnergy);
         ApplyProfile(self, view.Player.Profile);
         // The light they carry, lighting what's around them here as it does in their game.
         var wantedLight = view.Player.Party?.Light ?? default;
@@ -315,6 +499,7 @@ public sealed class PlayerManager
                 ? $"{view.Player.Name}'s light here: radius {wantedLight.Radius}, " + (view.LightEffect.Exists
                     ? (Instance.Of(view.LightEffect.Get("light")).Exists ? "lit" : "its light effect made, but no light in it") : "the light effect couldn't be made")
                 : $"{view.Player.Name}'s light here: none");
+        self["depth"] = state.Depth;
     }
 
     // A player's Draw Begin: its sprites built again when their look has changed.
@@ -335,7 +520,9 @@ public sealed class PlayerManager
         view.Sprites = built;
     }
 
-    // A player's Draw: their shadow, their look, a name tag.
+    // A player's Draw: their shadow and their look. Their name and speech cloud draw on the floating name
+    // layer (DrawOverlays) - this draw shares the unit's depth, and a building in front of them would cover
+    // them, while the game's menus and black screen would sit under a Draw End's.
     internal void Draw(Instance self)
     {
         if (IsSummon(self))
@@ -355,20 +542,86 @@ public sealed class PlayerManager
             StoneForge.Draw.SpriteExt(state.ShadowSprite, 0, view.VisX + (state.ShadowX - state.X), view.VisY + (state.ShadowY - state.Y),
                 state.ShadowScaleX, state.ShadowScaleY, 0, Black, state.ShadowAlpha);
         StoneForge.Draw.SpriteExt(sprite, state.Frame, view.VisX, view.VisY, state.ScaleX, state.ScaleY, state.Angle, White, state.Alpha);
-        // Their name over them, in the world's font, with a shadow.
-        if (_showNames())
-            StoneForge.Draw.PlainText(view.VisX, view.VisY - 36, view.Player.Name, Aqua, StoneForge.Draw.AlignCenter, StoneForge.Draw.AlignBottom);
-        // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
-        if (TalkingTo?.Invoke(view.Player.Slot) is { } npc)
+    }
+
+    // The floating layer's Draw (NameplateLayer): every player's name - as the nameplates setting chose - and
+    // their speech cloud. On the game's own floating-name depth (o_nameplate's -11025): over the world's
+    // buildings, which share a stand-in's depth, and under the game's UI stack, whose menus and black screen
+    // would sit under a Draw End's.
+    internal void DrawOverlays()
+    {
+        NameplateMode mode = _nameplateMode();
+        foreach (View view in _views.Values)
         {
-            if (_cloud < 0)
-                _cloud = Gm.AssetGetIndex("s_dialogue_cloud");
-            int frame = (int)(Environment.TickCount64 / 140 % 6);
-            double bob = Math.Round(Math.Sin(Environment.TickCount64 / 300.0) * 1.5);
-            StoneForge.Draw.SpriteExt(_cloud, frame, view.VisX - 7, view.VisY - 50 + bob);
-            if (npc.Exists)
-                StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
+            // (The stand-ins their Draw drew: live, visible, with a built look - a name over an invisible
+            // stand-in would float alone, and a culled one is off screen.)
+            if (view.Unit.IsNone || view.Unit.IsGone
+                || view.Player.State is not { } state || !state.Visible
+                || view.Sprites is not { IsDisposed: false })
+                continue;
+            if (_showNames() && mode != NameplateMode.Off
+                && (mode == NameplateMode.Always
+                    || (mode == NameplateMode.OnHover && (Mouse.Unit.Equals(view.Unit) || LootKeyHeld()))))
+                DrawName(view);
+            DrawCloud(view);
         }
+    }
+
+    // Their name over them, in the world's font. As the game's own scr_drawText: the name scales with the
+    // size setting (half the font, times it), while its bottom stays a fixed 36 over their sprite origin -
+    // anchored to their head, growing upward as it gets bigger. The X and Y offset settings move the name
+    // from that anchor, in pixels (minus to the left / up). Alpha is a draw state, not a colour's top byte:
+    // GameMaker reads only 24 bits of colour, which is why the opacity slider used to do nothing.
+    private void DrawName(View view)
+    {
+        double size = _nameplateSize();
+        int color = _nameplateColor();
+        double alpha = _nameplateAlpha();
+        double offsetX = _nameplateOffsetX();
+        double offsetY = _nameplateOffsetY();
+        double scale = 0.5 * size;
+        double shadow = 2 * scale;
+        int oldHalign = Game.CallBuiltin("draw_get_halign").AsInt, oldValign = Game.CallBuiltin("draw_get_valign").AsInt;
+        double oldAlpha = Game.CallBuiltin("draw_get_alpha").AsReal;
+        int oldColour = Game.CallBuiltin("draw_get_colour").AsInt;
+        Game.CallBuiltin("draw_set_halign", StoneForge.Draw.AlignCenter);
+        Game.CallBuiltin("draw_set_valign", StoneForge.Draw.AlignBottom);
+        Game.CallBuiltin("draw_set_alpha", Math.Clamp(alpha, 0, 1));
+        Game.CallBuiltin("draw_set_colour", Black);
+        Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX + shadow, view.VisY - 36 + offsetY + shadow, view.Player.Name, scale, scale, 0);
+        Game.CallBuiltin("draw_set_colour", color & 0xFFFFFF);
+        Game.CallBuiltin("draw_text_transformed", view.VisX + offsetX, view.VisY - 36 + offsetY, view.Player.Name, scale, scale, 0);
+        Game.CallBuiltin("draw_set_alpha", oldAlpha);
+        Game.CallBuiltin("draw_set_colour", oldColour);
+        Game.CallBuiltin("draw_set_halign", oldHalign);
+        Game.CallBuiltin("draw_set_valign", oldValign);
+    }
+
+    // Talking or trading: the game's speech cloud bobbing over them (over their name), and over their NPC.
+    private void DrawCloud(View view)
+    {
+        if (TalkingTo?.Invoke(view.Player.Slot) is not { } npc)
+            return;
+        if (_cloud < 0)
+            _cloud = Gm.AssetGetIndex("s_dialogue_cloud");
+        int frame = (int)(Environment.TickCount64 / 140 % 6);
+        double bob = Math.Round(Math.Sin(Environment.TickCount64 / 300.0) * 1.5);
+        StoneForge.Draw.SpriteExt(_cloud, frame, view.VisX - 7, view.VisY - 50 + bob);
+        if (npc.Exists)
+            StoneForge.Draw.SpriteExt(_cloud, frame, npc.Get("x").AsReal - 7, npc.Get("bbox_top").AsReal - 2 + bob);
+    }
+
+    // The vanilla show-loot key, read the game's way (scr_check_keyboard_array: its binds, so a rebinding
+    // counts, and text being typed holds it off). Held, it highlights the loot around - and shows every
+    // player's nameplate. Once a frame: a script call per stand-in per draw would be wasteful.
+    private bool LootKeyHeld()
+    {
+        if (_lootKeyFrame != _frame)
+        {
+            _lootKeyFrame = _frame;
+            _lootKeyHeld = Game.CallScript("scr_check_keyboard_array", default, ShowLootBind).AsBool;
+        }
+        return _lootKeyHeld;
     }
 
     // One of our area's units (not a player's stand-in, not our own player) off a cell: onto a free one beside it, nearest
@@ -417,13 +670,33 @@ public sealed class PlayerManager
 
     private void Forget(int slot)
     {
-        if (!_views.Remove(slot, out var view))
+        _views.Remove(slot, out var view);
+        view?.Sprites?.Dispose();
+        if (Game.Running)
+            RemoveProxies(slot);
+    }
+
+    // Every stand-in for a leaving player, including duplicates stranded off screen. Summons use the same object but
+    // belong to SummonSync, which removes them from its own list when their caster leaves.
+    private void RemoveProxies(int slot)
+    {
+        foreach (Instance unit in Instances.All(_object, includeCulled: true))
+        {
+            if (IsSummon(unit) || unit.Get("mp_slot") is not { Kind: GmKind.Real } value || value.AsInt != slot)
+                continue;
+            RemoveProxy(unit);
+        }
+    }
+
+    // Units.Remove ignores a deactivated unit. Bring a culled stand-in back first so it also leaves the grids, turns,
+    // factions and effects, without running the inherited Destroy event. SummonSync uses this for its stand-ins too.
+    internal static void RemoveProxy(Instance unit)
+    {
+        if (unit.IsNone || unit.IsGone)
             return;
-        if (!Game.Running)
-            return;
-        if (!view.Unit.IsNone && view.Unit.Exists)
-            Units.Remove(view.Unit);
-        view.Sprites?.Dispose();
+        if (unit.IsCulled)
+            Game.CallBuiltin("instance_activate_object", unit);
+        Units.Remove(unit);
     }
 
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>

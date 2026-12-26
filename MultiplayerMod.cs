@@ -278,6 +278,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _join = new JoinManager(context, _session, PlayerName, _slots);
         // One world for everyone in it: areas built alike, what's in them shared, the host's weather.
         _world = new WorldSync(context, _session, _join, _ownership);
+        // A dungeon floor's rebuild traced - what each game builds its floors from, and says of as it does
+        // (DungeonTrace; the world sync's own save-sendings are said of in WorldSync and SharedWorld).
+        new DungeonTrace(context);
         // A room change the game refused (another still under way) leaves the next arrival's placement set:
         // watched, and put back before anything spends it.
         _transitGuard = new TransitGuard(context, _session, () => _join.InSharedWorld);

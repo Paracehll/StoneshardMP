@@ -48,6 +48,7 @@ public sealed class DevTools
         _panel = context.UI.Always.Add(new DevPanel(TabNames, Lines, Actions));
         DevLog.Echo = context.Log;
         hooks.Session.On<StatusesClearPacket>((_, _) => WipeStatuses());
+        hooks.Session.On<EnemiesClearPacket>((_, _) => WipeEnemies());
         context.DrawGui += () =>
         {
             if (_panel.Visible)
@@ -120,6 +121,8 @@ public sealed class DevTools
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
                 actions.Add(new("Pass a turn", () => { Turns.PassWorld(); DevLog.Add("Passed a world turn"); }, "One idle world turn, as a walked tile gives"));
                 actions.Add(new("Clear statuses", ClearStatuses, "Take every status effect off every player, in every game (a wipe of the whole session)"));
+                actions.Add(new("Clear enemies", ClearEnemies,
+                    "Remove every enemy on this floor, in every game (a wipe of the whole session) - players' stand-ins and summons stay"));
                 actions.Add(new("Clean drops", CleanDrops,
                     "Destroy every player's dropped item on this place's ground - what the place was made with, and what creatures left, stays (a follower's press reaches the owner's world too)"));
                 foreach (var player in _hooks.Session.Players.OrderBy(p => p.Slot))
@@ -275,6 +278,7 @@ public sealed class DevTools
         new("Teleport here: to the cell under the mouse. To <name>: next to that player, same place.", Text),
         new("Pass a turn: one idle world turn.", Text),
         new("Clean drops: every player's dropped item on this place's ground destroyed; the place's own, and what creatures left, stay.", Text),
+        new("Clear enemies: every enemy on this floor removed, in every game (stand-ins and summons stay).", Text),
         new("", Text),
         new("Hotkeys: Ctrl+Shift+M this window, Ctrl+Shift+D the dump, Ctrl+Shift+P StoneForge's profiler.", Dim),
     };
@@ -327,6 +331,33 @@ public sealed class DevTools
         foreach (RemotePlayer player in _hooks.Session.Players)
             Wipe(_hooks.Players.UnitOf(player.Slot));
         DevLog.Add($"Statuses cleared: {effects} effect(s) off {players} player unit(s)");
+    }
+
+    // Every enemy on this floor, in every game: sent to everyone, each game takes its own's out - the owner's
+    // roster then has none of them, and its diffs take the followers' bound copies with it; the followers'
+    // unbound ones (their own game's spawner's, hatched ones) go with the press. Players' stand-ins and
+    // summons are not the floor's foes and stay. What the owner's press removes goes from every game, as
+    // Clear statuses' does.
+    private void ClearEnemies()
+    {
+        _hooks.Session.Send(new EnemiesClearPacket());
+        WipeEnemies();
+    }
+
+    // The wipe itself, ours to run and the others' on the packet: every o_enemy gone, said once.
+    private void WipeEnemies()
+    {
+        if (!Gm.InGame)
+            return;
+        int removed = 0;
+        foreach (Instance enemy in Instances.All(GameObjectId.o_enemy, includeCulled: true))
+        {
+            if (!enemy.Exists || !enemy.Get("mp_slot").IsUndefined || !enemy.Get("mp_summon").IsUndefined)
+                continue;
+            removed++;
+            enemy.Destroy();
+        }
+        DevLog.Add($"Enemies cleared: {removed} removed from this floor");
     }
 
     // Every marked - player's dropped - thing on this place's ground destroyed (ItemRetention's marks say which is

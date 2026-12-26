@@ -38,6 +38,15 @@ releases them: the release workflow titles that section with the version, sets i
   host has answered, and made as it does the moment the word comes, the trade window still open on that tab. And
   under the mutex lock the storage stays shut there too while another player looks in it, as the camp's storage's
   press does. Nothing sent between games changed.
+- **Added: a trace of a dungeon floor's rebuild, for the log (DungeonTrace).** A floor a party cleared coming
+  back with foes is a question of which state each game built its floor from, so the game now says, to its own
+  bridge log: the rebuild gate's answer for every dungeon floor (flag 1 - whether its enemies spawn afresh -
+  together with what the game's saved state for that floor holds: none, or its flags and whether it has
+  entities), the enemy spawner running, a floor's flag 1 being set or unset or every flag cleared, and - in
+  the world sync - what each game saves as it leaves a floor (sent, left to the owner's as a follower, or
+  nothing to send) and what it drops of another's state while it's still standing in that floor. Each game
+  says its own; the party's bridge logs read together show where the states diverged. Pure watching - every
+  call runs on as the game made it, and nothing sent between games changed.
 - **Ground loot's packets are built off the game's thread now.** Where players share a place, its owner sends the
   others snapshots of, and changes to, the ground loot: building each one's JSON, compressing it and encoding the
   packet used to take the game's thread every few frames. A worker thread does that building now - "Build loot
@@ -104,6 +113,11 @@ releases them: the release workflow titles that section with the version, sets i
   a creature left, is unmarked and stays. The press works from either side: the place's owner's destroys its own and
   its diff takes the followers' copies with it, a follower's is told to the owner as a pickup, and the owner's world
   loses them the same (LootSync). Items in the air in a throw are left to land. Nothing sent between games changed.
+- **Added: the dev tools' "Clear enemies" button.** The Tools tab's new button removes every enemy on this floor,
+  in every game: sent to everyone, each game takes its own's out - the owner's roster then has none of them, and
+  its diffs take the followers' bound copies with it; the followers' unbound ones (their own game's spawner's,
+  hatched ones) go with the press. Players' stand-ins and summons are not the floor's foes and stay. One packet id
+  is new (112); an older build drops it with a log line and nothing else changes.
 - **Added: the host's "POI update time" rule ("[S] POI update time", in days, on the settings page under
   "NPC simulation").** How long places take to respawn, as one word for the session: -1 (the default) leaves
   the game's own tables - a settlement 3 hours, a random encounter or the wild 7 to 14 days, a point of

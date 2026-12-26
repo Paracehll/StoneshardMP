@@ -11,6 +11,9 @@ using StoneshardMP.Net.Packets;
 // The game scripts the shared world replaces or skips (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_globaltile_seed_validate))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnBase))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnGrow))]
+[assembly: HookScript(nameof(Scripts.scr_locationTriggerRespawnContainers))]
 [assembly: HookScript(nameof(Scripts.scr_bed_get_state))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_dungeon_set_map))]
@@ -33,8 +36,11 @@ namespace StoneshardMP.Features.World;
 //   dead, taken, opened - goes to the others, who keep it as their own save of that location (SharedWorld.LocationStore). A
 //   game following the place's owner as it leaves (AreaOwnership) doesn't: the owner's copy is the real one, and the owner
 //   sends it when it leaves. The last one out sends theirs - whoever owned it at the end: an owner that left first
-//   handed the place over (its units, released, are run by who stayed), so what they did after counts. A world-map tile
-//   goes out too
+//   handed the place over (its units, released, are run by who stayed), so what they did after counts. A place
+//   respawned as one of us enters it (the timestamps it was left with ran out - scr_locationTriggerRespawnBase/Grow/
+//   Containers) sends its saved state as it is then - the flags the respawn reset, which decide what spawns afresh
+//   on a visit, among them - so a place respawned while its respawner stands in it is as respawned to the others
+//   too, and not as it was till they left it (Respawned). A world-map tile goes out too
 //   (SharedWorld.TileApply) when its seeds are set, when one of its dungeon's values is (its floor seeds, saved floor graphs,
 //   boss, open, cage, mob levels, contract...), and when a location on it is
 //   saved - leaving a dungeon floor, its graph is saved into the dungeon's maps in place.
@@ -54,6 +60,11 @@ public sealed class WorldSync
 
     // (What a tile's dungeon can be - the types scr_dungeonGetParameters builds a room pool for.)
     private static readonly string[] DungeonTypes = { "Crypt", "Cave", "Church", "Catacombs", "Bastion" };
+
+    // A dungeon modification's curse on the player, by its object's name: the catacombs' Blood Hex and the
+    // crypt's miasma, maddening whispers and blasphemous ritual. Made only at a dungeon floor's making, while
+    // its boss lives - nowhere else (OffDungeonCurse).
+    private static readonly string[] DungeonCurses = { "o_db_fever", "o_db_miasma", "o_db_whispers", "o_db_ritual" };
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -76,6 +87,11 @@ public sealed class WorldSync
     // be read and be re-sent here forever.
     private readonly Dictionary<string, string> _sentTiles = new();
     private bool _wasInWorld;
+    // Frames on the room we're in (a new one starts it over), the checks in a row that found the boss's floor
+    // without its boss while a dungeon modification's curse stood on us (CurseTick), and whether that check has
+    // said what it saw here.
+    private int _roomFrames, _bosslessChecks;
+    private bool _bossCheckSaid;
     // Whether we're following the owner of our place (as of the last frame we were in it): leaving it, our copy isn't sent.
     private bool _following;
     private int _frame;
@@ -216,8 +232,36 @@ public sealed class WorldSync
             SharedWorld.DungeonRetry();
             return false;
         });
+        // A dungeon modification's curse on us (DungeonCurses): made turn-less at a floor's making while the
+        // boss lives, and taken off by the game itself as the dungeon is left - its room-end event destroys it
+        // when the floor counter stands at 0, the surface. In a shared world the counter can stand at -1 by
+        // then (a refused exit spends the stairs' decrement all the same - TransitGuard's case - and the next
+        // click spends another; a load hands -1 on, as at the door above): the game's `== 0` misses, and a
+        // turn-less curse rides out of the dungeon with us for good. So on the surface - no dungeon controller
+        // standing, no floor counted - what's of the four is still on us comes off at every room entered
+        // (OffDungeonCurse): the boss room's exit, and a curse a save kept from before it.
+        Rooms.OnEntered(context, _ =>
+        {
+            // (A new room: the bossless check below starts over on it.)
+            _roomFrames = _bosslessChecks = 0;
+            _bossCheckSaid = false;
+            if (!_join.InSharedWorld || WorldMap.Floor > 0 || Gm.InstanceExists(GameObjectId.o_dungeon_controller))
+                return;
+            OffDungeonCurse();
+        });
         // A location saved as we leave it: to the others, if we were running it.
         Locations.OnSaved(context, LocationSaved);
+        // A place respawned (scr_locationTriggerRespawnBase/Grow/Containers - we entered it once the timestamps
+        // it was left with ran out, or a tile's reset or a situation ran it): the reset goes to this game's own
+        // saved state - its presets' flags in locationsRoomsDataMap - and location state only goes out as a place
+        // is left (LocationSaved above), so to the others the place stays as it was before the respawn: their
+        // spawners still marked spent, and a visit there finds it as it was, not as it respawned - till whoever
+        // respawned it leaves it, or a re-join's full copy (ClientTick) sets it right. So the respawn sends what
+        // this game has of the place now (Respawned): the flags just reset, the entities as they were when it was
+        // last left - what the host's copy would send (CopyList), only at the respawn's own moment.
+        Scripts.scr_locationTriggerRespawnBase.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
+        Scripts.scr_locationTriggerRespawnGrow.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
+        Scripts.scr_locationTriggerRespawnContainers.After(context, call => Respawned(Arg(call, 0), Arg(call, 1)));
         // A client in the host's world takes its weather instead of rolling its own.
         Scripts.scr_weatherEveryHourUpdate.Before(context, call => _join.ClientInWorld);
         Scripts.scr_weatherEveryMinuteUpdate.Before(context, call => _join.ClientInWorld);
@@ -233,8 +277,94 @@ public sealed class WorldSync
         _copyQueue.Clear();
         _copyTo = -1;
         _wasInWorld = false;
+        _roomFrames = _bosslessChecks = 0;
+        _bossCheckSaid = false;
         _following = false;
         _weatherSent = "";
+    }
+
+    // Off of our player: a dungeon modification's curse (DungeonCurses) still standing after the dungeon was
+    // left for the surface - the game's own room-end taking missed it (above). Destroyed with its own Destroy
+    // event, as the game's destruction does (off the buffs list, its stat changes undone). None of the four is
+    // made anywhere but a dungeon floor, so none standing here is wanted. A negative floor counter - the miss's
+    // reason - is set to the surface's 0 with it, as at the door and the generation above.
+    private void OffDungeonCurse()
+    {
+        Instance player = OurPlayer.Instance;
+        if (!player.IsNone && player.Exists)
+        {
+            foreach (var effect in UnitEffects.On(player).ToList())
+            {
+                if (!effect.Instance.Exists || !DungeonCurses.Contains(effect.Name))
+                    continue;
+                string name = effect.Name;
+                effect.Instance.Destroy();
+                _context.Log($"Out of a dungeon: {name} was still on us - taken off (the game's room-end taking missed it)");
+            }
+        }
+        int floor = WorldMap.Floor;
+        if (floor < 0)
+        {
+            Game.Global["floor_counter"] = 0;
+            _context.Log($"Out of a dungeon: the floor counter stood at {floor} - no floor is negative: corrected to 0");
+        }
+    }
+
+    // Whether one of the four dungeon curses (DungeonCurses) is on our player.
+    private static bool Cursed(Instance player)
+        => !player.IsNone && player.Exists
+            && UnitEffects.On(player).Any(effect => DungeonCurses.Contains(effect.Name));
+
+    // Whether the boss is somewhere in this room - off screen too (a culled instance is still there).
+    private static bool BossHere()
+        => Instances.All(GameObjectId.o_enemy, true).Any(unit => unit.Get("isMiniboss").AsBool);
+
+    // How many bosses are in this room - off screen too (a culled instance is still there).
+    private static int BossesHere()
+        => Instances.All(GameObjectId.o_enemy, true).Count(unit => unit.Get("isMiniboss").AsBool);
+
+    // A dungeon's boss killed before this version knew it: the flag (boss_alive) can stand true in a game that
+    // never took the boss's last word (inside a live floor the tile's dungeon copy is left alone - TileApply;
+    // and a stale word of another game can put it back), so entering again set the dungeon modification's
+    // curse anew with no boss left to lift it. The boss is on the deepest floor (its exit there is the Boss room
+    // - o_dungeon_controller's user event 25): on it, a curse on us with no boss anywhere in the room, five
+    // checks in a row (half a second each), is that state - the flag is corrected (the game's setter) and the
+    // curse taken off. The five in a row let the floor's units all be there first (a follower's copies bound
+    // from the owner's roster among them). One line says what the first check saw, so a report's log tells
+    // which part kept it from going (the floor, the flag, the boss, the curse).
+    private void CurseTick()
+    {
+        if (!_join.InSharedWorld || !Gm.InGame)
+            return;
+        if (++_roomFrames % 30 != 0)
+            return;
+        Instance player = OurPlayer.Instance;
+        if (WorldMap.PlayerCell?.Dungeon is not { } dungeon || !Gm.InstanceExists(GameObjectId.o_dungeon_controller)
+            || !Cursed(player))
+        {
+            _bosslessChecks = 0;
+            return;
+        }
+        // (The floor in hand: the counter's, or the first when it reads none - scr_dungeonGetCurrentFloorNumber.)
+        int floors = dungeon["dungeon_amountFloors"].AsInt;
+        int floor = Math.Max(1, WorldMap.Floor);
+        int bosses = BossesHere();
+        if (!_bossCheckSaid)
+        {
+            _bossCheckSaid = true;
+            _context.Log($"Dungeon boss check: floor {floor}/{floors} at {WorldMap.PlayerCell?.Tag}, boss_alive {dungeon["boss_alive"].AsBool}, miniboss(es) {bosses}, a dungeon curse on us");
+        }
+        if (!dungeon["boss_alive"].AsBool || floors <= 0 || floor != floors || bosses > 0)
+        {
+            _bosslessChecks = 0;
+            return;
+        }
+        if (++_bosslessChecks < 5)
+            return;
+        _bosslessChecks = 0;
+        Game.CallScript("scr_globaltile_dungeon_set", default, "boss_alive", false);
+        _context.Log("No boss on the boss floor and a dungeon curse on us: the boss was killed before the flag was known - boss_alive set false, the curse taken off");
+        OffDungeonCurse();
     }
 
     // Whether we share our world: the host in a world with players, a client in the host's.
@@ -260,6 +390,7 @@ public sealed class WorldSync
         // sends, so a dungeon entered this frame builds from the word it was sent.)
         if (Gm.InGame)
             FlushPendingTiles();
+        CurseTick();
         if (!sharing)
         {
             _changedTiles.Clear();
@@ -328,15 +459,56 @@ public sealed class WorldSync
     {
         if (!Sharing)
             return;
+        // (A dungeon floor's save said of as it's left - what goes out, what's left to the owner's, what has
+        // nothing to send: a floor a party cleared coming back with foes is a question of whose state the
+        // rebuild reads, and these are the words that go out. DungeonTrace watches the reading.)
+        bool traced = saved.Room.AsString.StartsWith("r_dungeon", StringComparison.Ordinal);
+        string what = $"{saved.Location} / {saved.Room.AsString} / {saved.Tag.AsString}";
         // A game following the place's owner leaves the owner's copy as the real one.
         if (_following)
+        {
+            if (traced)
+                _context.Log($"Location {what}: left as a follower - our save of it (flags {(int)saved.Flags}, {(saved.HasSaveData ? "entities saved" : "no entities")}) left to the owner's, not sent");
             return;
+        }
         string state = saved.Export() is { EntitiesJson: not null } export ? SharedWorld.Portable(export).ToJson() : "";
         if (state.Length > 0)
+        {
+            if (traced)
+                _context.Log($"Location {what}: left with flags {(int)saved.Flags}, entities saved - sent");
             Send(WorldData.Location, state);
+        }
+        else if (traced)
+            _context.Log($"Location {what}: left with flags {(int)saved.Flags}, no entities saved - nothing sent");
         // Its tile too: leaving a dungeon floor, the floor's graph is saved in the dungeon's maps, filled in place
         // (no setter to hook).
         QueueTile(GmValue.Undefined, GmValue.Undefined);
+    }
+
+    // A place respawned (the world-map cell its tile stands on): its saved state as it is now - the flags the
+    // respawn reset, the entities as they were when it was last left - to the others (as LocationSaved sends a
+    // place being left), so their next visit there loads it as respawned and not as it was. Every room and preset
+    // of the place the game has saved state for (the respawn's flags go over all of them - scr_locationFlagSet);
+    // a preset with no entities to say exports nothing (as LocationSaved's does not). Nothing when we're not
+    // sharing, when the news being applied ran the respawn (ApplyingNews - the game whose word ran a situation
+    // says its own), or when this game has no saved state of the place at all (a first visit builds it fresh
+    // here, and the others' word of it is left as it is). A follower's respawn goes out too: the reset flags are
+    // the world's news whoever's hand ran them (the owner's leave-save overwrites it after, as anywhere).
+    private void Respawned(GmValue x, GmValue y)
+    {
+        if (!Sharing || SharedWorld.ApplyingNews || x.Kind != GmKind.Real || y.Kind != GmKind.Real)
+            return;
+        string tag = Locations.TagAt((int)x.AsReal, (int)y.AsReal);
+        if (Locations.Get(tag) is not { } location)
+            return;
+        foreach (GmValue room in location.Rooms)
+            if (location.Room(room) is { } r)
+                foreach (GmValue preset in r.Presets)
+                {
+                    string state = SharedWorld.LocationExport(tag, room, preset);
+                    if (state.Length > 0)
+                        Send(WorldData.Location, state);
+                }
     }
 
     // ---- the host's copy for a newcomer ----

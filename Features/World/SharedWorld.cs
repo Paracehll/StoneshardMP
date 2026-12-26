@@ -137,9 +137,13 @@ internal static class SharedWorld
         if (LocationState.FromJson(json) is not { } state)
             return "unreadable location";
         string what = $"{state.Location} / {state.Room} / {state.Preset}";
-        // We're standing in it: our live copy is the current one.
+        // We're standing in it: our live copy is the current one. (A dungeon floor's refusal said of - the
+        // state that arrives for a floor we're still in is dropped here, and a floor that comes back wrong
+        // is a question of states like this one.)
         if (Locations.Here is var (location, room) && location == state.Location && room.AsString == state.Room.AsString)
-            return "";
+            return state.Room.AsString.StartsWith("r_dungeon", StringComparison.Ordinal)
+                ? $"location {what}: we're still in it - ours kept, theirs dropped"
+                : "";
         // (Its containers' and corpses' items kept as items, never as this game's numbers for them: ItemLists.) The state
         // is kept as the JSON text the game decodes when the room loads - and the game's decoder makes each item array a
         // list of its own, marked, while a bare number stays a number. Ours would mean nothing there: another game's
@@ -291,6 +295,14 @@ internal static class SharedWorld
         bool haveDungeon = tile.Dungeon is { } own && own["dungeon_type"].Kind == GmKind.String;
         if (standing && haveDungeon && WorldMap.Floor > 0)
         {
+            // The boss's word is taken even here. Killed while we're inside, it is gone from the floor we stand
+            // on and every floor after - and its word dropped here is never said again (the writer marks it
+            // sent), so leaving and coming back read the old one and set the dungeon modification's curse
+            // (Blood Hex, miasma...) anew. Only ever taken to false: a boss can't come back while its floor is
+            // live (a dungeon reset, on the surface, says true again with its whole dungeon). The write is the
+            // game's own setter under the applying mark - nothing of it goes back out.
+            if (dungeon["boss_alive"] is { } aliveWord && GmValue.FromJsonNode(aliveWord) is { } alive && !alive.AsBool)
+                tile.SetDungeonValue("boss_alive", false);
             TakeMissingFloorSeeds(tile, dungeon);
             return true;
         }

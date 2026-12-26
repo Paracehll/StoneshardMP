@@ -640,6 +640,13 @@ public sealed class AreaUnits
             && !SummonSync.IsOurs(unit) && !IsCampPerson(ObjectOf(unit))).ToList())
         {
             removed.Add(Gm.ObjectGetName(ObjectOf(gone)));
+            // Its effects go first, their Destroy events run while it and its skills are still alive - the game's own
+            // order for a death (o_enemy's Destroy: its buffs taken, then its passive skills). One of them - the
+            // darkness a torch-bearer fights by - puts the torch away as it goes, and that changes the enemy's skill
+            // sets, is_open set on its passive skills' instances. Those were already gone by then (taken at once,
+            // below) and the game died setting one ("Variable set failed is_open - read only variable?", a client's
+            // kill of a torch-bearing dark one). Units.Remove takes the effects the same way, but after the skills.
+            UnitEffects.RemoveAll(gone);
             // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
             // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
             // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL

@@ -21,7 +21,8 @@ namespace StoneshardMP.Features.Clock;
 // - and a join or a leave of the party is such a change, by the share, never the whole rule over what's on.
 // Only the long ones: a status of under 60 turns - the fight's stances, stuns, bleeds and poisons - is as the game
 // has it, and anything that damages by the turn is too (its ticks aren't for stretching), whatever its length -
-// and the caravan's settling cooldown is (its turns are the price of the trip in days, the game's own word).
+// and the caravan's settling cooldown is (its turns are the price of the trip in days, the game's own word), and
+// so is a drug's withdrawal reaction (the Aftermath it leaves, its turns the drug's price, the game's own word).
 // A save's effects come back with the turns they were saved with - the rule's word of that time in them (is_load at
 // their making). That word is recorded in the character data (so it goes wherever the character does: our saves, a
 // client's character kept by the host, a checkpoint), and a load rescales what came by the share between it and the
@@ -59,6 +60,9 @@ public sealed class StatusLength
     private static int _bleed = -2, _fire = -2, _poison = -2, _acid = -2;
     // The caravan's settling cooldown (and its kind's own), by its object: never the rule's to stretch.
     private static int _caravanCd = -2;
+    // The withdrawal reactions - the Aftermath each drug leaves when its turns run out (al'qud's, hornet honey's,
+    // nikkaf's, paregoric's, the bad trip's) - by their objects: never the rule's to stretch.
+    private static int _afterAlqud = -2, _afterHoney = -2, _afterNikkaf = -2, _afterParegoric = -2, _afterHungover = -2;
     // (While held, the hooks stand down: the durations the mod puts on from the others' games are those games'
     // word already, the rule's work done where they were made. Held only across a call.)
     private static int _held;
@@ -277,9 +281,26 @@ public sealed class StatusLength
         return IsKindOf(_caravanCd, obj);
     }
 
-    // What the rule leaves as the game made it, whatever its length: the ones that damage by the turn, and the
-    // caravan's settling cooldown.
-    private static bool StaysAsMade(int obj) => DamagesByTurns(obj) || IsCaravanCooldown(obj);
+    // Whether an effect is a drug's withdrawal reaction - the Aftermath it leaves when its turns run out (al'qud's,
+    // hornet honey's, nikkaf's, paregoric's, the bad trip's - o_db_drug_hungover), each by its object: its turns the
+    // game's own word for what the drug costs when it comes down, never the rule's to stretch.
+    private static bool IsDrugWithdrawal(int obj)
+    {
+        if (_afterAlqud == -2)
+        {
+            _afterAlqud = Gm.AssetGetIndex("o_db_drug_alqud");
+            _afterHoney = Gm.AssetGetIndex("o_db_drug_honey");
+            _afterNikkaf = Gm.AssetGetIndex("o_db_drug_nikkaf");
+            _afterParegoric = Gm.AssetGetIndex("o_db_drug_paregoric");
+            _afterHungover = Gm.AssetGetIndex("o_db_drug_hungover");
+        }
+        return obj == _afterAlqud || obj == _afterHoney || obj == _afterNikkaf
+            || obj == _afterParegoric || obj == _afterHungover;
+    }
+
+    // What the rule leaves as the game made it, whatever its length: the ones that damage by the turn, the caravan's
+    // settling cooldown, and a drug's withdrawal reaction.
+    private static bool StaysAsMade(int obj) => DamagesByTurns(obj) || IsCaravanCooldown(obj) || IsDrugWithdrawal(obj);
 
     // The hold across one stretch of code, nested-safe: the last one out lifts it.
     private sealed class HoldScope : IDisposable

@@ -199,7 +199,7 @@
   "turnTimeout": "Turn timeout",
   "turnTimeout.tooltip": "How many seconds a player in a shared round may take before they are skipped: whoever hasn't acted within this long since the last player acted is skipped, so nobody holds a round up for good. -1 never skips anyone - the round waits however long the player takes.",
   "dayLength.tooltip": "How many turns a day takes, over the game's own 2880: at 2 a move is 15 seconds of the world's time instead of 30, and the day lasts twice as many moves. Changed in play, the clock carries on from where it is.",
-  "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - and anything that damages by the turn stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share.",
+  "statusLength.tooltip": "How many turns the long-lasting status effects take, over their own - food, prayers, drugs, medicines, trainings, the sleep's vigor, the artifacts' effects: at 2, a blessing that lasts 1440 turns lasts 2880. The fight's own - stances, stuns, bleedings, poisonings - anything that damages by the turn, and a drug's withdrawal reaction, stay as the game has them. Changed in play, the ones already on are stretched or shrunk by the same share.",
   "turns.youDots": "A status effect burns your turns",
   "turns.dots": "{0}'s turns are burned by a status effect",
   "MP": "Multiplayer",

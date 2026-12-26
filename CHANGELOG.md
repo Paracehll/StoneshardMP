@@ -39,6 +39,25 @@ releases them: the release workflow titles that section with the version, sets i
   it stands is the one it goes by (ItemRetention). No protocol change: the drop turn rides the item's own
   data, which the loot sync already carries, and every game re-stamps by the host's rule where it runs the
   place.
+- **Fixed: leaving a Blood Hex dungeon kept the curse on.** A dungeon modification's curse (the catacombs' Blood
+  Hex - o_db_fever - the crypt's miasma, maddening whispers and blasphemous ritual with it) is turn-less: the game
+  makes it as a floor is made while the boss lives and takes it off itself as the dungeon is left - its room-end
+  event destroys it when the floor counter stands at 0, the surface. In a shared world the counter can stand at
+  -1 by then (a refused exit spends the stairs' decrement all the same - the case TransitGuard guards - and the
+  next click spends another; a load hands -1 on), and the game's `== 0` misses: the curse rode out of the dungeon
+  with us for good, its bleeding chance and penalties with it, boss or no boss. On the surface - no dungeon
+  controller standing, no floor counted - what of the four is still on our character now comes off with its own
+  Destroy at every room entered, and a negative counter is corrected to 0 (WorldSync, on Rooms.OnEntered):
+  the boss room's exit, and a curse a save kept from before it. And a cleared dungeon stays cleared: the boss's
+  word (boss_alive) was dropped when it arrived while we were inside - a live floor's dungeon is left alone -
+  and never said again, so leaving and coming back read the old one and set the curse anew; it is now taken even
+  inside (only ever to false - a boss can't come back while its floor is live; SharedWorld.TileApply). And a boss
+  killed before this version knew it: on the boss's own floor (the deepest), a curse on us with no boss anywhere
+  in the room for five checks in a row corrects the flag and takes the curse off (WorldSync.CurseTick) - the
+  flag could stand true in a game that never took the boss's last word (or that a stale word of another game put
+  it back on), and entering again set the curse anew with no boss left to lift it. A broken floor counter reads
+  as the first floor there (the game's own scr_dungeonGetCurrentFloorNumber), and one line says what the check
+  saw at each floor entered. Nothing sent between games changed.
 - **Fixed: moving a thing within a client's inventory could leave the cells it had stood in reading as occupied -
   empty on screen, nothing put in, moved or taken from them.** Wherever the game moves a thing by its own hand (the
   pickup, a quick-shift, the sort), it works the measure its sprite stands at out again first and gives the cells up

@@ -27,6 +27,58 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: wild animals wandered into the caravan camp, and the camp stood empty in a client's game.** The camp is
+  built where the caravan is: the tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves
+  the wild animals out of the tile the caravan is on, and puts the camp there (o_caravanLoader). That place is the
+  host's alone - only the host moves the caravan - but a client's word of it was taken as the host's: a client is told
+  where the caravan is, and the caravan has moved since it was told, so its word is stale at best. Taken, the host's
+  camp would be built where the caravan isn't - the wild animals with it, and the camp's people nowhere - and the word
+  would go on to the others, the caravan losing its place for good. The host keeps its own place now, whatever a
+  client's state says of it, and the place is never taken away by a state that hasn't it: a client that never learned
+  it, or a state that lost it, left the camp built nowhere. A client is told where the caravan is, and the tile the
+  caravan came to is built again there - the camp with it - as the host's own game does when the caravan moves
+  (scr_caravanPositionSet): a client that had been there already had the tile as it was without the caravan.
+- **Fixed: the camp could be built without its people.** The caravan keeps its followers in a list of its own, and the
+  game's global points at it: the camp is built from that list, so a follower just recruited is there to talk to. A
+  state taken in could make that list anew - where ours had none - and the game's global would keep pointing at the old
+  one: the camp built from a list that isn't the caravan's, with no one in it. The globals that point into the
+  caravan's state are pointed at the map's own again after a merge.
+- **Fixed: a follower lost the camp's horses, its delivery man and its training dummies.** The camp isn't shared:
+  every game makes the same camp from the caravan's state, which is shared, and runs its people itself. Only Verren,
+  the quartermaster and the followers were counted as the camp's, though: the rest were units the place's owner didn't
+  have, and a follower took them away as such - the camp stood half empty. The horses, the delivery man, the dummies
+  and the coop's chickens are the camp's now.
+- **Fixed: a client entering a dungeon crashed the game** ("Data structure with index does not exist", in
+  ds_unique_object_get, from o_dungeon_controller's user event 15 - the floor's generation). What a dungeon is lives
+  on its world-map tile - its type, its floors, its saved floor graphs - and a client coming into the host's world
+  reads the tiles from a copy that goes out a few a frame. The tile the client stands on was never taken: the apply
+  leaves the standing tile's dungeon keys alone ("it's built here already") - true of a game that generated its own
+  world, not of one that just emptied its world's data to take the host's - and so a client standing at a dungeon's
+  door had a dungeon with no word of what it was, that no later copy of the tile ever filled (each was skipped the
+  same way while they stood there). The game reads its type as none (-4), builds no room pool for a type it doesn't
+  know (scr_dungeonGetParameters matches no case), and the floor's generation dies on the empty pool. Two parts: the
+  standing tile's dungeon is taken now when we have none of ours to keep (the word we came for), and a floor whose
+  tile still says no type - the copy still in flight - builds as the game's plainest dungeon (a catacombs) instead of
+  crashing; the copy's word fills in behind it, and the floors after it are built as the dungeon really is (a word in
+  the log when it happens).
+- **Fixed: a smoke bomb's cloud left the ground it stood on blind for good.** A cloud (c_skill_aura_smoke - smoke and
+  poison smoke) blocks the sight of its tile by a bit in the room's wallgrid, and takes it off again when it ends (its
+  user event 5: the bit goes, and the tile's mark with it). A follower's copy of a cloud doesn't count down on its own -
+  the owner's list says when it ends - so a copy the owner's list had lost was destroyed as it stood, and a plain Destroy
+  is a thing the game's tile marks take no notice of: their Destroy event calls their parent's on and nothing else. The
+  bit stayed where it was, and the tile kept blocking the sight for good - the ground around a smoke bomb (or a poison
+  smoke) went blind and stayed blind, the cloud long faded. A copy taken away is ended the game's own way now: its end
+  runs first, and the bit goes with it.
+- **Fixed: a waiting player could still open the inventory and use, equip or drop an item on someone else's turn.**
+  The gate on the round's turns counts the player as busy by the game's own word (scr_unitTurnGetTime) - but the
+  game's windows ask is_allow_actions(true) before a GUI action, and that returns true outright while no enemy is
+  attacking (in_battle): in a round with nobody's units mid-attack (bleeding out, on fire, worn by a status effect;
+  a client whose copies of the enemies aren't attacking) the inventory stayed live. An item could be picked up,
+  Alt-clicked into use, and its right-click menu's "Use" / "Eat" chosen - and the use itself, once the menu was up,
+  runs with no gate of its own (the item's use event ends in scr_allturn: a world turn taken on another player's
+  turn). The gate is set on is_allow_actions too now: while it isn't our turn in a round, the inventory's clicks and
+  menus are as out of reach as walking or attacking. Looking around keeps working - the hold the inspection keeps on
+  the gate (InspectInRound) covers the menus the game builds for it.
 - **Fixed: a road ambush at the caravan camp killed the camp's people for everyone.** The wilds' ambush ("Ambush!")
   is a trigger the room's generation leaves on a road (o_ambush_trigger, from a roll of the tile's AmbushChance),
   which lets a brigand group out around the player who walks onto it. The trigger stands in every game - a place is
@@ -39,6 +91,17 @@ releases them: the release workflow titles that section with the version, sets i
   owner's fight now, as every other: a follower's trigger cries the ambush and stops their player, and asks the
   owner to let the group out around their stand-in - the owner's units, streamed back to the follower with the rest;
   the owner's own trigger fires as the game lets it. Protocol 5001: mixed versions refuse each other.
+- **Fixed: towns full of NPCs dragged every game's frame rate down while they were shared.** The place's owner
+  rebuilt and sent its whole roster of units - every NPC, chicken and sheep, each with its cell, health, state,
+  animation, effects and cooldowns - every six frames, whether anything had moved or not, and a follower applied
+  the whole of it again, twelve units a frame, for ever catching up in a big room. What travels is only what
+  changed now: the owner holds what it last sent for each unit and sends just the entries changed and the units
+  gone, and a follower catching up asks for the whole roster once and takes the changes alone from then on. A
+  sprite's animation frame is left out of what counts as changed - a working town's folk change it many times a
+  second and it says nothing that lasts (the copies run their own animation; every real change brings the frame
+  along) - so a town at ease sends almost nothing. (Games of different versions refuse each other: the protocol
+  flow number was raised.)
+
 - **Fixed: the coachman ride's reach showed around everyone but the one talking to the coachman.** The reach drew
   from the talk each other player was in, so the talker's own game - the one where the ride gets paid - never saw
   it. It draws around us too now, from our own conversation (a trade with him or a listener's window draws none:
@@ -570,6 +633,16 @@ releases them: the release workflow titles that section with the version, sets i
   limit. The tab places itself below whatever tabs are already in the column - the game's own and other mods' (MSL's,
   UI+'s) - rather than a fixed slot, and its texts follow the game's language (English and Chinese). They're
   still on the mod's page in the Mods window too, and both show the same settings.
+- **Fixed: town NPCs no longer sat down at their chairs through the day or went to bed at night.** A townsperson
+  mostly has no spot of its own to work at: what its room's setup gives it is a schedule - chairs to sit on morning
+  to evening, a bed for the night - and it's the work routine the #86 fix skipped (`scr_npc_work`'s turn over the
+  time of day) that sits it down and puts it to bed. An NPC keeps the routine now when it has a schedule but no
+  spot: its work is noone, and nothing in the routine reads it. Only one with neither a spot nor a schedule - the
+  copies we make of the other player's units - skips it and stands where it is, as in 0.7.0.
+- **Fixed: a crash when two corpses of a kind lay on one spot** ("An item with the same key has already been added",
+  in `CorpseSync.Apply`, as when a golem's death burst left two on the same tile). A corpse's key is its kind and
+  tile, so two could share one: a follower now takes the snapshot's entries in order instead of filing them by key
+  alone, and makes a corpse for every entry left over.
 
 ## 0.7.0
 

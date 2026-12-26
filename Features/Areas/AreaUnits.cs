@@ -151,7 +151,16 @@ public sealed class AreaUnits
                 if (removed < 8)
                     names.Add(Gm.ObjectGetName(obj));
                 removed++;
-                Units.Remove(unit);
+                // (Taken out as the owner's gone units are - RemoveUnit, not Units.Remove alone: its Explore window
+                // shut with it (CloseExplore: the window's Destroy, which the room's end runs when it tears the
+                // window down, re-evaluates every skill icon still open (its `with (o_skill_ico) event_user(15)`),
+                // and one of the copies' icons would read the skill maps this quiet removal takes - the unit's
+                // CleanUp is where they die), and its effects and passive skills taken without their Destroy events.
+                // Units.Remove runs the effects' events itself, after the skills - the room's end is no death: a
+                // torch-bearing dark one's o_db_dark puts its torch away there, changing its skill sets over ids the
+                // same removal had taken - "Variable set failed is_open - read only variable?", on entering a new
+                // area.)
+                RemoveUnit(unit);
             }
             // (The floor's people taken out: what the save keeps comes back as the floor is built again. When one
             // is found missing or amiss after, this says what left and how much.)
@@ -907,20 +916,35 @@ public sealed class AreaUnits
     }
 
     // One of the owner's units we have no more (the owner said it gone, or its roster doesn't have it) removed.
-    // Its effects go first, their Destroy events run while it and its skills are still alive - the game's own
-    // order for a death (o_enemy's Destroy: its buffs taken, then its passive skills). One of them - the
-    // darkness a torch-bearer fights by - puts the torch away as it goes, and that changes the enemy's skill
-    // sets, is_open set on its passive skills' instances. Those were already gone by then (taken at once,
-    // below) and the game died setting one ("Variable set failed is_open - read only variable?", a client's
-    // kill of a torch-bearing dark one). Units.Remove takes the effects the same way, but after the skills.
+    // Its effects and its passive skills go out quietly, their Destroy events skipped - see KillEffects and
+    // KillPassiveSkills: the events are the game's own death's bookkeeping, and a unit taken out quietly has
+    // none of it coming.
     private void RemoveUnit(Instance gone)
     {
         // Its Explore window goes first, as the game's own enemy death does (o_enemy's Destroy: scr_exploreMenuClose).
         // We take a copy out without its Destroy event, so the window would stay open - and its skill icons hold the
         // copy's skill maps, which go with the copy below. The next draw would read a map that is gone ("Data structure
         // with index does not exist", from o_skill_ico's Draw through scr_get_value_Dmap).
-        Game.CallScript("scr_exploreMenuClose", default, gone.Get("id").AsInt);
-        UnitEffects.RemoveAll(gone);
+        int goneId = gone.Get("id").AsInt;
+        Instance owner = gone.Persist();
+        Game.CallScript("scr_exploreMenuClose", default, goneId);
+        // The window's skill icons are shut as well, and directly - see CloseExplore: the game's close (above) alone
+        // was not enough once.
+        CloseExplore(owner);
+        // Its effects go out quietly, their Destroy events skipped. The events are the game's own death's bookkeeping
+        // (o_enemy's Destroy takes the buffs with theirs) - for a unit taken out quietly none of it is wanted: what
+        // they do reaches the unit's skill instances. The darkness a torch-bearer fights by (o_db_dark) puts the torch
+        // away as it goes (scr_enemy_toggle_torch), and that re-runs the mob's setup (scr_param) and changes its skill
+        // sets (scr_enemy_change_skill_set) - is_open set across the passive-skill instances the unit's skill_sets_map
+        // holds by id. Those ids die with the skills, taken at once just below (KillPassiveSkills), and stay in the
+        // map till the unit's CleanUp frees it - so any of these events running after them stops the game on a dead
+        // id ("Variable set failed is_open - read only variable?", a client's kill of a torch-bearing dark one - and
+        // again after the effects were moved ahead of the skills for it: the taking of the effects itself, Units.Remove
+        // walking them a second time inside, a destruction the frame had held over - each of these could run the events
+        // past the skills). The game never sets that is_open on dead instances, because it never destroys a unit's
+        // effects after its skills: the order is its death's, and this is no death. The effects' own data is taken by
+        // their CleanUp, and the ids they leave in the unit's buffs list go with the unit's lists (scr_enemy_destruct).
+        KillEffects(gone);
         // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
         // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
         // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL
@@ -931,6 +955,59 @@ public sealed class AreaUnits
         _applied.Remove(gone);
         _objectOf.Remove(gone);
         _poly.Remove(gone);
+    }
+
+    // A unit's Explore window - the one the game opens on a Shift-hover's click (o_enemy's Mouse: its
+    // global.unit_inspect_id) - shut for good before the unit goes: the window closed as the game's own enemy death
+    // closes it (o_enemy's Destroy: scr_exploreMenuClose), its skill icons shut and taken, and the cursor's inspect
+    // target cleared if it was the unit. The game's close alone was not enough once: a host was inspecting the very
+    // unit it was killing, and died in the draw of one of the window's icons - on a skill map the unit's destruction
+    // (its CleanUp, scr_enemy_destruct) had taken by then, the whole room torn down from inside that draw (its
+    // CleanUp events, one after another, till a chest's took a list twice - an access violation). Each icon the
+    // window's render made (o_exploreRender) holds one of the unit's skill data maps itself - the window's refresh
+    // puts the unit's own map_skills entry on it, a shared map, not a copy - and draws it: o_skill's Draw performed
+    // through the icon's, reading the map for the skill's cooldown (scr_get_value_Dmap). Whether the game's close
+    // missed the window, or the window's icons drew out the very frame they were destroyed in (a destruction is at
+    // the frame's end: the game's instance_destroy's second word - see KillPassiveSkills), an icon of the unit's was
+    // still about to draw. So each is closed - is_open false, the game's own "not drawn" (o_skill_ico's Draw draws
+    // nothing of an enemy skill not open) - and destroyed without its Destroy event (its CleanUp takes its own maps
+    // only; the shared ones are the unit's, gone with it). The player's own icons answer to owner 5376, an object,
+    // and stand: only the unit's fall here. A window of the unit's the game's close may still have missed is
+    // destroyed outright, with the Destroy event the game's own close destroys it by (its user event 15:
+    // instance_destroy) - which takes the window's children, the slots it froze and its escape-button entry. A
+    // window of another unit's stands: only this one's go. The cursor's inspect target, if it was the unit: left
+    // pointing at a unit that's no more, a Shift-hover held where it stood would keep naming it, and the game's
+    // window-open on it reads the unit that isn't (scr_exploreMenuOpen's `with (arg0)` on an id that's gone).
+    private static void CloseExplore(Instance gone)
+    {
+        gone = gone.Persist();
+        foreach (Instance icon in Instances.All(Gm.AssetGetIndex("o_skill_ico")))
+            if (icon.Exists && Instance.Of(icon.Get("owner")).Persist().Equals(gone))
+            {
+                icon["is_open"] = false;
+                icon.Destroy(runDestroyEvent: false);
+            }
+        foreach (Instance window in Instances.All(Gm.AssetGetIndex("o_exploreMenu")))
+            if (window.Exists && Instance.Of(window.Get("unit")).Persist().Equals(gone))
+                window.Destroy();
+        if (Instance.Of(Game.Global["unit_inspect_id"]).Persist().Equals(gone))
+            Game.Global["unit_inspect_id"] = -4;
+    }
+
+    // A unit's effects, destroyed at once and without their Destroy events (see RemoveUnit): each of them its
+    // owner's while it lived. UnitEffects.RemoveAll would run the events - the game's own death's bookkeeping
+    // (o_enemy's Destroy takes the buffs with theirs) - and one of them, the torch's putting away, reaches the
+    // unit's skill instances (is_open set across its skill sets' ids); taken after the skills, it stops the game
+    // on a dead id. A quiet removal wants none of the events: the unit's lists, where the events undo the
+    // effects' entries, go with the unit itself (scr_enemy_destruct).
+    private static void KillEffects(Instance unit)
+    {
+        if (unit.IsNone || !unit.Exists)
+            return;
+        Instance owner = unit.Persist();
+        foreach (Instance effect in Instances.All(Gm.AssetGetIndex("c_abstract_states"), includeCulled: true))
+            if (effect.Exists && Instance.Of(effect.Get("target")).Persist().Equals(owner))
+                effect.Destroy(runDestroyEvent: false);
     }
 
     // A unit's passive skills, destroyed at once (see Tidy): each of them its owner's while it lived.

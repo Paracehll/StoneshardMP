@@ -3,19 +3,20 @@ using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Combat;
 
-// Host to everyone: the rules of this game as the host's settings have them - whether players may harm players
-// ("Allow teamkill"), whether a shot in flight may take a player on its line of fire as its target ("Player
-// intercept projectiles"), whether only one player at a time may have a container open ("Enable Container
-// Mutex Lock"), how many turns a player's dropped things last on the ground before the world clears each
-// one (-1: never; "Player item retention"), whether a turn-burning status effect holds play in the turn phase
-// ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day length",
-// "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
+// Host to everyone: the rules of this game as the host's settings have them - the teamkill rule ("Teamkill":
+// 0 none - players can't be harmed and are transparent to shots not aimed at them, 1 players block projectiles -
+// a shot in flight may take a player on its line of fire as its target, 2 enable teamkill - players are targets
+// like any enemy, taking the shots of level 1 with it), whether only one player at a time may have a container
+// open ("Enable Container Mutex Lock"), how many turns a player's dropped things last on the ground before the
+// world clears each one (-1: never; "Player item retention"), whether a turn-burning status effect holds play in
+// the turn phase ("Status effects force turns"), the day's length and the long statuses' lengths in turns ("Day
+// length", "Status length"), how those two lengths are set ("Turn multiplier": 0 automatic - each is the count of
 // players in the world now - or 1 manual, the lengths as they stand), how much of what players sense is
 // shared ("Shared intel": 0 none, or 1 partial - a "?" over what another player sees), and whether a bed only
 // takes the host's sleep ("Only the host can sleep"). All are the server's to
 // set, so every game runs them as the host has them; the host sends this when a setting changes and to each
 // player as they join (ServerSettings).
-public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool PlayerInterceptProjectiles,
+public readonly record struct HostSettingsPacket(int AllowTeamkill,
     bool ContainerMutex, int ItemRetention, bool DotForcesTurns, float DayLength, float StatusLength,
     int TurnMultiplier, int SharedIntel, bool HostOnlySleep) : IPacket
 {
@@ -26,7 +27,6 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
     public void Write(ref SpanReadWrite writer)
     {
         writer.Write(AllowTeamkill);
-        writer.Write(PlayerInterceptProjectiles);
         writer.Write(ContainerMutex);
         writer.Write(ItemRetention);
         writer.Write(DotForcesTurns);
@@ -38,8 +38,7 @@ public readonly record struct HostSettingsPacket(bool AllowTeamkill, bool Player
     }
 
     public static HostSettingsPacket Read(ref SpanReadWrite reader) => new(
-        AllowTeamkill: reader.ReadBoolean(),
-        PlayerInterceptProjectiles: reader.ReadBoolean(),
+        AllowTeamkill: reader.ReadInt32(),
         ContainerMutex: reader.ReadBoolean(),
         ItemRetention: reader.ReadInt32(),
         DotForcesTurns: reader.ReadBoolean(),

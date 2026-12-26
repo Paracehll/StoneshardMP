@@ -68,6 +68,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private RecipeSync _recipes = null!;
     private SummonSync _summons = null!;
     private CaravanSync _caravan = null!;
+    private CartRide _cartRide = null!;
     private LuteSync _lute = null!;
     private SoundSync _sounds = null!;
     private BattleMusic _battleMusic = null!;
@@ -90,6 +91,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private WorldSlots _slots = null!;
     private SlotRoster _roster = null!;
     private MapMarkerSync _markers = null!;
+    private WorldMapPlayers _mapPlayers = null!;
     private Follow _follow = null!;
     private MultiplayerMenu _menu = null!;
     private WorldClock _clock = null!;
@@ -117,14 +119,14 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         var settings = new MpSettings(context.Settings, context.Localization);
         // The MP settings tab in the game's Settings menu (Esc -> Settings).
         _session = new Session(context.Manifest.Version, context.Log, context.Localization);
-        // The session's rules as the host's settings have them: "Allow teamkill", "Player intercept
-        // projectiles", "Enable Container Mutex Lock", "Player item retention", "Status effects force turns",
-        // the two lengths and their mode (automatic by the players now, or manual), how much of what players
-        // sense is shared, and whether only the host may sleep, are the server's to set, and every game runs
-        // them as the host has them - the host's word put into the settings themselves as it's heard
-        // (ServerSettings).
+        // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
+        // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
+        // "Status effects force turns", the two lengths and their mode (automatic by the players now, or manual),
+        // how much of what players sense is shared, and whether only the host may sleep, are the server's to set,
+        // and every game runs them as the host has them - the host's word put into the settings themselves as
+        // it's heard (ServerSettings).
         _serverRules = new ServerSettings(_session, settings.AllowTeamkill,
-            settings.PlayerInterceptProjectiles, settings.ContainerMutex, settings.ItemRetention,
+            settings.ContainerMutex, settings.ItemRetention,
             settings.DotForcesTurns, settings.DayLength, settings.StatusLength, settings.TurnMultiplier,
             settings.SharedIntel, settings.HostOnlySleep, context.Log);
         _players = new PlayerManager(context, _session,
@@ -166,7 +168,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Our sounds - a shout, a shot, a drawn bow - heard from our character in the others' games; and, replaying
         // the owner's unit's attack on us, the attack's sounds sent back to the owner's game (CombatSync).
         _sounds = new SoundSync(context, _session, _players, () => _join.InSharedWorld);
-        // Combat where players are together: fights, noise, Determination's strikes. The "Allow teamkill" setting
+        // Combat where players are together: fights, noise, Determination's strikes. The teamkill rule's top level
         // governs whether one player's attack or spell may harm another (CombatSync sends it to their game).
         _combat = new CombatFeature(context, _session, _areaUnits, _ownership, _players, _frameLog, _sounds,
             () => _join.InSharedWorld, () => _serverRules.AllowTeamkill);
@@ -198,15 +200,18 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // Summons are their caster's: run in the caster's game, a stand-in for each in the others'.
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
         // Targeting: exclude multiplayer players (local and remote) from skill/summon auto-targeting; whether a
-        // shot in flight may take a player on its line of fire as its target is the intercept setting's call.
+        // shot in flight may take a player on its line of fire as its target is the teamkill rule's call - its
+        // middle level and up (ServerSettings reads the booleans off the choice).
         new TargetingSync(context, _players, _summons, () => _join.InSharedWorld, () => _serverRules.PlayerInterceptProjectiles);
         // The psyche's enemy counts see only what fights us: a teammate's stand-in is out of them, so each player's
         // morale and sanity change on their own.
         _psyche = new PsycheSync(context, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // Verren's cart: the players where it leaves ride along.
+        // Verren's cart: the players where it leaves ride along. A coachman's paid ride: the players around its
+        // rider ride along in the dark, and come out where it arrives.
         new CartTravel(context, _session, () => _join.InSharedWorld);
+        _cartRide = new CartRide(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.
         _lute = new LuteSync(context, _session, _players, () => _join.InSharedWorld);
         // Battle music while anyone here fights, not only when the game's own moments ask.
@@ -280,6 +285,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _stash = new PersonalStash(context, _session, () => _join.WorldSlot, _slots, () => _join.InSharedWorld);
         // One set of markers on the world map for everyone in the world.
         _markers = new MapMarkerSync(context, _session, () => _join.InSharedWorld);
+        // The other players on it too: the world cell in their ordinary state stream, a native mark and their name.
+        _mapPlayers = new WorldMapPlayers(context, _session, settings, context.Localization, () => _join.InSharedWorld);
         // One story: quest steps, reputation, dialogue and location flags, crime records; quest items held by anyone.
         _quests = new QuestSync(context, _session, _join);
         // One set of contracts: the host's, kept alike, with deadlines on the host's clock.
@@ -364,6 +371,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _summons.Clear();
         _sounds.Clear();
         _caravan.Clear();
+        _cartRide.Clear();
         _merchants.Clear();
         _npcData.Clear();
         _chests.Clear();
@@ -372,6 +380,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _slots.Clear();
         _roster.Clear();
         _markers.Clear();
+        _mapPlayers.Clear();
         _follow.Clear();
         _clock.Clear();
         _join.Clear();
@@ -421,6 +430,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "recipes", _recipes.Tick);
             Profiler.Measure(_context, "summons", _summons.Tick);
             Profiler.Measure(_context, "caravan", _caravan.Tick);
+            Profiler.Measure(_context, "cart ride", _cartRide.Tick);
             Profiler.Measure(_context, "lute", _lute.Tick);
             Profiler.Measure(_context, "sounds", _sounds.Tick);
             Profiler.Measure(_context, "battle music", _battleMusic.Tick);
@@ -429,6 +439,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "breakables", _breakables.Tick);
             Profiler.Measure(_context, "stash", _stash.Tick);
             Profiler.Measure(_context, "map markers", _markers.Tick);
+            Profiler.Measure(_context, "world-map players", _mapPlayers.Tick);
             Profiler.Measure(_context, "quests", _quests.Tick);
             Profiler.Measure(_context, "contracts", _contracts.Tick);
             Profiler.Measure(_context, "situations", _situations.Tick);

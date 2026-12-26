@@ -26,6 +26,87 @@ releases them: the release workflow titles that section with the version, sets i
 - Nothing sent between games changed: 0.7.1 and 0.7.0 players can still play together.
 
 ## Unreleased
+
+- **Teamkill and the players-in-the-way-of-shots rule are one setting in three levels.** "Allow teamkill" and
+  "Player intercept projectiles" are one choice now ("Teamkill"): none - players can't be harmed and are
+  transparent to shots not aimed at them; players block projectiles - still nobody's harmed by a swing, a spell
+  or a throw, but a shot in flight may take a player on its line of fire as its target; enable teamkill - players
+  are targets like any enemy, taking the projectiles of the level before with it. The host's-rules packet carries
+  the level where the two booleans were (protocol 72: mismatched games refuse each other); the two booleans the
+  game reads (PlayerManager, CombatSync, TargetingSync) are read off the choice as its levels.
+- **Fixed: a ranged attack on a chosen player was swung onto the nearest enemy.** The ranged attack is a skill of its
+  own in the game's eyes (o_skill_attack_mode_shot), and its pre-shot event runs the aim through the target validate -
+  where TargetingSync's repair read the answer "one of ours" as the game's own pick and, the shot skill being a skill,
+  took the nearest real enemy within range instead. The repair now tells a deliberate aim from a swung one: what was
+  aimed at one of ours stands whatever the cast (a shot at a chosen teammate is friendly fire, CombatSync resolves it),
+  and only an aim elsewhere the game swung onto one of ours is re-picked - which AutoTargetGuard's isMobAgred has
+  emptied of stand-ins besides, leaving the re-pick a net under it.
+- **Movement spells that trade places take PR #99's way.** A move another player's spell (Planar Exchange, a Wormhole's
+  teleport) makes of their stand-in is caught at the game's own move (`scr_change_coordinat`) while the spell's alarms
+  run, and sent as `PlayerMovedPacket` - just the cell - to that player; their game puts their real character there
+  with the game's own teleport (`scr_invisible_teleport`): no place check, no standing-still check, no free-cell check
+  - the spell itself yanks whom it moves. The stand-in's record is a human NPC's now ("Alda"): the spells' target
+  checks refuse a training dummy ("不行"), a person trades. And with PR #97, a unit their swap just put somewhere is
+  left on its cell for a moment: MakeWay doesn't push it aside till their fresh state has their stand-in there.
+- **Friendly fire takes PR #99's way, whole.** A player's stand-in wears their real defensive stats (the profile
+  between games now carries dodge, protection, block power and crit avoidance, and whether they can block, beside the
+  resistances), so an attack on it resolved here rolls against the player as they are; the damage it did goes to their
+  game as a hit from "-1" (a player, no roster id to name), and a blocked attack spends their Block_Power too
+  (`PlayerBlockPacket`). Status effects a player's spell puts on a stand-in stay in the caster's game, as the PR has
+  them. The attack-select-mode gate is gone: with the host's "Allow teamkill" on, a player is a target like any enemy
+  - cursor and highlight in the attack-player colour while it's on; off, they hover in the hover-player colour and
+  the cursor stays plain. Protocol 71: mixed versions refuse each other.
+- **PR #99's way of keeping auto-targeting off teammates, beside TargetingSync.** Where TargetingSync mends the
+  game's picks once made - and only when a real enemy stands within the skill's range; none, and a picked
+  teammate stood - the game's own predicates are answered instead: a stand-in is never "aggroed"
+  (scr_isMobAgred, so the target validate's nearest-enemy re-pick never sees one), an ally of the player
+  (scr_unit_target_is_ally - an enemy's view of them untouched), and an NPC just around Distracting Shot's own
+  nearest-enemy pick (o_distracting_shot_Alarm_0, marked and unmarked - a standing flag would have the damage
+  scripts read NPC fields a stand-in doesn't have). An aim at a teammate skips the target validate, so the
+  emptied re-pick can't answer -4 "no target" where TargetingSync's repair looks only at a stand-in result.
+- **The coachman ride's range shows while someone is talking to the coachman.** A paid ride carries the players
+  within its reach of the rider, and till the ride began nothing said where that reach stood. Now, while a
+  player here talks with the coachman, the reach shows around them on the floating-name layer: a square of
+  tiles as far as the ride takes riders from their cell (the game's tile distance counts a diagonal as one
+  step, so a square, not a circle), for as long as the talk lasts. Whoever stands in it when the talk turns to
+  a paid ride rides along; drawn from the talk itself (TalkSync's word, already on the wire) - no packet of
+  its own.
+- **Fixed: loading a save stretched the saved statuses again** (food, prayers, drugs and their kin a doubling
+  longer with every save-and-load - the next save making the doubling the word). A change of the statuses' length
+  rescales the ones already on by the share between the two words - and a load was taken for one: the rule's word
+  as it stood at the mod's start (before the settings' own, or a client's host's, had come in) differed from the
+  word the first tick in a world read, and that tick - the tick a load lands on - rescaled every long status on,
+  ones the save carried whole, the rule's word already in their turns. 2x saved came back 4x, and the next save
+  made the 4x the word. Coming into a world is no change now: its statuses come from their save as they were
+  saved - the load pins the word without a rescale, and only a change of the rule while play goes on rescales the
+  ones already on (logged as it happens).
+  A second way of the same doubling, and the one that kept it alive once the first was stopped: the game's own
+  load of a character (its buffs made again as they were saved) says so by its is_load word at the making - and
+  that word comes as the game's true or false, a boolean, not a number. Read as a number only, it read as nothing,
+  and the making of every load's status was taken for a fresh one - a meal eaten anew - and stretched by the rule:
+  a client reloading into the host's world saw its saved 2x turns made 4x, and its next save made the 4x the word.
+  The word is read as the game means it now - true or false, whatever its kind - and a load's statuses are left
+  exactly as their save carries them.
+- **A coachman's paid ride takes the players around its rider along.** Whoever takes one tells the others it began
+  (`CartRidePacket`: from where they stand), and the players within eight tiles of them, in the same place, ride
+  along in the dark - the screen taken by the sleep's black ("<name> is taking a carriage...", `cart.ride`) - till
+  the ride arrives (`CartRideEndPacket`: the tile it made for, the hours its journey took) and they come out at the
+  same settlement: the hours on their clock, the room changed, the rest of the journey taken - the game's own
+  arrival, without a map or cutscene of their own, and the price stays the rider's (they never see the coachman's
+  confirm). The rider gone with their ride under way (a crash, a kick, the session) takes the dark with it: the
+  players left in it stay where they stand. (Verren's cart keeps its older word, `CartTravelPacket`; the caravan's
+  comings and goings keep CaravanSync's.)
+  A client's own world-map caravan button stays refused: the host moves the caravan.
+- **The players are on the world map now.** Each other player has the game's own player marker at the world cell their
+  state stream already reports, so no new position packet is needed: the markers pan and zoom with the map, and a player
+  who leaves (or is no longer heard from) takes theirs off. Your own marker is the game's, kept where you stand, wearing
+  the nameplate "You" - "You + 2" with two players beside you - and drawn in front of the task markers the game puts
+  over the same cell. A cell several players share keeps the one marker - the
+  nameplate counts them ("x3"; a lone other player keeps their name), and the map's own hover window lists the cell's
+  players by name, one to a line, yours first. Names draw under the same nameplate settings the world's nameplates use
+  (size, colour, opacity, offsets). The markers' colour is a setting of its own ("Player marker colour" - white by
+  default, the game's own look). (A new game object is
+  added at the game's next start, as with any new object the mod brings.)
 - **Fixed: an item stood twice in a client's window of the caravan storage that never stood twice on the host.**
   What a client had last put in a cell of its window kept its place there for good - a say of its own the host
   had never heard of (its word of the tab is no say over a window of it the host stands at) - beside the host's
@@ -74,8 +155,23 @@ releases them: the release workflow titles that section with the version, sets i
   into the tab at once - so the sorted order goes to everyone at once, and whoever has the tab open stands as it
   says, cell for cell. A host's own autosort is said the same way, its sorted window saved back into the tab the
   moment the sorting runs.
-
-
+- **Fixed: Melting Ray showed as a short stub on the caster's tile for every player but its caster.** The ray is drawn
+  by its own object, one sprite every 26 px from its caster to its target, so the single sprite the effects stream
+  carries could only ever be that stub. Its two ends and its three sprites go as a beam now (BeamPacket), and the
+  receiving game lays them along the line at the game's own spacing and angle - the end sprite over the ray - from the
+  spell's first frame to its burn. The charge a spell is held with (`o_startcast_loop`) and Melting Ray's cast and
+  blast go out the moment they're made, not on the next tick. Protocol 68, so every player needs this version.
+- **Fixed: effects made in the same frame could arrive as one.** The effects stream went over LiteNetLib's sequenced
+  delivery, which drops a packet a newer one overtakes: nine blast sprites made together reached the other games as
+  one. They go reliably now, as does the end-of-effect packet.
+- **Fixed: every streamed effect shared one echo.** Instance identity was read from the game's `id` variable, which
+  comes back 0 for every instance here, so effects made together overwrote each other's sprite, place and frame. Each
+  one carries a number of the mod's own now, kept as long as it lives.
+- **Fixed: what spells leave on the ground didn't show on the other games** - the burnt marks after a blast (a quarter
+  of a 2x2 sprite each, the quarter it was made with) and the craters Melting Ray, Flame Wave and the like leave. They
+  fade a step at a time with the world's turns, so their state goes out as it changes, and stays where it was left even
+  off screen. The fire flask's marks stay out of it: BombSync remakes those whole in the games it lands in, and
+  streaming them would double them there.
 - **A whitelist of conversations every player can have on their own** ("Npc->what for", in
   `Features/Talk/PerPlayerDialogue.cs`), starting with the Osbrook sergeant's starting gear. Everywhere else one
   player talks to an NPC at a time and the others listen in; on the whitelist each player gets the conversation

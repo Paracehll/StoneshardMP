@@ -27,6 +27,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: moving a thing in a client's own windows (a backpack, a bag) could leave ghost cells where it had
+  stood - occupied, nothing put in, moved or taken from them, and the sort would not clear them.** A thing
+  picked up at a measure other than the one it was laid there at (its look settling after it was put in, as a
+  sync-made thing's does) untells only its smaller rectangle, leaving the rest reading as a thing that's gone;
+  the pockets' grid is put right as items stand in it (RepairPockets), but an opened bag's grid was no one's
+  to put right - not shared, so no shared look ever read it, and the game's own sort untells only the
+  rectangle each thing now measures. Every open window's cells are now read as the things standing in them,
+  as the pockets' are (RepairPockets, RepairCells).
 - **Fixed: ore veins were each game's own - a vein mined out in one game stood whole in the others, and what a
   miner who wasn't the place's owner dug out never reached them.** A vein is its spawner's roll in each game
   (whether one is made at a spawner at all, and which ore), and mining it ran in each game alone, so the same

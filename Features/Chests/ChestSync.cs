@@ -3448,6 +3448,11 @@ public sealed class ChestSync
     // is put right - the equipment slots beside it are not its cells, and a worn thing's cell is an
     // equipment slot's, not the grid's to clear under it. Throttled: the look is a few times a second,
     // and a cell put right here is right until the next move makes another.
+    // The same for every open window: a window of our own (a backpack, a bag - no shared reconcile ever
+    // looks at it: not shared, and alone here its tick stops before the shared looks), and a shared window
+    // while nobody else is here to run them - a thing moved in one at a measure other than the one it was
+    // laid there at leaves its old cells reading as gone there too, unusable and un-sorted (the game's own
+    // sort untells only the rectangle each thing now measures).
     private void RepairPockets()
     {
         if (!Gm.InGame || Rooms.IsChanging)
@@ -3457,6 +3462,19 @@ public sealed class ChestSync
             return;
         _pocketsRepairedAt = now;
         Instance owner = Inventory.Owner;
+        foreach (OpenContainer open in Containers.Open())
+        {
+            if (open.Window.IsNone || open.Container.IsNone || IsFire(open.Container))
+                continue;
+            // (Ours to put right: a thing we carry opened, or a window whose things stand in cells as the
+            // game's do - a trader's goods standing otherwise are left to their own game.)
+            bool carried = Instance.Of(open.Container.Get("owner")).Equals(owner);
+            bool hasStanding = open.Items().Any(i => i.Slot.Exists && !i.Slot.Get("select").AsBool
+                && CellKey(i.Slot) is not null && i.Slot.Get("id") is { Kind: GmKind.Real });
+            if (!carried && !hasStanding)
+                continue;
+            RepairCells(KeyOf(open.Container), open);
+        }
         if (owner.IsNone)
             return;
         Instance main = Instance.Of(owner.Get("cellsContainer"));

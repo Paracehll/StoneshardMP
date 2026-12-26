@@ -378,6 +378,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Players = _players,
             InSharedWorld = () => _join.InSharedWorld,
             Dump = _dump.Write,
+            InventoryDump = _dump.WriteInventory,
             Features = new (string, Func<string>)[]
             {
                 ("units", () => _areaUnits.DevSummary),

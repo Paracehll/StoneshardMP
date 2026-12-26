@@ -27,6 +27,19 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Added: the dev tools' "Inventory dump" button.** The Tools tab's new button writes what this game's player carries
+  - worn and in hand, as the game's save counts them (scr_save_item) - to a file of its own, one per game, beside the
+  debug dump: each item and its whole data map as the game writes it (json_encode), with its name, whether it's worn
+  or carried, its stack, its cell's index and its charge. A look at the items' own data - the numbers and values a
+  save, or another game's word, carries - without digging through a save. Nothing sent between games changed.
+- **Fixed: the caravan camp's crash as it rose reading a saved item that wasn't one of this game's ("undefined value"
+  in `scr_inv_container_add` - a coop's eggs among the reads).** A container's saved items are kept by the numbers of
+  their lists, and a number left over from another game - a camp saved before ItemLists made its items this game's
+  own - lands, when the camp is built and the containers' items laid into them, on whatever list bears that number
+  now: one too short to hold the cell the inventory reads with them (an item's element 3), and the game faulted on
+  the cell's modulo. What counts as an item of this game's now asks for the elements the inventory reads - the name,
+  and the container's and the cell's as real numbers - and not the name alone, so such a number is taken out as the
+  containers are built and the camp rises on items that are there. Nothing sent between games changed.
 - **Fixed: kill-triggered effects not firing when a player one-shots an enemy - Headshot's mana restore and crossbow
   reload among them.** A follower's blow is rolled against its copy of the owner's unit, and the copy was held at one
   health till the owner's roster said otherwise - the owner's word the one on whether it lives or dies, a copy dying

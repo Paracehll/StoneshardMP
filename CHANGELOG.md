@@ -5,37 +5,22 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
-- **Added: setting of the tick rate of a day "Day length"** 
-  The day has stretched with the party for a while: a move let 30 seconds of the world's time over the players in the world, 
-  so with three a day takes three times as many moves. "Day length," how many turns a day takes over game's own 2880 (1~8);
-  at 2, a move is 15 seconds and the day twice as long. Changed in play, the clock carries on from where it is at 
-  the new rate.
+- **The host sets how long a day and the long-lasting effects are** (thanks Paracehll, #106; #102, #105). New under
+  Hosting in the multiplayer settings, and the same for everyone in the game:
+  - "Turn multiplier mode": Auto (the default) goes by how many players are in the world; Manual uses the two sliders.
+  - "Day length": how many times as many moves a day takes, 1 to 8. At 2, a move is 15 seconds instead of 30.
+  - "Status length": how much longer effects of 60 turns or more last - food, prayers, medicine, drugs, vigor - so they
+    keep pace with the longer day. Bleeding, burning, poison, drunkenness, withdrawal and the caravan's cooldowns stay
+    as the game has them.
+  Your own values come back when the session ends, or at the next start if the game was closed during one.
+- **A clock over the party frames**: the time of day, with the day's progress in turns when you hover over it. "Show
+  clock" turns it off.
 
-- **Added: setting of the statuses' length - "Status length".** Long-lasting status effects (60 round as 
-  constant), such as food, blessing, drug, medicine, training, vigor, or artifact are scaled by the multiplier: at 2, 
-  a blessing of 1440 turns lasts 2880, wherever it's made, and the party's longer day sees its meals keep pace. 
-  Automatic, it's the players in the world, the day's length's word; Manual, its own slider (1 to 8, in halves). 
-  Changed in play, the ones already on are stretched or shrunk by the same share - a player joining or leaving is 
-  such a change.
+- **Fixed: Verren, or a follower, missing from the caravan's camp for good** (#107). One saved while out of sight came
+  back hidden at every visit and reload. They're now put back at their place in the camp the next time it's set up, in
+  saves where it's already happened too.
 
-- **Added: adaptive slider rule "Turn multiplier mode"** 
-  A choice control item in MP setting, providing ""Automatic" (the default)" and "Manual". Set to "Automatic"- 
-  the multiplier move as players come and go, and it gives the same word to the statuses. Manual: follows their
-  individual sliders.
-
-- **Added: the host's word on the day and the statuses' lengths.** "Turn multiplier mode", "Day length" and
-  "Status length" are the server's to set: the host's are sent to every player as they change and to each player
-  as they join, and put into the games' own settings - a client's page shows the session's rules, and one of them
-  touched in the host's game goes back to the host's word. When the session is over, the settings are each game's
-  own again.
-
-- **Added: a clock of the day over the party frames "Show clock"** 
-  The game's own 24 hours - HH:MM on a frame of the party's look, slid away with them, or where they'd
-  be - and hovering it says the day's progress in turns, one a step, anyone's, out of the day's own (the game's
-  2880 over the multiplier), and the multiplier itself. Your own look: what one screen shows is not the session's
-  to set.
-
-- What's sent between games changed: the host's rules now travel with it (protocol 55), so 0.8.0's games can no longer play with these.
+- **Protocol 55**: the host's settings are a new message, so every player needs this version.
 
 ## 0.8.0
 

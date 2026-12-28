@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Clock;
@@ -23,6 +24,7 @@ public sealed class ServerSettings
     private readonly Session _session;
     private readonly List<ServerRule> _rules = new();
     private readonly Action<string>? _log;
+    private readonly TextSetting _ownRules;
     // The host's last word on the rules, as a client heard it - nothing until the first packet comes (ours till
     // then). It is what a touched rule goes back to, so our touch of it never stands.
     private Dictionary<ServerRule, double>? _heard;
@@ -44,6 +46,9 @@ public sealed class ServerSettings
     {
         _session = session;
         _log = log;
+        _ownRules = settings.OwnRules;
+        // (The game was closed in the middle of a session: ours back, before anything reads them.)
+        RestoreOwn(settings.ServerRules);
         // The rules as the settings made them (each registered as its setting is made, MpSettings): each wired to
         // our change handler - the rule's Watch doing the wiring to the setting's own Changed.
         foreach (ServerRule rule in settings.ServerRules)
@@ -59,8 +64,11 @@ public sealed class ServerSettings
             if (_session.Mode == Session.SessionMode.Host)
                 _session.Send(new HostSettingsPacket(_published), player.Slot);
         };
-        _session.On<HostSettingsPacket>((_, packet) =>
+        _session.On<HostSettingsPacket>((from, packet) =>
         {
+            // (The host's word only: to a client, from the host.)
+            if (_session.Mode != Session.SessionMode.Client || from.Slot != 0)
+                return;
             var heard = new Dictionary<ServerRule, double>();
             foreach (var entry in packet.Rules)
             {
@@ -73,12 +81,32 @@ public sealed class ServerSettings
             if (heard.Count == 0)
                 return;
             // (Our own settings, before the host's word goes into them - kept for the session's end to give back.)
-            if (_session.Mode == Session.SessionMode.Client)
-                _own ??= _rules.ToDictionary(rule => rule, rule => rule.Read());
+            _own ??= _rules.ToDictionary(rule => rule, rule => rule.Read());
+            KeepOwn();
             _heard = heard;
             Sync();
             _log?.Invoke($"The host's rules: {string.Join(", ", heard.Select(entry => $"{entry.Key.Name} {entry.Key.Describe(entry.Value)}"))}.");
         });
+    }
+
+    // Our own values of the rules, kept in a setting while a session's are in theirs; none when they're our own again.
+    private void KeepOwn()
+        => _ownRules.Value = _own == null && !_rules.Any(rule => rule.Following) ? "" : string.Join(";", _rules.Select(rule =>
+        {
+            double own = _own != null && _own.TryGetValue(rule, out double value) ? value : rule.Following ? rule.Kept : rule.Read();
+            return $"{rule.Key}={own.ToString("R", CultureInfo.InvariantCulture)}";
+        }));
+
+    private void RestoreOwn(List<ServerRule> rules)
+    {
+        foreach (string entry in _ownRules.Value.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = entry.Split('=');
+            if (parts.Length == 2 && rules.FirstOrDefault(r => r.Key == parts[0]) is { } rule
+                && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                rule.Write(value);
+        }
+        _ownRules.Value = "";
     }
 
     // How many players are in the world now: us, and everyone else in it with a state (as TurnTime counted them
@@ -169,6 +197,7 @@ public sealed class ServerSettings
                 {
                     rule.Kept = rule.Read();
                     rule.Following = true;
+                    KeepOwn();
                     _log?.Invoke($"{rule.Name}: automatic - follows the players in the world (x{players:0} now).");
                 }
                 if (rule.Read() != players)
@@ -183,6 +212,7 @@ public sealed class ServerSettings
                 // (Manual's word, or the session's end: what was there before the following, back.)
                 rule.Write(rule.Kept);
                 rule.Following = false;
+                KeepOwn();
                 _log?.Invoke(_session.Mode == Session.SessionMode.Host
                     ? $"{rule.Name}: manual - back at x{rule.Kept:0.0#}."
                     : $"The session over - {rule.Name} back at x{rule.Kept:0.0#}.");
@@ -196,6 +226,8 @@ public sealed class ServerSettings
                 rule.Write(value);
             _log?.Invoke($"The session over - our own settings back: {string.Join(", ", _own.Select(entry => $"{entry.Key.Name} {entry.Key.Describe(entry.Value)}"))}.");
             _own = null;
+            _heard = null;
+            KeepOwn();
         }
         // (The word waits for the value to stand, then goes once - however many steps, the player's or the
         // automatic's, led to it.)

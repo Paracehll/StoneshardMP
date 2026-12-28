@@ -50,7 +50,7 @@ public sealed class TurnTime
         _log = log;
         Scripts.scr_timeUpdate.Before(context, call =>
         {
-            if (!_probed)
+            if (!_probed && call.Args.Length > 0)
             {
                 _probed = true;
                 _log?.Invoke($"The time hook is live (a call of {call.Args.Length} argument(s), first {call.Args[0].AsReal}).");
@@ -67,14 +67,18 @@ public sealed class TurnTime
     /// the host's word (ServerSettings), the players in the world written into it when the mode is automatic, or
     /// the multiplier set by hand (holding on its own too, a game of one or not). With two, a day of 5760 turns
     /// between them, each player's own moves to a day still the game's 2880.</summary>
-    public double DayLength => Math.Max(1.0, _settings.DayLength.Value);
+    public double DayLength => Length(_settings.DayLength);
 
     /// <summary>The long-lasting statuses' length in turns over their own (StatusLength multiplies each status's
     /// turns as it's made, refreshed or extended): the same setting's word - the players in the world when the
     /// mode is automatic (a blessing made where three play lasts three times as many turns, and everyone's food
     /// keeps pace with the day), or the status slider. The same word on every screen: a status made on one
     /// stretches alike on all of them.</summary>
-    public double StatusLength => Math.Max(1.0, _settings.StatusLength.Value);
+    public double StatusLength => Length(_settings.StatusLength);
+
+    // (Automatic is the players in the world: on our own, one - whatever the slider was left at.)
+    private double Length(SliderSetting setting)
+        => _settings.IsAutomatic && !_session.Connected ? 1.0 : Math.Max(1.0, setting.Value);
 
     public void Clear()
     {

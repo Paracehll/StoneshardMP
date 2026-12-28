@@ -39,6 +39,13 @@ public sealed class MpSettings
     // it); manual, its own value.
     public SliderSetting StatusLength { get; }
 
+    /// <summary>Whether the lengths are the players in the world now (not the sliders').</summary>
+    public bool IsAutomatic => TurnMultiplier.Value == Automatic;
+
+    // Our own values of the host's rules while a session's are in their settings ("" when none are): what's in the
+    // settings is saved as it's set, so a game closed mid-session kept the session's (ServerSettings puts these back).
+    public TextSetting OwnRules { get; }
+
     // (The party frames slid away - their tab; not on the settings page.)
     public ToggleSetting PartyHidden { get; }
 
@@ -94,6 +101,8 @@ public sealed class MpSettings
         ServerRules.Add(new ServerRule(StatusLength, value => $"x{value:0.0#}",
             follows: () => TurnMultiplier.Value == Automatic,
             followed: players => $"Automatic status length now x{players:0}: {players:0} in the world - a 1440-turn blessing lasts {1440 * players:0} turns."));
+        OwnRules = settings.Text("ownRules", "ownRules", "", maxLength: 400);
+        OwnRules.Visible = false;
         PartyHidden = settings.Toggle("partyHidden", texts.Get("partyHidden"), false);
         PartyHidden.Visible = false;
 

@@ -78,6 +78,8 @@ public sealed class StatusLength
     // (While held, the hooks stand down: the durations the mod puts on from the others' games are those games'
     // word already, the rule's work done where they were made. Held only across a call.)
     private static int _held;
+    // Inside a refresh or an extension (scr_effect_update, scr_modifier_change): what it makes has its turns already.
+    private int _nested;
 
     public StatusLength(ModContext context, Func<double> statusLength)
     {
@@ -85,8 +87,20 @@ public sealed class StatusLength
         _statusLength = statusLength;
         _applied = Math.Max(1.0, statusLength());
         Scripts.scr_effect_create.Before(context, Stretch);
-        Scripts.scr_effect_update.Before(context, StretchRefresh);
-        Scripts.scr_modifier_change.Before(context, StretchModifier);
+        // (The refresh and the extension make the effect themselves when it isn't on - through scr_effect_create, with
+        // the turns they were given, stretched already: stretched there again, a fresh one lasted the rule squared.)
+        Scripts.scr_effect_update.Before(context, call =>
+        {
+            _nested++;
+            return StretchRefresh(call);
+        });
+        Scripts.scr_effect_update.After(context, _ => _nested = Math.Max(0, _nested - 1));
+        Scripts.scr_modifier_change.Before(context, call =>
+        {
+            _nested++;
+            return StretchModifier(call);
+        });
+        Scripts.scr_modifier_change.After(context, _ => _nested = Math.Max(0, _nested - 1));
         // (A load in place may never leave the game: the save being read says so too.)
         SaveData.OnLoaded(context, _ => BeginLoad());
     }
@@ -120,7 +134,7 @@ public sealed class StatusLength
         bool isLoad = call.Args.Length > 7 && call.Args[7].Kind is GmKind.Real or GmKind.Bool && call.Args[7].AsBool;
         if (isLoad)
             BeginLoad();
-        if (isLoad || _held > 0 || call.Args.Length < 2 || Current() == 1)
+        if (isLoad || _held > 0 || _nested > 0 || call.Args.Length < 2 || Current() == 1)
             return false;
         double duration = call.Args[1].Kind == GmKind.Real ? call.Args[1].AsReal : -1;
         if (duration < LongDuration || StaysAsMade(call.Args[0].AsInt))
@@ -195,6 +209,8 @@ public sealed class StatusLength
         // The rule as it lives now (the mode's word, the players over it or the slider's) - the tick alone reads it,
         // and a change of it rescales what's on and moves the stretching word in the one step (Current).
         double now = Math.Max(1.0, _statusLength());
+        // (Between frames no script is under way: one that never came back isn't held against the rest.)
+        _nested = 0;
         if (!Gm.InGame)
         {
             _wasInGame = false;

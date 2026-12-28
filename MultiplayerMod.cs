@@ -147,6 +147,8 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _summons = new SummonSync(_session, _players, () => _join.InSharedWorld);
         // One caravan, the host's: its state and storage kept alike, its storage one player at a time, moved by the host.
         _caravan = new CaravanSync(context, _session, _ownership, () => _join.InSharedWorld);
+        // (Its people saved out of sight there - Verren gone for good, #107 -: placed anew.)
+        new CampPeopleGuard(context);
         // Verren's cart: the players where it leaves ride along.
         new CartTravel(context, _session, () => _join.InSharedWorld);
         // The lute: each note played is heard from the player's character in the others' games.

@@ -58,6 +58,13 @@ public sealed class JoinManager
     // in a world to keep them in (by world slot: who sent it, and it).
     private readonly Dictionary<int, (string Name, bool Told)> _requests = new();
     private readonly Dictionary<int, (string Name, string Character)> _pendingCharacters = new();
+    // (Where each slot's kept character was last said to stand: a character kept where it was isn't said again -
+    // a client in the world saves afresh every little while, and the same word every time was the log's bulk.)
+    private readonly Dictionary<int, string> _keptWhere = new();
+    // Host: the world slots we've told to make a new character (their slot has none). The character their game makes
+    // starts at the game's new-character spot - Osbrook's tavern - so when it comes, it's kept placed beside us
+    // (JoinSave.BesideHost) and the world they're let in with has them joining where we are. Until they're sent it.
+    private readonly HashSet<int> _newCharacters = new();
     // Client: the world slot we play (the host's reply says).
     private int _worldSlot;
     private ClientState _state;
@@ -73,6 +80,8 @@ public sealed class JoinManager
     private readonly HashSet<int> _exitWaiting = new();
     private DateTime _exitDeadline;
     private bool _exitGo;
+    // (Where we were when our character was last said sent: a refresh that finds us where we were isn't said.)
+    private (string Where, string In) _sentWhere;
     // Client: back to the main menu (the host left), and save now (the host asked) - both done from Tick.
     private bool _leave;
     private bool _saveNow;
@@ -124,6 +133,7 @@ public sealed class JoinManager
         {
             _requests.Remove(player.Slot);
             _exitWaiting.Remove(player.Slot);
+            _newCharacters.Remove(_slots.Of(player.Slot));
         };
         // The host's Save & Exit: everyone in our world saves first.
         Scripts.scr_smoothSaveExit.Before(context, call => HoldExit());
@@ -192,6 +202,7 @@ public sealed class JoinManager
         FollowEscMenu(EscRole.Game);
         _requests.Clear();
         _pendingCharacters.Clear();
+        _newCharacters.Clear();
         _state = ClientState.Idle;
         _hostSeed = -1;
         _calm = 0;
@@ -315,6 +326,8 @@ public sealed class JoinManager
             if (_hostLoadCalm >= CalmFrames)
             {
                 _hostLoading = false;
+                FixFloorCounter();
+                RefreshMusic();
                 _context.Log("The loaded save is up: letting everyone back in");
             }
             else
@@ -323,6 +336,8 @@ public sealed class JoinManager
         if (_respawnLanded && inWorld && !Gm.InstanceExists(GameObjectId.o_smoothRoomChanger) && !Game.IsBusy)
         {
             _respawnLanded = false;
+            FixFloorCounter();
+            RefreshMusic();
             _context.Log($"Respawned: we're in {JoinSave.PlayerWhere()}, our character says {JoinSave.Where(JoinSave.CharacterJson())}");
         }
         if (_hostWasInWorld && !inWorld && Gm.InMainMenu)
@@ -358,6 +373,7 @@ public sealed class JoinManager
                 if (_hostNewWorld && !_pendingCharacters.ContainsKey(_slots.Of(slot)))
                 {
                     _requests.Remove(slot);
+                    _newCharacters.Add(_slots.Of(slot));
                     _session.Send(new JoinReplyPacket(JoinReply.MakeCharacter, SharedWorld.WorldSeed(), (byte)_slots.Of(slot)), to: slot);
                     _context.Log($"{request.Name} is making a new character alongside ours");
                 }
@@ -387,9 +403,23 @@ public sealed class JoinManager
         {
             _requests.Remove(slot);
             int worldSlot = _slots.Of(slot);
+            // (Their new character - we told them to make one - is kept where its game made it: the game's
+            // new-character spot, Osbrook's tavern. Beside us instead, so they join where we are - kept as placed,
+            // for the checkpoint made from it below too.)
+            if (_newCharacters.Contains(worldSlot) && JoinSave.StoredCharacterOf(worldSlot) is { } made)
+            {
+                string placed = JoinSave.BesideHost(made);
+                if (placed != made)
+                {
+                    JoinSave.ReplaceStored(worldSlot, placed);
+                    _context.Log($"{request.Name}'s new character placed beside us: {JoinSave.Where(placed)}");
+                }
+                _newCharacters.Remove(worldSlot);
+            }
             string save = JoinSave.BuildSave(worldSlot, request.Name);
             if (save.Length == 0)
             {
+                _newCharacters.Add(worldSlot);
                 _session.Send(new JoinReplyPacket(JoinReply.MakeCharacter, SharedWorld.WorldSeed(), (byte)worldSlot), to: slot);
                 _context.Log($"{request.Name} is making a new character for this world, in slot {worldSlot}");
                 continue;
@@ -430,7 +460,12 @@ public sealed class JoinManager
         if (!JoinSave.StoreCharacter(worldSlot, packet.Name, character))
             _pendingCharacters[worldSlot] = (packet.Name, character);
         else
-            _context.Log($"{packet.Name}'s character kept in slot {worldSlot}: {JoinSave.Where(character)}");
+        {
+            string where = JoinSave.Where(character);
+            if (!_keptWhere.TryGetValue(worldSlot, out string? was) || was != where)
+                _context.Log($"{packet.Name}'s character kept in slot {worldSlot}: {where}");
+            _keptWhere[worldSlot] = where;
+        }
         // (A held Save & Exit: one more saved.)
         if (_exitWaiting.Remove(sender.Slot) && _exitWaiting.Count == 0)
             ExitNow();
@@ -759,6 +794,44 @@ public sealed class JoinManager
         Status = Texts.Get("world.received", HostName);
     }
 
+    // (The floor counter a load brought (scr_loadGame: the save's groundLevel): -1 where the save has none - or
+    // was made with the counter there, as a client's is once it has: it hands -1 on forever. No floor is
+    // negative, and the counter is how the door counts up: from -1 the surface reads as no floor, and a dungeon's
+    // first floor as floor 0 where the host's reads 1 (the entrance's +1 from -1) - two places, never the same
+    // one, though the seed and the floor are the same: at the Bandit Fortress (31_24) the host stood in
+    // r_dungeon_generate#f1 and the client in r_dungeon_generate, alone each. Corrected at the landings here, at
+    // the entrance door and at a floor's generation (WorldSync), so a game carrying -1 is set right wherever it
+    // next counts floors.) Ground level (0), or the first floor when the load put us straight into the generated
+    // dungeon. Said when it fires.
+    private void FixFloorCounter()
+    {
+        if (Game.Global["floor_counter"] is not { Kind: GmKind.Real } counter)
+            return;
+        double fix = counter.AsReal;
+        if (fix < 0)
+            fix = 0;
+        if (fix < 1 && Rooms.CurrentName == "r_dungeon_generate")
+            fix = 1;
+        if (fix == counter.AsReal)
+            return;
+        Game.Global["floor_counter"] = fix;
+        _context.Log($"The load's floor counter was {counter.AsReal:0} - no floor is negative: corrected to {fix:0}");
+    }
+
+    // (The area music's own room-start update - o_music_controller's user event 4: its place type from the
+    // dungeon, house or village we're in, the old area's music stopped when the area changed - can be missed
+    // on a load like the light actualize above: the controller made again by the load (or carried over from
+    // the game before it) with the last area's place type and music still standing, so a dungeon's music
+    // plays on in the open. Asked again here, with the stop an area change asks for: the area we're put in
+    // is the one heard. No music controller (mid-load): nothing to ask.)
+    private static void RefreshMusic()
+    {
+        if (Instances.All(GameObjectId.o_music_controller).FirstOrDefault() is not { IsNone: false } music)
+            return;
+        music["stop_music"] = true;
+        Game.CallBuiltinAs("event_user", music, music, 4);
+    }
+
     private void ClientTick()
     {
         if (_startNew)
@@ -797,6 +870,16 @@ public sealed class JoinManager
                     _reloading = false;
                     // (Its black went with the room change that loaded the host's world.)
                     _blackedOut = false;
+                    // The sight around where we landed is o_fogrender's to recompute (its user event 2), and the game's
+                    // room-entry ways of running that - the darkness effect's making in scr_unit_light_update, the
+                    // fogrender's own alarm - can all be missed here: darkness arrived on our character with the world
+                    // (ours or the host's stand-in's, by the effect sync) before our first light update, and a landed
+                    // player stands waiting for their turn, no turn's break yet. The game's own deferred actualize
+                    // (global.__light_actualize, o_controller's end step: scr_light_actualize) redoes the lot once -
+                    // the light grid, our attributes and the fog of sight.
+                    Game.Global["__light_actualize"] = true;
+                    FixFloorCounter();
+                    RefreshMusic();
                     _nextRefresh = DateTime.UtcNow + RefreshEvery;
                     Status = Texts.Get("world.inWorld", HostName);
                 }
@@ -820,7 +903,10 @@ public sealed class JoinManager
     {
         // (On our way back to the menu: no save kept of the host's world here either.)
         if (_leave || _reloading)
+        {
+            EndSavePreview();
             return true;
+        }
         if (_session.Mode != Session.SessionMode.Client || !ClientPlaying)
             return false;
         // (The save data's sections the game's live ones, so what goes is where we are.)
@@ -838,7 +924,38 @@ public sealed class JoinManager
         if (_state != ClientState.InWorld)
             _context.Log("Saved: our character went to the host (no save kept here)");
         else
-            _context.Log($"Character sent to the host: {JoinSave.Where(character)} - we're in {JoinSave.PlayerWhere()}");
+        {
+            string where = JoinSave.Where(character), inPlace = JoinSave.PlayerWhere();
+            if (_sentWhere != (where, inPlace))
+            {
+                _sentWhere = (where, inPlace);
+                _context.Log($"Character sent to the host: {where} - we're in {inPlace}");
+            }
+        }
+        EndSavePreview();
         return true;
+    }
+
+    // What the write we skipped would have finished. The game's smooth saves (the autosave's, sleep's, the exit's)
+    // make their screenshot saver before the save runs, and the write hands it the save's folder
+    // (scr_slotUpdate -> scr_slotSaveUpdate -> scr_slotSaveScreenshotSave): its next Draw saves the preview and
+    // destroys itself. We keep no save, so nothing hands it over - it stays for good, and while it exists the game
+    // takes it for a save in progress and stops its cursor update (scr_cursorInteractionSpriteUpdate): no hover, no
+    // left-click, right-click menus only. The autosave's room change is none (scr_smoothSaveAuto stays in the room),
+    // so nothing else clears it. Ended here as the write would have, nothing to preview: its surface freed, the
+    // instance gone.
+    private void EndSavePreview()
+    {
+        var savers = Instances.All(GameObjectId.o_screenshotSaver);
+        if (savers.Count == 0)
+            return;
+        foreach (Instance saver in savers)
+        {
+            GmValue surface = saver.Get("screenshot");
+            if (surface.Kind == GmKind.Real && surface.AsReal >= 0 && Game.CallBuiltin("surface_exists", surface).AsBool)
+                Game.CallBuiltin("surface_free", surface);
+            saver.Destroy();
+        }
+        _context.Log("No save kept here: ended the save's preview shot (its saver would have stopped the hover for good)");
     }
 }

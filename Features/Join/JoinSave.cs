@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using StoneForge;
 using StoneshardMP.Features.Chests;
 using StoneshardMP.Features.Death;
+using StoneshardMP.Features.Talk;
 
 namespace StoneshardMP.Features.Join;
 
@@ -17,6 +19,8 @@ internal static class JoinSave
     private const string SlotsKey = "mpSlotCharacters";
     private const string SlotNamesKey = "mpSlotNames";
     private const string PlayersKey = "mpPlayersDataMap";
+    // The fog each character has cleared, by place and room (o_fogrender's saved grids).
+    private const string FogSection = "locationsFogDataMap";
 
     // Client: the host's save we were sent, kept to load next.
     private static DsMap? _pending;
@@ -35,7 +39,8 @@ internal static class JoinSave
 
     /// <summary>Host: the save a player loads to join - our world (the whole save data) with the character of their
     /// world slot in place of ours, as JSON; "" if that slot has no character yet. Their dialogue flags get ours added
-    /// (story progress: NPCs don't repeat what's done), and the other players' characters stay here.</summary>
+    /// (story progress: NPCs don't repeat what's done - a whitelisted conversation's stay theirs: PerPlayerDialogue),
+    /// and the other players' characters stay here.</summary>
     public static string BuildSave(int slot, string name)
     {
         if (!HostInWorld() || StoredCharacter(slot, name) is not { } stored)
@@ -45,16 +50,23 @@ internal static class JoinSave
         WorldMap.Save();
         if (JsonNode.Parse(SaveData.ToJson()!) is not JsonObject world || JsonNode.Parse(stored) is not JsonObject character)
             return "";
+        // (The caravan's place on the map is the host's own, live: the game's camp is built where the caravan is - the
+        // tile's own generation asks the caravan's place (scr_caravanPositionGetX/Y), leaves the wild animals out of
+        // the tile the caravan is on, and puts the camp's people there (o_caravanLoader). The save data's caravan map
+        // is the live one only while nothing has replaced it, and a client told an old place would build its camp
+        // there - the wild animals with it, and the camp's people nowhere.)
+        if (world["caravanDataMap"] is JsonObject caravan && Game.Global["caravanDataMap"].AsDsMap is { Exists: true } live)
+            foreach (string key in new[] { "gridX", "gridY" })
+                if (live.Has(key) && live[key] is { Kind: GmKind.Real } value)
+                    caravan[key] = value.AsReal;
         var hostDialogue = (world["characterDataMap"] as JsonObject)?["Dialogue_Complete"] as JsonObject;
-        foreach (string section in SaveData.CharacterSections)
-            if (character[section] is { } value)
-                world[section] = value.DeepClone();
+        PutCharacter(world, character);
         if (hostDialogue != null && world["characterDataMap"] is JsonObject characterMap)
         {
             if (characterMap["Dialogue_Complete"] is not JsonObject dialogue)
                 characterMap["Dialogue_Complete"] = dialogue = new JsonObject();
             foreach (var (key, said) in hostDialogue.ToList())
-                if (!dialogue.ContainsKey(key))
+                if (!dialogue.ContainsKey(key) && !PerPlayerDialogue.Claims(key))
                     dialogue[key] = said?.DeepClone();
         }
         world.Remove(PlayersKey);
@@ -62,11 +74,83 @@ internal static class JoinSave
         return world.ToJsonString(GameJson);
     }
 
+    /// <summary>Host: a character put where we stand - its location keys ours, so its player joins beside us rather
+    /// than where its game made it (a new character starts at the game's new-character spot, Osbrook's tavern). The
+    /// room and the position in it are our player's own word, the world-map cell the game's live one, the rest of
+    /// where we are the live character data's. The character as it came if we've no player to say where we are, or
+    /// it can't be read.</summary>
+    public static string BesideHost(string character)
+    {
+        if (JsonNode.Parse(character) is not JsonObject json || json["characterDataMap"] is not JsonObject map
+            || Instances.All(GameObjectId.o_player).FirstOrDefault() is not { IsNone: false } player)
+            return character;
+        // (Our character data's word of where we are first - a save's is as its last save left it - then the keys
+        // that move as we do over it: the room and where in it, and the world-map cell.)
+        if (Game.Global["characterDataMap"].AsDsMap is { Exists: true } live)
+            foreach (string key in Checkpoints.LocationKeys)
+            {
+                GmValue value = live[key];
+                if (value.Kind == GmKind.String)
+                    map[key] = value.AsString;
+                else if (value.Kind == GmKind.Real)
+                    map[key] = value.AsReal;
+            }
+        map["checkpointLocation"] = Rooms.CurrentName;
+        map["localX"] = player.Get("x").AsReal;
+        map["localY"] = player.Get("y").AsReal;
+        if (Game.Global["playerGridX"] is { Kind: GmKind.Real } gridX)
+            map["playerGridX"] = gridX.AsReal;
+        if (Game.Global["playerGridY"] is { Kind: GmKind.Real } gridY)
+            map["playerGridY"] = gridY.AsReal;
+        return json.ToJsonString(GameJson);
+    }
+
     // JSON as the game's json_decode reads it: text as it is. System.Text.Json's default escapes characters that matter
     // in HTML (', <, >, &, +) as \uXXXX, and the game's decoder fails on some of them - a dungeon named
     // "Bernarhof's Cenotaph" made the whole world unreadable on the client.
     private static readonly System.Text.Json.JsonSerializerOptions GameJson =
         new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    // A character's sections put into a world's save: its own over the world's - except the fog it has cleared, which
+    // is merged (MergeFog).
+    private static void PutCharacter(JsonObject world, JsonObject character)
+    {
+        foreach (string section in SaveData.CharacterSections)
+            if (section != FogSection && character[section] is { } value)
+                world[section] = value.DeepClone();
+        MergeFog(world, character);
+    }
+
+    // The fog of a world and a character put together, not one over the other: a tile explored in either is explored
+    // (a digit a tile - '0' explored, '1' fogged, as the game saves them; o_fogrender). The place's own exploration
+    // stays, and a character's older - or empty - fog can't wipe it, which left a rejoining client in a dungeon it
+    // had explored all fogged again. A room saved at another size (regenerated since) is left as the world has it.
+    private static void MergeFog(JsonObject world, JsonObject character)
+    {
+        if (character[FogSection] is not JsonObject theirs || theirs.Count == 0)
+            return;
+        if (world[FogSection] is not JsonObject ours)
+        {
+            world[FogSection] = theirs.DeepClone();
+            return;
+        }
+        foreach (var (tag, node) in theirs.ToList())
+        {
+            if (node is not JsonValue value || !value.TryGetValue<string>(out string? their) || their.Length == 0)
+                continue;
+            if (ours[tag] is not JsonValue mine || !mine.TryGetValue<string>(out string? our) || our.Length == 0)
+            {
+                ours[tag] = their;
+                continue;
+            }
+            if (our.Length != their.Length)
+                continue;
+            var merged = new StringBuilder(our.Length);
+            for (int i = 0; i < our.Length; i++)
+                merged.Append(our[i] == '0' || their[i] == '0' ? '0' : '1');
+            ours[tag] = merged.ToString();
+        }
+    }
 
     /// <summary>Client: our character - the player's sections of the save data being saved - as JSON, for the host to
     /// keep. "" without save data.</summary>
@@ -331,9 +415,7 @@ internal static class JoinSave
         WorldMap.Save();
         if (JsonNode.Parse(SaveData.ToJson()!) is not JsonObject world || JsonNode.Parse(character) is not JsonObject ours)
             return null;
-        foreach (string section in SaveData.CharacterSections)
-            if (ours[section] is { } value)
-                world[section] = value.DeepClone();
+        PutCharacter(world, ours);
         return world.ToJsonString(GameJson);
     }
 

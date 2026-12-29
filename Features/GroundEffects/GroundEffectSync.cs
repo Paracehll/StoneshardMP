@@ -4,7 +4,9 @@ using System.Linq;
 using System.Text.Json;
 using StoneForge;
 using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Combat;
 using StoneshardMP.Features.Players;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
@@ -18,7 +20,12 @@ namespace StoneshardMP.Features.GroundEffects;
 // Ground effects where players are together - fire, acid, smoke and poison clouds, blood and lava (the game's tile marks:
 // c_tile_mark, saved with a place as scr_locationRoomEntityMarksSaveDataGet keeps them) - follow the area owner's. Wormhole's
 // runes and Seal of Insight's Places of Power are shared the same way: each game's marks are its own, so a follower's copy
-// shows the rune and its player eats the buff off it.
+// shows the rune and its player eats the buff off it. The runes the casters put under players' feet (Draining Sigil's and
+// Sign of Darkness's), and the Geomancy marks (Earthquake's and Coals and Embers' tiles, the Blood Archont's lake), are
+// shared the same way: a follower sees them, and standing on a copy there runs the game's own step event - it hurts, as
+// standing on the real one would (a strike that needs a caster borrows one, see LendOwner). The dungeon's summoning
+// circle (the rune that calls golems) too: a follower sees it, and stepping on it there is stepping on it in the owner's
+// game - the owner puts its own out.
 // - The owner sends its list when it changes (and every few seconds); each follower makes it so: what's missing is made,
 //   what the owner hasn't got is taken away, and the rest take the owner's turns left. A follower's copies don't count
 //   down on their own (each turn's tick is undone), so one never ends before the owner's does: it ends when the owner's
@@ -32,13 +39,20 @@ namespace StoneshardMP.Features.GroundEffects;
 public sealed class GroundEffectSync
 {
     // (Their parents: what's under each is synced too - c_skill_aura_smoke is every cloud, smoke and poison. Wormhole's
-    // marks and Seal of Insight's Places of Power are c_tile_mark children as well, so they come along with it.)
+    // marks and Seal of Insight's Places of Power are c_tile_mark children as well, so they come along with it. The
+    // casters' runes - Draining Sigil's and Sign of Darkness's - are c_tile_mark children too, and so are the Geomancy
+    // marks (Earthquake's and Coals and Embers' tiles) and the Blood Archont's lake. The dungeon's summoning circle -
+    // the rune that calls golems - is one as well: it's the owner's, and a player stepping on it puts it out.)
     private static readonly GameObjectId[] Kinds =
     {
         GameObjectId.o_p_fire, GameObjectId.o_inferno_tile, GameObjectId.o_bone_fire, GameObjectId.o_acidpool,
         GameObjectId.c_skill_aura_smoke, GameObjectId.o_blood_puddle, GameObjectId.o_lava_tile,
-        GameObjectId.o_wormhole_mark, GameObjectId.o_seal_of_insight,
+        GameObjectId.o_wormhole_mark, GameObjectId.o_seal_of_insight, GameObjectId.o_sign_of_darkness_summoning,
+        GameObjectId.o_vampire_rune, GameObjectId.o_sign_of_darkness,
+        GameObjectId.o_earth_quake_tile, GameObjectId.o_coals_and_embers_tile, GameObjectId.o_bonelake,
     };
+    // The circle is the place's own, never a follower's doing: one a follower's game made of itself isn't sent as made.
+    private static readonly GameObjectId[] NeverAdded = { GameObjectId.o_sign_of_darkness_summoning };
     // (The tick each kind's turn runs - user event 0; a child's may call its parent's, so each copy's is undone once a turn.)
     private static readonly string[] TurnEvents =
     {
@@ -60,6 +74,8 @@ public sealed class GroundEffectSync
     private readonly Dictionary<string, long> _made = new();
     // Copies whose turn has been undone this turn.
     private readonly HashSet<Instance> _heldThisTurn = new();
+    // Follower: summoning circle copies we've asked the owner to put out (once each).
+    private readonly HashSet<Instance> _askedOut = new();
     private Dictionary<string, GroundEffectState>? _snapshot;
     private string? _place;
     private int _owner = -1, _worldTurn, _frame;
@@ -92,6 +108,71 @@ public sealed class GroundEffectSync
         foreach (string obj in TurnEvents)
             context.OnCode($"gml_Object_{obj}_Other_10", before: (self, _) => { HoldTurn(self); return false; });
         context.OnCode("gml_Object_c_skill_aura_smoke_Alarm_2", before: (self, _) => _copies.Contains(self.Persist()));
+        // The summoning circle: its ticking (its golems called, its duration run) is the owner's alone - a follower's
+        // game has copies, or circles of its own, but never the real one; the owner's list carries what it says. A
+        // player stepping on one here is put out there: the owner is asked, and the copy stays until its list drops it
+        // (the copy's own event would only destroy this copy).
+        context.OnCode("gml_Object_o_sign_of_darkness_summoning_Other_10",
+            before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
+        context.OnCode("gml_Object_o_sign_of_darkness_summoning_Other_11", before: (self, _) => SteppedOnCopy(self));
+        // The runes a caster puts under players' feet (Draining Sigil's 吸血魔印, Sign of Darkness's 渎圣魔印): their own
+        // turn zeroes their duration when their caster is gone - and the caster's instance never crosses the wire, so
+        // a copy would end itself the first turn it stood. On a follower the turn is skipped: the owner's list carries
+        // the turns left and the ending, and stepping on the copy here runs the game's own step event, which hurts.
+        context.OnCode("gml_Object_o_vampire_rune_Other_10",
+            before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
+        context.OnCode("gml_Object_o_sign_of_darkness_Other_10",
+            before: (_, _) => _ownership.Role == AreaRole.Follower && Ready);
+        // Their steps, and the other strikes a caster's absence would stop: the Sign of Darkness's and the coals'
+        // only name the caster (the energy drain, the burn's credit - both nothing on a mark), so a copy stands in
+        // for it and the strike strikes. Earthquake's strike is of the caster's magic - a copy borrows our player,
+        // the only caster with powers here (the mark itself hasn't the variables to read).
+        context.OnCode("gml_Object_o_sign_of_darkness_Other_11", before: (self, _) => LendOwner(self, false));
+        context.OnCode("gml_Object_o_coals_and_embers_tile_Other_11", before: (self, _) => LendOwner(self, false));
+        context.OnCode("gml_Object_o_earth_quake_tile_Other_11", before: (self, _) => LendOwner(self, true));
+    }
+
+    // Whether this is a copy of the owner's, made by syncing.
+    private bool IsCopy(Instance self) => _ownership.Role == AreaRole.Follower && _copies.Contains(self.Persist());
+
+    // A player stepped on the circle - asked of the owner, once per copy; the copy's own event is skipped. Anything
+    // else on it runs the game's own event, which only puts the circle out for a player.
+    private bool SteppedOnCopy(Instance self)
+    {
+        if (!Ready || !IsCopy(self))
+            return false;
+        Instance target = Instance.Of(self.Get("target"));
+        if (target.IsNone || !Handles.IsPlayerObject(target.Get("object_index").AsInt))
+            return false;
+        Instance copy = self.Persist();
+        if (_askedOut.Add(copy))
+            _session.Send(new GroundEffectChangePacket(_ownership.Place!, GroundEffectChangeKind.Removed, StateOf(self)),
+                _ownership.Owner);
+        return true;
+    }
+
+    // A copy about to strike what stands on it with no caster behind it (one was never sent over): a caster that
+    // exists is lent, so the strike strikes. What the strike would pay the caster - the Sign's energy, the burn's
+    // credit - is nothing on the mark that stands in, and stays the caster's own game's. True lends our player
+    // instead: the strike reads the caster's powers, which a mark hasn't the variables of - with no player to
+    // lend, the strike is left as it is (it passes when no caster's there).
+    private bool LendOwner(Instance self, bool player)
+    {
+        Instance copy = self.Persist();
+        if (!_copies.Contains(copy))
+            return false;
+        GmValue owner = self.Get("owner");
+        if (owner.Kind == GmKind.Real && Game.CallBuiltin("instance_exists", owner).AsBool)
+            return false;
+        Instance who = copy;
+        if (player)
+        {
+            who = OurPlayer.Instance;
+            if (who.IsNone)
+                return false;
+        }
+        self.Set("owner", who);
+        return false;
     }
 
     /// <summary>Dev tools: a line on where it's got to.</summary>
@@ -107,6 +188,7 @@ public sealed class GroundEffectSync
         _pending.Clear();
         _made.Clear();
         _heldThisTurn.Clear();
+        _askedOut.Clear();
         _snapshot = null;
         _others = _last = "";
         _sent = _asked = 0;
@@ -138,6 +220,8 @@ public sealed class GroundEffectSync
         if (_making || _worldTurn > 0 || !Ready || _ownership.Role != AreaRole.Follower || _place != _ownership.Place)
             return;
         int obj = self.Get("object_index").AsInt;
+        if (NeverAdded.Any(k => obj == (int)k || Gm.ObjectIsAncestor(obj, (int)k)))
+            return;
         if (Kinds.Any(k => obj == (int)k || Gm.ObjectIsAncestor(obj, (int)k)))
             _ours.Add(self.Persist());
     }
@@ -203,6 +287,7 @@ public sealed class GroundEffectSync
         }
         _copies.RemoveWhere(i => i.IsGone);
         _ours.RemoveWhere(i => i.IsGone);
+        _askedOut.RemoveWhere(i => i.IsGone);
     }
 
     // The ground effects here, by key (the place's own left out).
@@ -217,9 +302,7 @@ public sealed class GroundEffectSync
                 {
                     if (item.Get("persistent").AsBool || item.Get("roomEntityType") is { Kind: GmKind.String } type && type.AsString == "static")
                         return false;
-                    var state = new GroundEffectState(Gm.ObjectGetName(item.Get("object_index").AsInt),
-                        item.Get("x").AsReal, item.Get("y").AsReal, Number(item, "duration"), item.Get("is_execute").AsBool,
-                        Number(item, "activation_duration"), item.Get("is_activate").AsBool);
+                    var state = StateOf(item);
                     result[state.Key] = (item.Persist(), state);
                     return true;
                 });
@@ -277,6 +360,13 @@ public sealed class GroundEffectSync
             return;
         Prepare();
         _owed = true;
+        // (A follower's player stepped on the circle: put it out here, as the game would have where they stepped.)
+        if (packet.Kind == GroundEffectChangeKind.Removed)
+        {
+            if (packet.Effect.Valid && Read().TryGetValue(packet.Effect.Key, out var entry))
+                Remove(entry.Instance);
+            return;
+        }
         if (packet.Kind != GroundEffectChangeKind.Added || !packet.Effect.Valid)
             return;
         if (!Read().ContainsKey(packet.Effect.Key))
@@ -288,6 +378,11 @@ public sealed class GroundEffectSync
     {
         int obj = Gm.AssetGetIndex(state.Object);
         if (obj < 0 || !Game.CallBuiltin("object_exists", obj).AsBool || !Kinds.Any(k => obj == (int)k || Gm.ObjectIsAncestor(obj, (int)k)))
+            return;
+        // (The summoning circle's Create reads the saved sigils as an array - the place's save's: where it hasn't come
+        // over yet there's none to read and the game would trip over it. Left for the next list, which comes soon.)
+        if (obj == (int)GameObjectId.o_sign_of_darkness_summoning
+            && Game.CallScript("scr_globaltile_dungeon_get", default, "summoning") is not { Kind: GmKind.Array })
             return;
         GmValue previousType = Game.Global["locationRoomEntityType"];
         Instance made;
@@ -330,24 +425,48 @@ public sealed class GroundEffectSync
             return true;
         });
 
+    // A copy taken away.
     private void Remove(Instance item)
     {
-        item.Destroy();
+        // (The game's own way of ending a cloud: its end (user event 5) takes the tile's blocking of sight off - the
+        // bit the cloud set in the wallgrid - before it goes. Destroy alone leaves the bit, and the tile keeps the sight
+        // blocked for good, even once the cloud's gone: the same end the game gives a cloud of its own.)
+        Awake(item, () =>
+        {
+            if (IsCloud(item) && item.Get("is_activate").AsBool)
+                Game.CallBuiltinAs("event_user", item, item, 5);
+            item.Destroy();
+            return true;
+        });
         _copies.Remove(item);
     }
+
+    // A cloud - smoke or poison smoke (c_skill_aura_smoke and what's under it): it blocks the sight of its tile.
+    private static bool IsCloud(Instance item)
+    {
+        int obj = item.Get("object_index").AsInt;
+        return obj == (int)GameObjectId.c_skill_aura_smoke
+            || Gm.ObjectIsAncestor(obj, (int)GameObjectId.c_skill_aura_smoke);
+    }
+
+    private static GroundEffectState StateOf(Instance item) => new(Gm.ObjectGetName(item.Get("object_index").AsInt),
+        item.Get("x").AsReal, item.Get("y").AsReal, Number(item, "duration"), item.Get("is_execute").AsBool,
+        Number(item, "activation_duration"), item.Get("is_activate").AsBool);
 
     private static double Number(Instance item, string name)
         => item.Get(name) is { Kind: GmKind.Real } value ? value.AsReal : 0;
 
     private static T Awake<T>(Instance item, Func<T> action)
     {
+        // Out of the culling controller's list as it's woken (a raw activate would leave its id listed - destroyed
+        // in here, the controller's walk would read one that's gone), back deactivated after if it's still with us.
         bool culled = item.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", item);
+            CullingList.Release(item);
         try { return action(); }
         finally
         {
-            if (culled)
+            if (culled && !item.IsNone && item.Exists)
                 Game.CallBuiltin("instance_deactivate_object", item);
         }
     }

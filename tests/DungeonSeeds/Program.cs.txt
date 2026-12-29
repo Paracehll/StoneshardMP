@@ -1,0 +1,24 @@
+using StoneshardMP.Features.World;
+
+// Inside a live dungeon floor, the standing tile's dungeon is left alone - but the per-floor seeds
+// ("<"-joined, one a floor, "-4" the game's cleared seed) we have none of are taken from the copy,
+// so the floors below are built as the other game built them, while a floor we have a seed for
+// (the one we're on, or one already built here) keeps ours.
+(string Ours, string Theirs, string Want)[] samples =
+{
+    ("111", "111<222", "111<222"),             // the next floor's seed taken
+    ("111<222", "999<888", "111<222"),         // ours kept where we have one
+    ("", "111<222", "111<222"),                // none of ours: all taken
+    ("-4<222", "111<888", "111<222"),          // a cleared seed is none
+    ("111<-4<333", "999<888<777", "111<888<333"),
+    ("111", "111<222<-4", "111<222"),          // a trailing cleared entry says nothing
+    ("111<222", "111<222", "111<222"),         // the same word again: unchanged
+    ("-4", "-4", "-4"),
+};
+foreach (var (ours, theirs, want) in samples)
+{
+    string got = SharedWorld.MergeFloorSeeds(ours, theirs);
+    if (got != want)
+        throw new Exception($"MergeFloorSeeds(\"{ours}\", \"{theirs}\") = \"{got}\", want \"{want}\"");
+}
+Console.WriteLine("PASS: per-floor seeds we have none of are taken, ours kept where we have one, \"-4\" counts as none.");

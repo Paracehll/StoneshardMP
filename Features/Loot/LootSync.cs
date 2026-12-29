@@ -7,6 +7,7 @@ using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
+using StoneshardMP.Net.Worker;
 
 // The game script whose "dropped" log line marks the player's own drops (the patcher makes it hookable).
 [assembly: HookScript(nameof(Scripts.scr_actionsLogItem))]
@@ -16,11 +17,16 @@ namespace StoneshardMP.Features.Loot;
 // Live ground loot where players are together (legacy StoneshardMP's loot sync). The place's owner (AreaOwnership:
 // whoever got there first) has the real loot, and the others follow:
 // - The owner sends a snapshot of all its loot when a follower arrives (or asks), then every few frames what changed:
-//   new loot at once (in the air or not), loot that left (picked up by anyone).
+//   new loot at once (in the air or not), loot that left (picked up by anyone). Its packets' wire half - the JSON
+//   document, the gzip, the packet body - is built off the game's thread where it can be (Net\Worker's ItemWorker):
+//   the game's thread captures the loot's state into a job, the worker builds the packet, and the game's thread
+//   applies the result and sends it - at most one build in flight, the owner's tables only touched where it's applied.
 // - A follower takes it: twins from the same save are bound, the rest made from the owner's data, anything else
 //   removed. Its own pickups go to the owner, which removes them too. Its own drops go to the owner, which makes
 //   them; they come back in its changes, and the follower's own copy becomes the one synced item. Its own drops are
-//   what it drops by itself, the ammo its arrows leave by their target, and the items it throws.
+//   what it drops by itself, the ammo its arrows leave by their target or by the unit one struck, and the items it
+//   throws - an item in one of our player's throws (an o_throwed_loot shell of ours carrying it) is ours from the
+//   throw's resolution on (Threw), its flight left out of the ground while it's in the air (Carried).
 // - Throws are shared: loot goes out the moment it appears, with its throw if it's in the air, and the other game flies
 //   its copy along the same arc to the same tile (GroundItem.Flight / Fly).
 // Ground items come from StoneForge's GroundItems, off-screen (culled) ones too; the tables are by instance id.
@@ -49,6 +55,20 @@ public sealed class LootSync
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
     private readonly AreaOwnership _ownership;
+    // The owner's packets' wire half, built off the game's thread (Net\Worker) - unless the setting has it off,
+    // when it's built right here (ItemWorker.RunInline).
+    private readonly ItemWorker _worker;
+    private readonly Func<bool> _useWorker;
+    // Owner: a build in flight - its capture done, its result not yet applied. Until it is, nothing new is
+    // captured: the tables are only touched where the result is applied (ApplyLoot), so one pass at a time,
+    // and a failed or refused build costs nothing - the next pass re-derives.
+    private bool _jobOutstanding;
+    // What a job's entries say of the game's instances (sync id -> instance), kept for the apply - the job
+    // itself carries only pure data, and _known is folded from this where the result lands.
+    private List<(long Uid, Instance Item)>? _captured;
+    // Bumped whenever the tables start over (Reset): a result built of an older generation is of a world
+    // we've left, and dropped where it comes back.
+    private long _generation;
     private readonly Random _random = new();
     private int _frame;
     private long _dropUntil;
@@ -85,6 +105,10 @@ public sealed class LootSync
     private readonly HashSet<string> _takenPending = new();
     private readonly Dictionary<Instance, long> _sentAt = new();
     private readonly Dictionary<Instance, Mark> _marks = new();
+    // Follower/owner: ground items whose data stayed broken even repaired (told once each, not every pass).
+    private readonly HashSet<Instance> _brokenLogged = new();
+    // Ground items whose data the game stopped reading mid-walk (HasData/RepairData's catch): told once each.
+    private readonly HashSet<Instance> _unreadableLogged = new();
     // What never changes about an item, read once: whether it's persistent, whether it's static. (Each read of a culled
     // item walks the room's deactivated instances - thousands - and a static one is woken to be read: every few frames
     // for every item, that was most of a frame.)
@@ -96,12 +120,15 @@ public sealed class LootSync
     private int _presentFrame = -1;
     private long _nextToken;
 
-    public LootSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld)
+    public LootSync(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
+        ItemWorker worker, Func<bool> useWorker)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
+        _worker = worker;
+        _useWorker = useWorker;
         session.On<LootPacket>((sender, packet) => Profiler.Measure(context, "loot received", () => Receive(sender, packet)));
         Scripts.scr_actionsLogItem.Before(context, call =>
         {
@@ -109,6 +136,13 @@ public sealed class LootSync
                 _dropUntil = Environment.TickCount64 + DropWindowMs;
             return false;
         });
+        // A drop from our own pockets (user event 15 on an inventory item - worn or carried, by the log line or
+        // forced): the window opens here too (a forced drop may never reach that line), and the item's data is
+        // made whole first - worn gear can carry a dead nested entry in its data, which the game's drop clone
+        // (ds_map_clone, a JSON walk) cannot copy: the clone comes back undefined, the drop aborts and the item
+        // is simply gone.
+        foreach (string drop in new[] { "gml_Object_o_inv_slot_Other_25", "gml_Object_o_inv_weapon_slot_Other_25", "gml_Object_o_inv_consum_Other_25" })
+            context.OnCode(drop, before: (self, _) => { Dropping(self); return false; });
         // One of our arrows landing (o_arrow's user event 1 drops its ammo by its target with scr_loot_drop): far from
         // us - our drop all the same.
         context.OnCode("gml_Object_o_arrow_Other_11", before: (self, _) =>
@@ -117,6 +151,23 @@ public sealed class LootSync
                 _shots.Add((self.Get("target_x").AsReal, self.Get("target_y").AsReal, Environment.TickCount64 + DropWindowMs));
             return false;
         });
+        // One of our arrows hitting a unit (o_arrow's user event 0): the ammo the hit leaves on the ground there - a sling
+        // stone its roll spared, an arrow a shield knocked down - drops by the struck unit with scr_loot_drop, far from
+        // us: our drop all the same. (The landing above never runs for a shot that hit, so without this a follower's game
+        // removed what the hit dropped as loot the owner doesn't have, and a hit hardly ever left its ammo behind.)
+        context.OnCode("gml_Object_o_arrow_Other_10", before: (self, _) =>
+        {
+            if (self.Exists && IsPlayer(self.Get("owner")))
+                _shots.Add((self.Get("x").AsReal, self.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
+            return false;
+        });
+        // One of our throws resolving (o_skill_throw_item's user event 3 - the throw skill's resolution, where the
+        // item is laid in the air at its target and the shell o_throwed_loot takes it there): the item the shell
+        // carries is our drop, decided and ours at the throw's resolution (Threw). A throw's flight is a few breaths and the
+        // deciding runs every few frames, and a stackable item's throw (ammo) never opens the drop window - it lays the
+        // loot by the throw's own hand, with no event_user(15) for the window's hooks to ride - so the window-and-near
+        // deciding alone took what the flight landed away from us for not ours and removed it: the thrown item, gone.
+        context.OnCode("gml_Object_o_skill_throw_item_Other_13", after: (_, _) => Threw());
         // Our player butchering a corpse (o_flaying's user event 0: its meat, hides, extra loot and - Jorgrim's Gore and
         // Glory - a mini-boss's trophy, each made by the corpse with scr_loot): what turns up there is our drop too. Not
         // one, it was removed as not the owner's, and a client's butchering gave nothing (#58).
@@ -126,35 +177,284 @@ public sealed class LootSync
                 _shots.Add((corpse.Get("x").AsReal, corpse.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
             return false;
         });
+        // Our player mining an ore vein (c_ore_parent's user event 0: the ore and stone it drops there with
+        // scr_loot, as its stage breaks): what turns up there is our drop too. Not one, it was removed as not
+        // the owner's, and a miner who wasn't the place's owner gave nothing - the host included, where a
+        // client had got to the cave first and ran it.
+        context.OnCode("gml_Object_c_ore_parent_Other_10", before: (vein, _) =>
+        {
+            if (vein.Exists && vein.Get("image_speed").AsReal == 0 && !vein.Get("is_execute").AsBool)
+                _shots.Add((vein.Get("x").AsReal, vein.Get("y").AsReal, Environment.TickCount64 + DropWindowMs));
+            return false;
+        });
         // Picking loot up (o_floor_target's user event 0) copies each item's data map into the inventory's item: one whose
         // map is gone - the game stopped there, "Data structure with index does not exist" in scr_inv_atr, picking up an
-        // arrow (#72) - is taken away instead, before the pickup reaches it.
+        // arrow (#72) - is taken away instead, before the pickup reaches it. And the copy must carry the look (i_index)
+        // the inventory item's alarm reads out of it: without one the alarm takes the item apart and makes it again
+        // (scr_inventory_change_item_same), and the pickup goes on reading the dead item's data - the same error in the
+        // same place. Loot on the ground with no look in its data is given the one it lies there with.
         context.OnCode("gml_Object_o_floor_target_Other_10", before: (target, _) =>
         {
             DropBroken(target);
+            KeepLook(target);
             return false;
         });
     }
 
-    // The loot a pickup will copy (its loot_target, or any on the ground) whose item data map no longer exists: removed.
-    private void DropBroken(Instance target)
+    // The loot a pickup will copy: its loot_target, or any on the ground (none named).
+    private static IEnumerable<Instance> TargetLoot(Instance target)
     {
         Instance chosen = target.Exists ? Instance.Of(target.Get("loot_target")) : default;
-        IEnumerable<Instance> loot = !chosen.IsNone && chosen.Exists
+        return !chosen.IsNone && chosen.Exists
             ? new[] { chosen }
             : GroundItems.All(includeCulled: false).Select(item => item.Instance);
-        foreach (Instance item in loot.ToList())
+    }
+
+    // The loot a pickup will copy whose item data map, or a map or list in it, no longer exists: removed.
+    private void DropBroken(Instance target)
+    {
+        foreach (Instance item in TargetLoot(target).ToList())
         {
             // (Not a coin - never picked up this way - nor a plant: the game gives the inventory's own data to those.)
             int obj = item.Get("object_index").AsInt;
             if (!item.Exists || obj == (int)GameObjectId.o_coin || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_abstractGrow))
                 continue;
-            GmValue data = item.Get("data");
-            if (!data.IsUndefined && Game.CallBuiltin("ds_exists", data, 1).AsBool)
+            if (HasData(item))
                 continue;
-            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data: removed rather than picked up");
+            if (RepairData(item) && HasData(item))
+            {
+                _context.Log($"{Gm.ObjectGetName(obj)} on the ground had a dead part in its item data: repaired rather than removed");
+                continue;
+            }
+            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no item data, or part of it was gone: removed rather than picked up");
             Destroy(item);
         }
+    }
+
+    // The look (i_index) written into ground loot's data where it has none - see the pickup hook in the constructor.
+    // The item's own look as it lies there is the one its copy would have had; a stackable item's alarm works its own
+    // out from its stack just after reading this key, so there only the key being there matters.
+    private void KeepLook(Instance target)
+    {
+        foreach (Instance item in TargetLoot(target))
+        {
+            // (The same as DropBroken leaves alone: a coin isn't picked up this way, and a plant's data is the
+            // inventory's own. Gone by now: DropBroken may have taken it.)
+            if (!item.Exists)
+                continue;
+            int obj = item.Get("object_index").AsInt;
+            if (obj == (int)GameObjectId.o_coin || Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_abstractGrow))
+                continue;
+            if (item.Get("data").AsDsMap is not { Exists: true } data || !data["i_index"].IsUndefined)
+                continue;
+            if (item.Get("i_index") is not { Kind: GmKind.Real } look)
+                continue;
+            Game.CallBuiltin("ds_map_replace", data.Id, "i_index", look);
+            _context.Log($"{Gm.ObjectGetName(obj)} on the ground had no look in its item data: written in ({look.AsInt})");
+        }
+    }
+
+    // The save script clones a dynamic item's data map without checking it. A newly made or already cleaned-up item can
+    // have none (the broken arrow of #72): it can be read on a later pass, but asking the game to save it now crashes.
+    // And the clone - ds_map_clone, a json_encode and decode - walks every map and list nested in the data: one gone
+    // (a mark left over a destroyed structure) makes the clone undefined, which the pickup then reads unguarded in
+    // scr_inv_atr. So the data is intact only if all of it is still there. And the walk itself can be stopped by the
+    // game - a ds read of a dead nested entry throwing (an SEHException, as they did reading a drop's data where
+    // #73's caravan state stopped one) - which is no walk that finished: the data counts as not intact, told once
+    // per item (LogUnreadable), and the item goes the broken way (not synced, taken away at the next pickup).
+    private bool HasData(Instance item)
+    {
+        if (item.IsGone)
+            return false;
+        try
+        {
+            return item.Get("data").AsDsMap is { } data && Intact(data, new HashSet<(int Id, int Type)>());
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.SEHException or InvalidOperationException)
+        {
+            LogUnreadable(item, e);
+            return false;
+        }
+    }
+
+    // Whether a map, and every map and list nested in it, still exists.
+    private static bool Intact(DsMap map, HashSet<(int Id, int Type)> seen)
+    {
+        if (!map.Exists)
+            return false;
+        if (!seen.Add((map.Id, 1)))
+            return true;
+        foreach (GmValue key in map.Keys)
+        {
+            GmValue value = map[key];
+            if (Game.CallBuiltin("ds_map_is_map", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool || !Intact(new DsMap(value.AsInt), seen))
+                    return false;
+            }
+            else if (Game.CallBuiltin("ds_map_is_list", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool || !Intact(new DsList(value.AsInt), seen))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool Intact(DsList list, HashSet<(int Id, int Type)> seen)
+    {
+        if (!list.Exists)
+            return false;
+        if (!seen.Add((list.Id, 2)))
+            return true;
+        int count = list.Count;
+        for (int i = 0; i < count; i++)
+        {
+            GmValue value = list[i];
+            if (Game.CallBuiltin("ds_list_is_map", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool || !Intact(new DsMap(value.AsInt), seen))
+                    return false;
+            }
+            else if (Game.CallBuiltin("ds_list_is_list", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool || !Intact(new DsList(value.AsInt), seen))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Takes the dead entries out of an item's data (a nested map or list marked in it but destroyed - equipping
+    // can leave one on worn gear: the clone a drop makes of the data, ds_map_clone's JSON walk, comes back
+    // undefined at one and the item is gone at the drop; a ground item with one is never synced (Entry waits
+    // for data that reads whole) and is taken away at the next pickup attempt (DropBroken) - either way it
+    // vanishes). Deleting the dead key/element (ds_map_delete/ds_list_delete leave a nested one as it is - a
+    // gone one's already gone) makes the data whole again; the entry's already lost in the game either way. A walk
+    // the game doesn't come back from (HasData's note) stops the repair where it is - what's out stays out, and the
+    // callers ask HasData again, so a half-repair can't pass as whole. Whether anything was taken out.
+    private bool RepairData(Instance item)
+    {
+        if (item.IsGone)
+            return false;
+        try
+        {
+            if (item.Get("data").AsDsMap is not { } data)
+                return false;
+            return RepairMap(data, new HashSet<(int Id, int Type)>());
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.SEHException or InvalidOperationException)
+        {
+            LogUnreadable(item, e);
+            return false;
+        }
+    }
+
+    private static bool RepairMap(DsMap map, HashSet<(int Id, int Type)> seen)
+    {
+        if (!map.Exists || !seen.Add((map.Id, 1)))
+            return false;
+        bool changed = false;
+        foreach (GmValue key in map.Keys)
+        {
+            GmValue value = map[key];
+            if (Game.CallBuiltin("ds_map_is_map", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool)
+                {
+                    Game.CallBuiltin("ds_map_delete", map.Id, key);
+                    changed = true;
+                }
+                else
+                    changed |= RepairMap(new DsMap(value.AsInt), seen);
+            }
+            else if (Game.CallBuiltin("ds_map_is_list", map.Id, key).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool)
+                {
+                    Game.CallBuiltin("ds_map_delete", map.Id, key);
+                    changed = true;
+                }
+                else
+                    changed |= RepairList(new DsList(value.AsInt), seen);
+            }
+        }
+        return changed;
+    }
+
+    private static bool RepairList(DsList list, HashSet<(int Id, int Type)> seen)
+    {
+        if (!list.Exists || !seen.Add((list.Id, 2)))
+            return false;
+        bool changed = false;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            GmValue value = list[i];
+            if (Game.CallBuiltin("ds_list_is_map", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 1).AsBool)
+                {
+                    Game.CallBuiltin("ds_list_delete", list.Id, i);
+                    changed = true;
+                }
+                else
+                    changed |= RepairMap(new DsMap(value.AsInt), seen);
+            }
+            else if (Game.CallBuiltin("ds_list_is_list", list.Id, i).AsBool)
+            {
+                if (!Game.CallBuiltin("ds_exists", value, 2).AsBool)
+                {
+                    Game.CallBuiltin("ds_list_delete", list.Id, i);
+                    changed = true;
+                }
+                else
+                    changed |= RepairList(new DsList(value.AsInt), seen);
+            }
+        }
+        return changed;
+    }
+
+    // An inventory item dropping (user event 15): its data made whole before the game's drop clones it, and -
+    // for our own pockets' items - the drop window opened here as well as at the log line.
+    private void Dropping(Instance self)
+    {
+        if (self.IsNone)
+            return;
+        if (RepairData(self))
+            _context.Log($"Repaired {Gm.ObjectGetName(self.Get("object_index").AsInt)}'s item data (dead nested entries removed) as it dropped");
+        Instance inventory = Instances.All(GameObjectId.o_inventory).FirstOrDefault();
+        if (!inventory.IsNone && Instance.Of(self.Get("owner")).Persist().Equals(inventory.Persist()))
+            _dropUntil = Environment.TickCount64 + DropWindowMs;
+    }
+
+    // One of our throws resolved (o_skill_throw_item's user event 3): every shell of ours in the air - the one just
+    // thrown, and any still flying from an earlier throw - carries an item of ours: decided and ours (the marks),
+    // wherever the flight lands. The shells of a game are that game's player's throws and the enemies' - another
+    // game's player's throw runs in that game alone, its item coming here as the owner's loot - and the enemies'
+    // are not IsPlayer, so what is marked is only what our player threw. (The flight loop in FollowerStep marks
+    // the same items while they fly; this says them at the throw's own resolution, whatever the flight's length.)
+    private void Threw()
+    {
+        foreach (Instance shell in Shells())
+            if (IsPlayer(shell.Get("owner")) && Carrying(shell) is { IsNone: false } item)
+                Set(item, Mark.Decided | Mark.OurDrop);
+    }
+
+    // Ground data still broken even repaired: told once per item (Entry/FollowerStep would otherwise retry silently forever).
+    private void LogBroken(Instance item, string name)
+    {
+        if (_brokenLogged.Add(item))
+            _context.Log($"{name} on the ground has no usable item data even after repair: not synced");
+    }
+
+    // Data the game stopped reading mid-walk (a ds read throwing - an SEHException, the #73 family: dead nested
+    // entries, #72's arrows and worn gear's, being its kin): told once per item - HasData/RepairData are asked
+    // again every pass, and come back false where the walk stopped, so the item counts as having no data: not
+    // synced, and taken away at the next pickup attempt (DropBroken).
+    private void LogUnreadable(Instance item, Exception e)
+    {
+        if (_unreadableLogged.Add(item))
+            _context.Log($"{Gm.ObjectGetName(item.Get("object_index").AsInt)}'s item data stopped the game mid-read ({e.GetType().Name}): treated as no data");
     }
 
     public void Clear()
@@ -169,6 +469,10 @@ public sealed class LootSync
     // The loot tables start over (a new area, or a new role in it).
     private void Reset()
     {
+        // (A build of the tables as they were is of a world we've left: it's dropped where it comes back -
+        // the generation it was captured with no longer matches. _jobOutstanding is left be: the build in
+        // flight is still in flight, and its (stale) result clears it where it's applied.)
+        _generation++;
         _uidOf.Clear();
         _known.Clear();
         _tokenOf.Clear();
@@ -178,6 +482,8 @@ public sealed class LootSync
         _takenPending.Clear();
         _sentAt.Clear();
         _marks.Clear();
+        _brokenLogged.Clear();
+        _unreadableLogged.Clear();
         _persistent.Clear();
         _static.Clear();
         _present.Clear();
@@ -262,11 +568,22 @@ public sealed class LootSync
         return isStatic;
     }
 
-    // The items in the air in a throw (o_physical_shell carries its item as loot_object).
+    // The shells a throw flies by, each carrying its item as loot_object: o_throwed_loot - the throw skill's shell,
+    // where a player's or an enemy's thrown item flies (the one the game's throws fly by) - and o_physical_shell,
+    // the older shell, kept for whatever still flies one.
+    private static IEnumerable<Instance> Shells()
+    {
+        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+            yield return shell;
+        foreach (Instance shell in Instances.All(GameObjectId.o_throwed_loot))
+            yield return shell;
+    }
+
+    // The items in the air in a throw.
     private static HashSet<Instance> Carried()
     {
         var carried = new HashSet<Instance>();
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        foreach (Instance shell in Shells())
             if (Carrying(shell) is { IsNone: false } item)
                 carried.Add(item);
         return carried;
@@ -304,13 +621,66 @@ public sealed class LootSync
     private static JsonNode? Flight(GroundItem item) => item.Flight is { } flight ? JsonNode.Parse(flight.ToJson()) : null;
 
     // Loot made from its saved state (another game's): where it lay, then put back in the air if it was in a throw.
+    // Not GroundItems.Create: that makes the item, then destroys the saved map it worked from - and the saved map
+    // (JSON decoded) owns the item data's structures, the game's save-set script having cloned the item data
+    // shallowly into the item, the maps and lists inside staying the saved map's. Destroying the saved map took
+    // them along: the item kept a data map whose insides were gone, and picking it up crashed the game in
+    // scr_inv_atr, copying that data into the inventory's item (read there unguarded). So the saved map's hold is
+    // cut before it goes: the key deleted - the game's delete leaves a nested one alive - the structures emptied
+    // out of the original, which the item's clone holds now, and the emptied original freed, nothing shared lost.
     private static GroundItem? Create(string? json, JsonNode? flight)
     {
-        if (json is not { Length: > 0 } || GroundItems.Create(json) is not { } item)
+        if (json is not { Length: > 0 } || DsMap.FromJson(json) is not { } saved)
             return null;
-        if (flight != null && ItemFlight.FromJson(flight.ToJsonString()) is { } arc)
-            item.Fly(arc);
-        return item;
+        try
+        {
+            Instance made = Instance.Of(Game.CallScript("scr_locationRoomEntityLootInstanceCreate", default, saved.Id));
+            if (made.IsNone || !made.Exists)
+                return null;
+            Game.CallScript("scr_locationRoomEntityLootSaveDataSet", default, made, saved.Id);
+            if (saved.GetMap("dataMap") is { } original)
+            {
+                Game.CallBuiltin("ds_map_delete", saved.Id, "dataMap");
+                foreach (GmValue key in original.Keys)
+                    Game.CallBuiltin("ds_map_delete", original.Id, key);
+                original.Destroy();
+            }
+            GroundItem item = new(made);
+            if (flight != null && ItemFlight.FromJson(flight.ToJsonString()) is { } arc)
+                item.Fly(arc);
+            return item;
+        }
+        finally
+        {
+            saved.Destroy();
+        }
+    }
+
+    // An item's saved state as JSON - GroundItem.ToJson, kept from taking the item's own data apart: the save
+    // script hands the saved map a shallow clone of the item data, the structures inside staying the item's, and
+    // destroying the saved map would take them with it - the item's data broken from then on, its next pickup
+    // crashing the game the same way. So the clone is cut out of the saved map first: emptied key by key and
+    // freed, the item's data holding the structures, and the saved map - nothing of the item's in it any more -
+    // destroyed as it was.
+    private static string? ItemJson(GroundItem item)
+    {
+        if (item.Save() is not { } saved)
+            return null;
+        try
+        {
+            return saved.ToJson();
+        }
+        finally
+        {
+            if (saved.GetMap("dataMap") is { } clone)
+            {
+                Game.CallBuiltin("ds_map_delete", saved.Id, "dataMap");
+                foreach (GmValue key in clone.Keys)
+                    Game.CallBuiltin("ds_map_delete", clone.Id, key);
+                clone.Destroy();
+            }
+            saved.Destroy();
+        }
     }
 
     private bool Has(Instance item, Mark mark) => _marks.TryGetValue(item, out Mark marks) && (marks & mark) != 0;
@@ -328,18 +698,82 @@ public sealed class LootSync
             if (_followers.Add(player.Slot))
                 _snapshotOwed = true;
         _followers.IntersectWith(here.Select(p => p.Slot));
+        // (A build in flight: its capture is done and its result not yet applied - nothing new is captured
+        // until it is. Level-triggered: the next pass tries again, a snapshot still owed or a diff re-derived.)
+        if (_jobOutstanding)
+            return;
         if (_snapshotOwed)
         {
             _snapshotOwed = false;
-            SendToFollowers(LootKind.Snapshot, OwnerSnapshot());
+            Profiler.Measure(_context, "loot capture", () => Capture(snapshot: true));
             return;
         }
-        if (OwnerDiff() is { } changes)
+        Profiler.Measure(_context, "loot capture", () => Capture(snapshot: false));
+    }
+
+    // Owner: the ground as it lies, captured for the wire - a snapshot (all of it, for followers starting
+    // over) or the changes since (new loot, loot gone) - as a job of pure data for the worker to build the
+    // packet from (ItemWorker), or right here when the setting has it off. What the game's thread does of it:
+    // reading the loot's state (its saved JSON, its throw, its data's health). The wire half - the JSON
+    // document, the gzip, the packet body - is the worker's. The tables (_known, the snapshot's debt) are
+    // only touched where the result is applied (ApplyLoot): a build in flight, refused or failed costs
+    // nothing - the next pass re-derives.
+    private void Capture(bool snapshot)
+    {
+        LootBuildJob job;
+        if (snapshot)
+            job = SnapshotJob();
+        else if (DiffJob() is not { } changes)
+            return;
+        else
+            job = changes;
+        if (!_useWorker())
         {
-            SendToFollowers(LootKind.Changes, changes);
-            if (JsonNode.Parse(changes) is JsonObject diff)
-                _context.Log($"Ground loot here: sent {(diff["add"] as JsonArray)?.Count ?? 0} new, {(diff["gone"] as JsonArray)?.Count ?? 0} gone");
+            ApplyLoot(job.Build());
+            return;
         }
+        _jobOutstanding = true;
+        if (!_worker.Enqueue(job))
+        {
+            _jobOutstanding = false;
+            if (snapshot)
+                _snapshotOwed = true;
+            _context.Log("Ground loot packet not queued: the item worker is behind");
+        }
+    }
+
+    // The worker's (or an inline) build back: folded into the owner's tables and sent to the followers it was
+    // captured for. A result of tables that have since started over (the place or our role changed - Reset
+    // bumped the generation) is dropped: what it says is of a world we've left. A failed build is said, and a
+    // snapshot owed again - the followers never got it; the tables were never touched, so the next pass
+    // re-derives.
+    public void ApplyLoot(LootBuildResult result)
+    {
+        _jobOutstanding = false;
+        List<(long Uid, Instance Item)>? captured = _captured;
+        _captured = null;
+        if (result.Failed)
+        {
+            if (result.Kind == LootKind.Snapshot)
+                _snapshotOwed = true;
+            _context.Log($"Ground loot packet not built: {result.Why}");
+            return;
+        }
+        if (result.Place != (_place ?? "") || result.Generation != _generation)
+            return;
+        if (result.Kind == LootKind.Snapshot)
+            _known.Clear();
+        if (captured != null)
+            foreach (var (uid, item) in captured)
+                _known[uid] = item;
+        foreach (long uid in result.Gone)
+            _known.Remove(uid);
+        if (result.Body is not { } body)
+            return;
+        foreach (int slot in result.Followers)
+            _session.SendPreEncoded(LootPacket.PacketId, body, slot, "LootPacket");
+        if (result.Kind == LootKind.Changes)
+            _context.Log($"Ground loot here: sent {result.Entries} new, {result.Gone.Length} gone");
     }
 
     // Owner: loot's sync id, given on first use.
@@ -350,48 +784,70 @@ public sealed class LootSync
         return uid;
     }
 
-    // Owner: one loot item for followers - {u: sync id, k: matching key, j: its saved state, f: its throw if it's in
-    // the air, t: the drop token a follower gave it ("" if none) - so the follower whose drop it is keeps its own
-    // instead of getting a second}.
-    private JsonObject Entry(GroundItem item) => new()
+    // Owner: one loot item for the wire, as captured - its sync id, matching key, saved state, throw and drop
+    // token (LootEntry; the worker makes the entry's {u, k, j, f, t} JSON of it, so the follower whose drop it
+    // is keeps its own instead of getting a second). Static loot has no saved state by design. Dynamic loot
+    // whose data isn't there yet waits for another pass - unless it's a dead entry in it (worn gear dropped):
+    // repaired first, so it can go out at all instead of waiting forever.
+    private LootEntry? CaptureEntry(GroundItem item)
     {
-        ["u"] = Uid(item.Instance), ["k"] = Key(item), ["j"] = item.ToJson() ?? "", ["f"] = Flight(item),
-        ["t"] = _tokenOf.GetValueOrDefault(item.Instance, ""),
-    };
+        if (!Static(item) && !HasData(item.Instance))
+        {
+            if (RepairData(item.Instance) && HasData(item.Instance))
+                _context.Log($"Repaired {item.ObjectName}'s item data (dead nested entries removed)");
+            else
+            {
+                LogBroken(item.Instance, item.ObjectName);
+                return null;
+            }
+        }
+        return new LootEntry(Uid(item.Instance), Key(item), ItemJson(item) ?? "",
+            item.Flight is { } flight ? flight.ToJson() : null,
+            _tokenOf.GetValueOrDefault(item.Instance, ""));
+    }
 
-    // Owner: all our ground loot, for followers starting over - everything in it is now known.
-    private string OwnerSnapshot()
+    // Owner: all our ground loot, for followers starting over - captured as the job's entries (the instances
+    // their ids name kept for the apply, which takes _known over from them: everything in it is then known).
+    private LootBuildJob SnapshotJob()
     {
-        _known.Clear();
-        var all = new JsonArray();
+        var entries = new List<LootEntry>();
+        var captured = new List<(long Uid, Instance Item)>();
         foreach (GroundItem item in All())
         {
-            JsonObject entry = Entry(item);
-            _known[entry["u"]!.GetValue<long>()] = item.Instance;
-            all.Add(entry);
+            if (CaptureEntry(item) is not { } entry)
+                continue;
+            entries.Add(entry);
+            captured.Add((entry.Uid, item.Instance));
         }
-        return all.ToJsonString();
+        _captured = captured;
+        return new LootBuildJob(LootKind.Snapshot, _place ?? "", _followers.ToArray(), entries, Array.Empty<long>(),
+            _generation);
     }
 
     // Owner, every few frames: what changed since - new loot (drops, kills, a follower's drop we made), at once, in the
-    // air or not; and loot that left (picked up by anyone). {add: [entries], gone: [sync ids]}; null if nothing did.
-    private string? OwnerDiff()
+    // air or not; and loot that left (picked up by anyone). Null if nothing did. The tables stay as they are
+    // until the result is applied (ApplyLoot): the entries' ids fold into _known, the gone ones out of it.
+    private LootBuildJob? DiffJob()
     {
-        var add = new JsonArray();
+        var entries = new List<LootEntry>();
+        var captured = new List<(long Uid, Instance Item)>();
         foreach (GroundItem item in All())
         {
             long uid = Uid(item.Instance);
-            if (_known.TryAdd(uid, item.Instance))
-                add.Add(Entry(item));
+            if (_known.ContainsKey(uid) || CaptureEntry(item) is not { } entry)
+                continue;
+            entries.Add(entry);
+            captured.Add((uid, item.Instance));
         }
-        var gone = new JsonArray();
-        foreach (var (uid, id) in _known.ToList())
+        var gone = new List<long>();
+        foreach (var (uid, id) in _known)
             if (Gone(id))
-            {
-                _known.Remove(uid);
                 gone.Add(uid);
-            }
-        return add.Count == 0 && gone.Count == 0 ? null : new JsonObject { ["add"] = add, ["gone"] = gone }.ToJsonString();
+        if (entries.Count == 0 && gone.Count == 0)
+            return null;
+        _captured = captured;
+        return new LootBuildJob(LootKind.Changes, _place ?? "", _followers.ToArray(), entries, gone.ToArray(),
+            _generation);
     }
 
     // Owner: a follower dropped something - {j: its saved state, f: its throw, t: its token}. Made here and thrown along
@@ -540,9 +996,11 @@ public sealed class LootSync
     //   item (FollowerAdd). One the owner doesn't bring back within a few seconds (it didn't take it) is removed: the
     //   owner's list decides what lies here.
     // A drop is decided once, when we first see the loot: it must turn up next to our player while dropWindow is open
-    // (our player just dropped something: the game's "dropped" log line), or by where one of our arrows just landed (an
-    // arrow drops its ammo by its target), or have flown there in one of our own throws (an o_physical_shell of ours
-    // carrying it: marked our drop while it's still in the air). Any other unbound loot isn't ours to add - the game
+    // (our player just dropped something: the game's "dropped" log line), or by where one of our arrows just landed or
+    // hit (an arrow drops its ammo by its target, or by the unit it struck), or have been thrown by our player (one of
+    // our o_throwed_loot shells carrying it - marked our drop at the throw's resolution, Threw, and again while it
+    // flies; a stackable item's throw, ammo among them, lays its loot by the throw's own hand, no window ever opening
+    // for it). Any other unbound loot isn't ours to add - the game
     // swapping an item for a new one (food changing), loot made here that the owner makes too - and is removed: the
     // owner's list decides what lies here (reporting those made the owner create copies endlessly). Except while settling
     // (the first seconds after the snapshot: loot still turning up is the area finishing loading here).
@@ -564,8 +1022,9 @@ public sealed class LootSync
                 _pending.Remove(token);
                 _takenPending.Add(token);
             }
-        // Items in our throws: ours.
-        foreach (Instance shell in Instances.All(GameObjectId.o_physical_shell))
+        // Items in our throws: ours. (Threw says them at the throw's resolution; this says any still flying that
+        // wasn't - a shell that turned up between resolutions, say.)
+        foreach (Instance shell in Shells())
             if (Carrying(shell) is { IsNone: false } item && IsPlayer(shell.Get("owner")) && !Has(item, Mark.Decided))
                 Set(item, Mark.OurDrop);
         // Where loot can be our drop: by our player while the drop window is open, by our arrows' landing spots.
@@ -601,8 +1060,14 @@ public sealed class LootSync
                 }
                 continue;
             }
-            if (item.ToJson() is not { } json)
+            if (!HasData(id) && RepairData(id) && HasData(id))
+                _context.Log($"Repaired {item.ObjectName}'s item data (dead nested entries removed)");
+            if (!HasData(id) || ItemJson(item) is not { } json)
+            {
+                if (!HasData(id))
+                    LogBroken(id, item.ObjectName);
                 continue;
+            }
             string token = $"{++_nextToken}_{_random.Next(1000000)}";
             drops.Add(new JsonObject { ["j"] = json, ["f"] = Flight(item), ["t"] = token });
             Set(id, Mark.Sent);
@@ -613,12 +1078,6 @@ public sealed class LootSync
     }
 
     // ---- network ----
-
-    private void SendToFollowers(LootKind kind, string json)
-    {
-        foreach (int slot in _followers)
-            Send(kind, json, slot);
-    }
 
     private void Send(LootKind kind, string json, int to)
         => _session.Send(new LootPacket(kind, _place ?? "", JoinCompression.Compress(json)), to);

@@ -20,8 +20,8 @@ namespace StoneshardMP.Net;
 public sealed class Session : INetEventListener
 {
     // What's sent between games: raise it whenever that changes, so mismatched games refuse each other.
-    // (55: the host's word on the day's and the statuses' lengths travels with it - HostSettingsPacket.)
-    public const ushort Protocol = 55;
+    // (5021: the host's rules travel a key and a value to each - HostSettingsPacket.)
+    public const ushort Protocol = 5021;
     public const byte Everyone = 255;
     public const int MaxPlayers = 8;
     // (The connection request's key: only StoneshardMP games answer each other.)
@@ -147,6 +147,20 @@ public sealed class Session : INetEventListener
         return true;
     }
 
+    /// <summary>Forgets a player here only (a manual clear, from their party frame): gone from the players, and
+    /// PlayerLeft raised as for one who's left - their stand-in and what's kept of theirs here go with it - but no
+    /// connection is touched: the host still has them, what they send from here on finds no player to land on and is
+    /// dropped, and them rejoining (or a new player taking the slot) brings a player back. False if they're not
+    /// one of ours to forget.</summary>
+    public bool ForgetPlayer(int slot)
+    {
+        if (!_players.Remove(slot, out var player))
+            return false;
+        PlayerLeft?.Invoke(player);
+        Changed?.Invoke();
+        return true;
+    }
+
     // Out of the session (status: why, if there's anything to say).
     public void Stop(string why)
     {
@@ -194,6 +208,28 @@ public sealed class Session : INetEventListener
         if (_net == null || !Connected) return;
         byte[] data = PacketCodec.Encode(packet, Slot, to);
         NetStats.Sent(typeof(T).Name, data.Length, to);
+        if (SimulatedDelayMs > 0)
+        {
+            // (Dev tools: every packet we send held back a while, in order.)
+            _delayed.Enqueue((Environment.TickCount64 + SimulatedDelayMs, () => Transmit(data, to, delivery)));
+            return;
+        }
+        Transmit(data, to, delivery);
+    }
+
+    // Sends a packet whose body is already encoded - built off the game's thread by the item worker
+    // (Net\Worker): the header ([id][from][to]) framed here as Send's is, the body as it came. typeName is
+    // what the dev tools' packet stats call it.
+    public void SendPreEncoded(byte packetId, byte[] body, int to = Everyone, string typeName = "Packet",
+        DeliveryMethod delivery = DeliveryMethod.ReliableOrdered)
+    {
+        if (_net == null || !Connected) return;
+        byte[] data = new byte[body.Length + 3];
+        data[0] = packetId;
+        data[1] = (byte)Slot;
+        data[2] = (byte)to;
+        Buffer.BlockCopy(body, 0, data, 3, body.Length);
+        NetStats.Sent(typeName, data.Length, to);
         if (SimulatedDelayMs > 0)
         {
             // (Dev tools: every packet we send held back a while, in order.)

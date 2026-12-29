@@ -10,15 +10,20 @@ namespace StoneshardMP.Features.Menu;
 public sealed class SettingsMenuIntegration
 {
     private const int TabStepY = 26;    // the game's tab step, from its own Create
+    // Where the blocker is put, far off any room: nothing else's o_gui_no_click is there, so the one
+    // made here can be told from any other before it's destroyed (below).
+    private const double Offscreen = -10000;
 
     private readonly ModContext _context;
     private readonly MpSettingsTab _tab;
     private bool _warned;
+    private Instance? _noClick;
+    private bool _ours;
 
     public SettingsMenuIntegration(ModContext context, MpSettings settings)
     {
         _context = context;
-        _tab = new MpSettingsTab();
+        _tab = new MpSettingsTab(context.Localization);
         context.Objects.Add(_tab);
 
         // The page lives on a screen of its own, shown while the menu is open on the MP tab; rebuilt each time
@@ -29,6 +34,44 @@ public sealed class SettingsMenuIntegration
         screen.Shown += page.Rebuild;
 
         context.OnCode("gml_Object_o_settings_menu_Create_0", after: (menu, _) => AddTab(menu));
+
+        // While the Settings menu is up, the game's own input stands down (o_gui_no_click, as its dialogue and
+        // overlays make): the vanilla page's controls are the game's own GUI, but the mod's page isn't, and the
+        // world behind read clicks and keys meanwhile - a slider drag swung the sword.
+        context.DrawGui += () =>
+        {
+            bool open = MenuOpen();
+            bool blocked = Game.CallBuiltin("instance_exists", (int)GameObjectId.o_gui_no_click).AsBool;
+            if (open && !blocked)
+            {
+                int index = Gm.AssetGetIndex("o_gui_no_click");
+                if (index >= 0)
+                {
+                    _noClick = Gm.Create<GameInstance>(Offscreen, Offscreen, 0, (GameObjectId)index).Instance.Persist();
+                    _ours = true;
+                }
+            }
+            else if (!open && _ours)
+            {
+                // (Ours and only ours: the game's own code destroys every o_gui_no_click by name - the
+                // context button's Talk, Rest, Toggle_Visor and Attack_Mode each run it - so the one made
+                // here can be gone by the time the menu closes, and its id taken by a new instance; a
+                // stale handle would destroy that one instead. Ours keeps its off-screen place, and
+                // nothing else's o_gui_no_click is put there.)
+                if (_noClick is { } made && made.Exists
+                    && made.Get("x").AsReal == Offscreen && made.Get("y").AsReal == Offscreen)
+                    made.Destroy();
+                _ours = false;
+            }
+        };
+    }
+
+    // The game's Settings menu, any tab of it (the blocker covers the vanilla tabs' pages and the Defaults
+    // question too).
+    private bool MenuOpen()
+    {
+        int menu = Gm.AssetGetIndex("o_settings_menu");
+        return menu >= 0 && Game.CallBuiltin("instance_exists", menu).AsBool;
     }
 
     // Whether the Settings menu is open on the MP tab: the menu remembers the open tab by object.
@@ -92,9 +135,6 @@ public sealed class SettingsMenuIntegration
                     || Game.CallBuiltin("object_is_ancestor", tabs, kind).AsBool)
                     count++;
             }
-
-            // (Diagnostic while the placement settles: one line a menu open, gone once it's confirmed.)
-            _context.Log($"MP settings tab: {count} of {total} gui children are tabs, placing ours at slot {count}.");
         }
         int depth = menu.Get("depth").AsInt - 11;
         double x = menu.Get("adaptiveOffsetX").AsReal + 50;

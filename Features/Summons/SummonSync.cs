@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using StoneForge;
+using StoneshardMP.Features.Areas;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
@@ -53,8 +54,7 @@ public sealed class SummonSync
     public void Clear()
     {
         foreach (Instance proxy in _proxies.Values)
-            if (proxy.Exists)
-                Units.Remove(proxy);
+            PlayerManager.RemoveProxy(proxy);
         _proxies.Clear();
         _remote.Clear();
         _sent = "";
@@ -135,7 +135,7 @@ public sealed class SummonSync
             {
                 var key = (slot, summon.Id);
                 wanted.Add(key);
-                if (_proxies.TryGetValue(key, out var proxy) && proxy.Exists)
+                if (_proxies.TryGetValue(key, out var proxy) && !proxy.IsGone)
                     continue;
                 Cell cell = Cell.At(summon.X, summon.Y);
                 Instance made = _players.CreateProxy(cell);
@@ -144,14 +144,18 @@ public sealed class SummonSync
                 made["mp_slot"] = slot;
                 made["mp_summon"] = summon.Id;
                 _proxies[key] = made;
+                // (In both grids at its cell (UnitGrids): made on it, nothing registers it - its Step's
+                // move to its cell is none at all - and every unit here could walk onto it.)
+                UnitGrids.Register(made);
             }
         }
         foreach (var (key, proxy) in _proxies.ToList())
         {
-            if (wanted.Contains(key) && proxy.Exists)
+            // Culled is still here: replacing it then would strand the old proxy, and Units.Remove alone couldn't take
+            // the culled one out when it left.
+            if (wanted.Contains(key) && !proxy.IsGone)
                 continue;
-            if (proxy.Exists)
-                Units.Remove(proxy);
+            PlayerManager.RemoveProxy(proxy);
             _proxies.Remove(key);
         }
     }
@@ -170,7 +174,10 @@ public sealed class SummonSync
             return;
         Cell cell = Cell.At(summon.X, summon.Y);
         if (Units.CellOf(proxy) != cell && Units.CanTake(proxy, cell))
+        {
             Units.Move(proxy, cell, snap: true);
+            UnitGrids.Register(proxy);
+        }
         Instance me = proxy.Persist();
         Units.RemoveFromTurns(listed => listed.Equals(me));
         proxy["ai_is_on"] = false;

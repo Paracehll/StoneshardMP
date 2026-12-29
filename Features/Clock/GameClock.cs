@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using StoneForge;
+using StoneshardMP.Features.World;
 
 namespace StoneshardMP.Features.Clock;
 
@@ -16,9 +17,11 @@ internal static class GameClock
         return string.Join("|", now.Seconds, now.Minutes, now.Hours, now.Days, now.Months);
     }
 
-    /// <summary>Our clock made the host's: a small forward gap passes as play does (Time.Advance), so its minute, hour
-    /// and day effects still happen; a bigger or backwards one is set exactly (Time.Set). The seconds - all that differs
-    /// on most ticks - are written as they are: setting the time also works out the time of day again, every tick.</summary>
+    /// <summary>Our clock made the host's: a small forward gap passes as play does (Time.Advance), so its minute effects
+    /// still happen; a bigger or backwards one is set exactly (Time.Set) - a sleep's or a travel's hours ran their upkeep
+    /// on the host's game already, and the hour-by-hour pass over them here crashed the game in its own per-minute
+    /// triggers. The seconds - all that differs on most ticks - are written as they are: setting the time also works out
+    /// the time of day again, every tick.</summary>
     public static void Apply(int seconds, int minutes, int hours, int days, int months)
     {
         if (!Time.Available || Game.Global["timeDataMap"].AsDsMap is not { } clock)
@@ -28,7 +31,7 @@ internal static class GameClock
         catch (ArgumentOutOfRangeException) { return; }
         GameTime now = Time.Now;
         long gap = host.Timestamp - now.Timestamp;
-        if (gap > 0 && gap <= GameTime.MinutesPerDay && Gm.InGame)
+        if (gap > 0 && gap <= GameTime.MinutesPerHour && Gm.InGame)
             Time.Advance((int)gap);
         else if (gap != 0)
         {
@@ -50,7 +53,8 @@ internal static class GameClock
         Instance player = Player();
         if (!Part("world", () => !player.IsNone && Gm.InstanceExists(GameObjectId.o_controller) && !Gm.InstanceExists(GameObjectId.o_black_overlay)))
             return false;
-        return Part("cutscene", () => !Game.IsCutscene)
+        // (The cutscene read without the script call that crashed - crash #4; CutsceneGuard.MarkedCutscene.)
+        return Part("cutscene", () => !CutsceneGuard.MarkedCutscene())
             && Part("locked", () => !player.Get("lock_movement").AsBool)
             && Part("player's turn (alarms)", () => Math.Max(player.Alarm[4], player.Alarm[1]) <= 0);
     }

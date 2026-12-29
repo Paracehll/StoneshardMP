@@ -9,6 +9,8 @@ using StoneshardMP.Net;
 
 // How long the player is busy (the game asks before every action): the gate on our turn in a round.
 [assembly: HookScript(nameof(Scripts.scr_unitTurnGetTime))]
+// What the game's own windows ask before a GUI action of ours (the inventory's clicks and menus).
+[assembly: HookScript(nameof(Scripts.is_allow_actions))]
 
 namespace StoneshardMP.Features.Rounds;
 
@@ -19,21 +21,33 @@ namespace StoneshardMP.Features.Rounds;
 // are the real ones - and tells the others there where they are (RoundPacket); each of them tells it why they need turns
 // and when they've acted (TurnStatusPacket).
 // - The gate: until it's our turn, and once we've taken it, the game counts the player as busy (scr_unitTurnGetTime):
-//   no walking, attacking, skipping or using anything.
+//   no walking, attacking, skipping or using anything. The game's windows ask is_allow_actions(true) before a GUI
+//   action - which takes the busy word only while an enemy is attacking (in_battle) - so the gate is set on that too:
+//   the inventory's clicks and menus can't start a use, an equip or a drop while we wait. Looking at a unit or
+//   another player (InspectInRound) is not an action, so the game's Explore card stays available while we wait -
+//   on enemies in battle too, whose hover and menu the game skips while its own word says busy: under the inspect
+//   hold that word reads free. Cancelling a walk is not an action either: right-clicking clears our path and takes no
+//   turn, so the gate is held open around that event too - only while there is a path to cancel.
 // - The enemies: the owner's own action would set them off at once (its player's alarm 4: the units' turns). It's held
 //   till every player has acted; then they all move. A round where the owner was skipped has its world turn run then.
-// - A player who hasn't acted in 30 s is skipped, so nobody holds a round up for good.
+// - A player who hasn't acted within the "Turn timeout" (the host's rule: 30 s by default) is skipped, so
+//   nobody holds a round up for good; at -1 nobody is ever skipped - the round waits however long it takes.
 // - Others' actions aren't world turns of their own in a place with a round: the round's is (WorldClock asks Active) - a
 //   player elsewhere would otherwise move the round's enemies mid-round.
 // A new owner (the old one left mid-round) starts the rounds afresh.
 public sealed class TurnRounds
 {
-    private const long TimeoutMs = 30000, StatusEveryMs = 1000;
+    private const long StatusEveryMs = 1000;
 
     private readonly ModContext _context;
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
     private readonly Func<bool> _inSharedWorld;
+    // Whether a turn-burning status effect of ours holds the round too (the host's "Status effects force turns").
+    private readonly Func<bool> _dotsForceTurns;
+    // How long (in seconds) a player may go without acting before they're skipped (the host's "Turn timeout";
+    // -1: never - the round waits however long the player takes).
+    private readonly Func<int> _turnTimeout;
     // A player's stand-in in our game (none if they've none here).
     private readonly Func<int, Instance> _standIn;
 
@@ -56,21 +70,66 @@ public sealed class TurnRounds
     private string _sent = "";
     // Owner: the followers our units are fighting (by slot), looked at every few frames.
     private readonly HashSet<int> _fought = new();
+    // Held open while the game shows what can be inspected: looking at a unit spends no turn (InspectInRound).
+    private int _inspect;
+    // Held open while the game cancels a walk of ours: right-click clears the path and spends no turn either.
+    private int _cancel;
 
     public TurnRounds(ModContext context, Session session, AreaOwnership ownership, Func<bool> inSharedWorld,
-        Func<int, Instance> standIn)
+        Func<int, Instance> standIn, Func<bool> dotsForceTurns, Func<int> turnTimeout)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
         _standIn = standIn;
+        _dotsForceTurns = dotsForceTurns;
+        _turnTimeout = turnTimeout;
         ownership.Changed += (_, _) => Restart();
         Scripts.scr_unitTurnGetTime.After(context, call =>
         {
-            if (GateShut && call.Result.AsReal <= 0)
+            if (!GateShut)
+                return;
+            // Under a hold the game's own word reads free: the owner's player carries the held units' turn
+            // (alarm 4) all round, and the cursor script skips enemies in battle while it says busy - no
+            // magnifier to hover, no card to open (InspectInRound) - and a right-clicked walk couldn't be
+            // cancelled. The code a hold covers is the cursor's, the menus' and the cancel click's, and none
+            // of it takes an action.
+            if (Held)
+                call.Result = 0;
+            else if (call.Result.AsReal <= 0)
                 call.Result = 1;
         });
+        // (The game's GUI actions ask is_allow_actions(true) - which returns true whenever no enemy is attacking, whatever
+        // scr_unitTurnGetTime says: a player waiting for their turn could open the inventory and use, equip or drop an
+        // item from it - selecting, Alt-click, the right-click menu's "Use" - and the use itself, once the menu was up,
+        // runs with no gate of its own (o_inv_consum's use event, ending in scr_allturn). Shut the gate on those too:
+        // no GUI action while it isn't our turn. Under a hold it reads free instead (InspectInRound, and the
+        // cancel click), which keeps the looking-around code - the cursor's and the menus' - working.)
+        Scripts.is_allow_actions.After(context, call =>
+        {
+            if (!GateShut)
+                return;
+            // (Under a hold it reads free as well - the game's own blockers (the owner's held alarm 4, a
+            // spell's animation, an overlay) would otherwise have the cursor skip enemies in battle, the
+            // menus the game builds for looking around would not build at all, and a walk couldn't be
+            // cancelled.)
+            if (Held)
+                call.Result = true;
+            else if (call.Result.AsBool)
+                call.Result = false;
+        });
+        // (Right-click cancels a walk: the path is cleared and no turn is taken - not an action, so it's legal while
+        // we wait, as looking around is. The event asks is_allow_actions() first, so the gate is held open around it -
+        // only when there's a walk to cancel, and the event takes no other action.)
+        context.OnCode("gml_Object_o_floor_target_Mouse_54",
+            before: (_, _) =>
+            {
+                if (GateShut && HasPath())
+                    HoldCancel(true);
+                return false;
+            },
+            after: (_, _) => HoldCancel(false));
         // (The units' turns: the player's alarm 4 - held, while the owner waits for the others, a frame at a time.)
         context.OnCode("gml_Object_o_player_Alarm_4", before: (self, _) =>
         {
@@ -117,7 +176,24 @@ public sealed class TurnRounds
     public TurnReason Reason => _reason;
 
     // The gate: in the round, and it isn't our turn - someone's before us, we've taken ours, or it's the enemies'.
-    private bool GateShut => InRound && Current != _session.Slot;
+    internal bool GateShut => InRound && Current != _session.Slot;
+
+    // Inspection only: hold the gate while the game marks a unit for Shift-click or builds its right-click menu.
+    // A count, not a flag: the cursor script and a menu event can be on the stack together.
+    internal void HoldInspect(bool hold) => _inspect = Math.Max(0, _inspect + (hold ? 1 : -1));
+
+    // Cancelling a walk only: hold the gate around the right-click that clears our path.
+    private void HoldCancel(bool hold) => _cancel = Math.Max(0, _cancel + (hold ? 1 : -1));
+
+    // Whether code that takes no action is running under a hold: the game's two busy questions read free for it.
+    private bool Held => _inspect > 0 || _cancel > 0;
+
+    // Whether our player is walking: a path for the right-click to cancel.
+    private static bool HasPath()
+    {
+        Instance player = OurPlayer.Instance;
+        return !player.IsNone && player.Get("path").AsReal > 0.5;
+    }
 
     public void Clear()
     {
@@ -134,6 +210,8 @@ public sealed class TurnRounds
         _skipped.Clear();
         _fought.Clear();
         _enemiesTurn = false;
+        _inspect = 0;
+        _cancel = 0;
         _sent = "";
     }
 
@@ -155,6 +233,9 @@ public sealed class TurnRounds
 
     public void Tick()
     {
+        // (A hold is only for the game event it was opened in; never let one survive a failed hook.)
+        _inspect = 0;
+        _cancel = 0;
         if (!_session.Connected || !_inSharedWorld() || !Gm.InGame || OurPlayer.Instance.IsNone)
         {
             if (Active || _turns >= 0)
@@ -163,7 +244,7 @@ public sealed class TurnRounds
         }
         if (++_frame % 10 == 0)
         {
-            _reason = TurnReasons.Ours();
+            _reason = TurnReasons.Ours(_dotsForceTurns());
             if (_ownership.Role == AreaRole.Owner)
                 FindFought();
         }
@@ -285,11 +366,12 @@ public sealed class TurnRounds
         }
         if (acted < Seats.Count)
         {
-            // (Waited long enough for whoever's turn it is: skipped.)
-            if (now - _progressAt > TimeoutMs && Current is { } late)
+            // (Waited long enough for whoever's turn it is: skipped. At a timeout of -1, never.)
+            int timeout = _turnTimeout();
+            if (timeout >= 0 && now - _progressAt > (long)timeout * 1000 && Current is { } late)
             {
                 _skipped.Add(late);
-                _context.Log($"Round {Round}: {NameOf(late)} didn't act in {TimeoutMs / 1000} s - skipped");
+                _context.Log($"Round {Round}: {NameOf(late)} didn't act in {timeout} s - skipped");
                 _progressAt = now;
             }
         }

@@ -9,12 +9,14 @@ namespace StoneshardMP.Features.Rounds;
 // Our player's reason, read from the game (legacy: scr_mp_turn_reason, scr_mp_bleed_fatal, scr_mp_burning).
 internal static class TurnReasons
 {
-    private static int _bleedParent = -2, _fire = -2;
+    private static int _bleedParent = -2, _fire = -2, _poison = -2, _acid = -2;
 
     /// <summary>Why our player needs turns now: in combat (an enemy after us - the game's own count), bleeding to death
     /// (their bleeds would take them to 0 before they stop and health comes back - low health alone doesn't count: it
-    /// comes back), or on fire - so nobody fights, bleeds out or burns in real time.</summary>
-    public static TurnReason Ours()
+    /// comes back), on fire, or - while the host's "Status effects force turns" has it so - worn by a status effect
+    /// that burns turns (a bleed, a burn, a poison, acid: DamagedByTurns), so nobody fights, bleeds out, burns or
+    /// ticks away in real time.</summary>
+    public static TurnReason Ours(bool dotsForceTurns)
     {
         Instance player = OurPlayer.Instance;
         if (player.IsNone)
@@ -24,8 +26,10 @@ internal static class TurnReasons
         var effects = Effects(player);
         if (BleedingOut(player, effects))
             return TurnReason.BleedingOut;
-        if (_fire >= 0 && effects.Exists(e => Gm.ObjectIsAncestor(e.Object, _fire) || e.Object == _fire))
+        if (IsKind(_fire, effects))
             return TurnReason.OnFire;
+        if (dotsForceTurns && effects.Exists(DamagedByTurns))
+            return TurnReason.Dots;
         return TurnReason.None;
     }
 
@@ -35,8 +39,28 @@ internal static class TurnReasons
         TurnReason.Combat => texts.Get("turns.inCombat"),
         TurnReason.BleedingOut => who == null ? texts.Get("turns.youBleedingOut") : texts.Get("turns.bleedingOut", who),
         TurnReason.OnFire => who == null ? texts.Get("turns.youOnFire") : texts.Get("turns.onFire", who),
+        TurnReason.Dots => who == null ? texts.Get("turns.youDots") : texts.Get("turns.dots", who),
         _ => "",
     };
+
+    // Whether an object is the kind (or one of its children): none if there's no such object.
+    private static bool IsKindOf(int kind, int obj) => kind >= 0 && (obj == kind || Gm.ObjectIsAncestor(obj, kind));
+
+    // Whether anyone wears the kind of effect.
+    private static bool IsKind(int kind, List<(Instance Effect, int Object)> effects)
+        => kind >= 0 && effects.Exists(e => IsKindOf(kind, e.Object));
+
+    // Whether the effect damages by the turn - the ones whose ticks a hurried turn skips: a bleed (any limb's, under
+    // o_db_bleed_parent), a burn, a poison, acid - or anything whose data carries damage of its own per turn
+    // (Pure_Damage_Self, as the bleeds' simulation reads it).
+    private static bool DamagedByTurns((Instance Effect, int Object) effect)
+    {
+        if (IsKindOf(_bleedParent, effect.Object) || IsKindOf(_fire, effect.Object)
+            || IsKindOf(_poison, effect.Object) || IsKindOf(_acid, effect.Object))
+            return true;
+        return effect.Effect.Get("data").AsDsMap is { } data
+            && data.Get("Pure_Damage_Self", 0) is { Kind: GmKind.Real } damage && damage.AsReal > 0;
+    }
 
     // The effects on the player: each one's instance and object.
     private static List<(Instance Effect, int Object)> Effects(Instance player)
@@ -45,6 +69,8 @@ internal static class TurnReasons
         {
             _bleedParent = Gm.AssetGetIndex("o_db_bleed_parent");
             _fire = Gm.AssetGetIndex("o_db_fire");
+            _poison = Gm.AssetGetIndex("o_db_poison");
+            _acid = Gm.AssetGetIndex("o_db_acid");
         }
         return UnitEffects.On(player).Select(effect => (effect.Instance, effect.Object)).ToList();
     }

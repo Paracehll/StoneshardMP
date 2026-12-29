@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using StoneForge;
+using StoneshardMP.Features.Combat;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Players;
@@ -117,6 +119,69 @@ internal static class OurPlayer
                 : player.Get(name) is { IsUndefined: false } value ? value.AsString : "0";
         }
         return string.Join("|", values);
+    }
+
+    // (The icon object, by name: the game's enum has no member for it - looked up once it's found.)
+    private static int _icoObject = -1;
+
+    /// <summary>Our skills as the inspection card shows them, "|" between the two halves ("" with no player): the
+    /// active skills on our fast panel - the skill instances the panel owns, by their slot, each with the turns left
+    /// on its cooldown (KD in its skill map, as its icon reads it) - and our open passive skills, by object name.
+    /// Sent apart from the profile, like it: casting, swapping a bar or learning a passive changes them.</summary>
+    public static string Skills()
+    {
+        Instance player = Instance;
+        if (player.IsNone)
+            return "";
+        Instance me = player.Persist();
+        if (_icoObject < 0)
+            _icoObject = Gm.AssetGetIndex("o_skill_ico");
+        var actives = new List<(int Number, string Name, float Kd)>();
+        var seen = new HashSet<string>();
+        foreach (Instance skill in Instances.All(GameObjectId.o_skill))
+        {
+            if (skill.IsNone || !skill.Exists)
+                continue;
+            int obj = skill.Get("object_index").AsInt;
+            // (The menu's icons and the passives are under the icon object; stances and the attack-mode shot are
+            // skills of a sort, but none a player picks - and none the card shows for an enemy either.)
+            if (_icoObject >= 0 && Gm.ObjectIsAncestor(obj, _icoObject))
+                continue;
+            if (Gm.ObjectIsAncestor(obj, (int)GameObjectId.o_skill_passive))
+                continue;
+            string objName = Gm.ObjectGetName(obj);
+            if (objName.Contains("Attitude") || objName.Contains("attack_mode_shot"))
+                continue;
+            if (!Handles.Owner(skill.Get("owner")).Persist().Equals(me))
+                continue;
+            if (skill.Get("skill") is not { Kind: GmKind.String } nameValue || nameValue.AsString.Length == 0
+                || !seen.Add(nameValue.AsString))
+                continue;
+            // (The card makes each active's icon from its name - o_skill_<name>_ico - and a panel skill with none
+            // (Set Campfire, the butchering Flaying) stops the game there: "object <undefined> isn't interactive".
+            // The card could never show those for anyone, so they are not sent.)
+            if (Gm.AssetGetIndex("o_skill_" + nameValue.AsString.ToLowerInvariant() + "_ico") < 0)
+                continue;
+            float kd = 0;
+            if (skill.Get("map_skills").AsDsMap is { } map && map.GetMap(nameValue.AsString) is { } entry)
+                kd = (float)entry.Get("KD", 0).AsReal;
+            actives.Add((skill.Get("number").AsInt, nameValue.AsString, kd));
+        }
+        // (By their panel slot, as the game lays them out.)
+        actives.Sort((a, b) => a.Number != b.Number
+            ? a.Number.CompareTo(b.Number)
+            : string.CompareOrdinal(a.Name, b.Name));
+        var passives = new List<string>();
+        foreach (Instance passive in Instances.All(GameObjectId.o_skill_passive))
+        {
+            if (passive.IsNone || !passive.Exists || !passive.Get("is_open").AsBool)
+                continue;
+            if (!Handles.Owner(passive.Get("owner")).Persist().Equals(me))
+                continue;
+            passives.Add(Gm.ObjectGetName(passive.Get("object_index").AsInt));
+        }
+        passives.Sort(StringComparer.Ordinal);
+        return new PlayerSkills(actives.Select(active => (active.Name, active.Kd)).ToArray(), passives.ToArray()).ToString();
     }
 
     // Whether our player can block: the game's own check for it - a shield (or "all") in either hand.

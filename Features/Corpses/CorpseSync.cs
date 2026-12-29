@@ -204,12 +204,28 @@ public sealed class CorpseSync
 
     private void Apply(JsonArray snapshot)
     {
-        var wanted = snapshot.ToDictionary(n => n!["key"]!.GetValue<string>(), n => n!);
+        // (Two of a kind can die on one spot - a golem's death burst, say - and share a key:
+        // every entry is kept, the corpses here take them in order, the rest are made anew.)
+        var wanted = new Dictionary<string, Queue<JsonNode>>();
+        foreach (JsonNode? entry in snapshot)
+        {
+            string key = entry!["key"]!.GetValue<string>();
+            if (!wanted.TryGetValue(key, out Queue<JsonNode>? queue))
+                wanted[key] = queue = new Queue<JsonNode>();
+            queue.Enqueue(entry!);
+        }
         var present = new HashSet<Instance>();
         foreach (Instance corpse in All())
         {
             string key = Awake(corpse, () => Key(corpse));
-            if (!wanted.Remove(key, out JsonNode? entry))
+            JsonNode? entry = null;
+            if (wanted.TryGetValue(key, out Queue<JsonNode>? queue))
+            {
+                entry = queue.Dequeue();
+                if (queue.Count == 0)
+                    wanted.Remove(key);
+            }
+            if (entry == null)
             {
                 corpse.Destroy();
                 _applied.Remove(corpse);
@@ -223,7 +239,7 @@ public sealed class CorpseSync
                 _applied[corpse] = json;
             }
         }
-        foreach (JsonNode entry in wanted.Values)
+        foreach (JsonNode entry in wanted.Values.SelectMany(queue => queue))
         {
             string json = entry["data"]!.GetValue<string>();
             Instance made = Create(entry, json);
@@ -278,13 +294,15 @@ public sealed class CorpseSync
     // them, then return them to the culling list's original deactivated state.
     private static T Awake<T>(Instance corpse, Func<T> action)
     {
+        // Out of the culling controller's list as it's woken (a raw activate would leave its id listed - destroyed
+        // in here, the controller's walk would read one that's gone), back deactivated after if it's still with us.
         bool culled = corpse.IsCulled;
         if (culled)
-            Game.CallBuiltin("instance_activate_object", corpse);
+            CullingList.Release(corpse);
         try { return action(); }
         finally
         {
-            if (culled)
+            if (culled && !corpse.IsNone && corpse.Exists)
                 Game.CallBuiltin("instance_deactivate_object", corpse);
         }
     }

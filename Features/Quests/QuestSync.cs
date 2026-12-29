@@ -4,6 +4,7 @@ using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.World;
 using StoneshardMP.Features.Join;
+using StoneshardMP.Features.Talk;
 using StoneshardMP.Net;
 
 // The game scripts quests and the rest of the shared story go through (the patcher makes them hookable).
@@ -55,11 +56,18 @@ namespace StoneshardMP.Features.Quests;
 //   dialogue flag (what's been said), a location's flags, a faction's crime record - goes to the others, who make the
 //   same call (SharedCallPacket). The real script runs there, so their quest book, journal and reputation log update
 //   the game's own way. Not sent back (calls made while applying one aren't sent), and a nested call sent twice is
-//   harmless: the scripts skip what's done already.
+//   harmless: the scripts skip what's done already. A whitelisted conversation's dialogue flags are left out
+//   (PerPlayerDialogue): they stay each player's own.
 // - Shared quest items: both games run the quest triggers (every turn, every hour), which move a quest on or back by
 //   whether *our* character has an item (the lost plane, the black tablet's key and relic), 1000 gold (the abbey
 //   contract) or the thief's wine. The player without it wound the quest back, which synced, and the holder's game
 //   moved it on again. While they run, "has it" means anyone in the world has it (QuestItemsPacket says who has what).
+// - The Brynn officials' workshop fees ("A 'Fee' for the Official" and its ruby and wine siblings): their payment
+//   moves the quest on with scr_quest_next_target - a step's advance, not a value set - so a payment whose shared
+//   call never landed (a sleep, a join, a dropped packet) leaves that game a step behind for good: the official's
+//   re-speak completes the quest from each game's own word of it, and the behind one waits for ever. Who's past the
+//   fee and who's done is told like an item check; a game behind takes the absolute state (scr_quest_set_progress,
+//   scr_quest_set_complete - no-ops where the state already holds, so the call can go to everyone).
 // - Quest cutscene steps (Verren and Gwynel's house: scr_rewards_find_guinnel_*): a dialogue's step moves, animates or
 //   hides NPCs and opens doors, which only works where they're real - the game running the area. A client's step is
 //   also made on the host when it's there (its units are the host's: AreaUnits); its quest progress is shared anyway.
@@ -84,6 +92,14 @@ public sealed class QuestSync
     // A character's value the story gives everyone: where Verren says Darrel is (picked at random, kept in the asking
     // character's data - the tavern's owner spawns him by its own character's).
     private const string DarrelLocationKey = "darrel_location";
+    // The Brynn officials' workshop fees: the quest, the task the fee pays past, and the check keys it's told by
+    // (who's past the fee, who's done with the quest).
+    private static readonly (string Quest, string Task, string Paid, string Done)[] Bribes =
+    {
+        ("VogtTailorBribe", "VogtTailorBribe_Find", "vogtTailorPaid", "vogtTailorDone"),
+        ("VogtCarpenterBribe", "VogtCarpenterBribe_Find", "vogtCarpenterPaid", "vogtCarpenterDone"),
+        ("VogtSmithBribe", "VogtSmithBribe_Find", "vogtSmithPaid", "vogtSmithDone"),
+    };
 
     private readonly ModContext _context;
     private readonly Session _session;
@@ -94,7 +110,6 @@ public sealed class QuestSync
     private readonly Dictionary<string, Func<RemotePlayer, bool>> _madeHereIf = new();
     // ...and for some, how a call's arguments come in (a map sent as its JSON made a map again; null: not made).
     private readonly Dictionary<string, Func<GmValue[], GmValue[]?>> _incoming = new();
-    private bool _applying;
     // Quest triggers running (and the item check inside one, asking the game itself).
     private bool _triggers, _askingGame;
     // Which checks we pass, and each player's.
@@ -165,14 +180,22 @@ public sealed class QuestSync
         // clear, keepSeed)): the brewery once Verren's left and after its reward, Leif's camp, Alda's cabin, the troll's
         // tower after the troll, the Venemist camp, Kromm's bandit farm. Made in one game only, the two built different
         // rooms there: the players at the same tile weren't in the same place ("IN" for each other) - the brewery's
-        // carriage, the troll's map. Not a dungeon's reset (no room, not cleared: scr_dungeon_reset_preprocess) - WorldSync
-        // shares those.
-        Share(Scripts.scr_globaltile_reset, args =>
+        // carriage, the troll's map. A dungeon's reset (no room, seed kept: scr_dungeon_reset_preprocess) goes too: it
+        // deletes, for each floor, the saved room and the fog in the resetting game, and the tile sync (WorldSync)
+        // carries only the tile's new keys - its cleared floor graphs and seed - so without the call the others kept
+        // their copies and loaded the old floor's room and fog onto the remade one (ghost tiles, lit fog in patches).
+        Share(Scripts.scr_globaltile_reset, args => Pad(args, 6), incoming: args =>
         {
             var sent = Pad(args, 6);
             bool noRoom = sent[2].IsUndefined || sent[2].Kind == GmKind.Real && sent[2].AsReal == -4;
             bool keeps = sent[4].Kind is GmKind.Real or GmKind.Bool && !sent[4].AsBool;
-            return noRoom && keeps ? null : sent;
+            // (A dungeon reset while we're inside that dungeon: our live floor is the current one here, and deleting
+            // its saved room and fog now would only be undone by our leaving save. The host's saved room replaces
+            // ours when it comes (SharedWorld.LocationStore), and a fog left at the old floor's size is cleared as
+            // the room is entered (RoomFogSave).)
+            return noRoom && keeps && sent[0].Kind == GmKind.Real && sent[1].Kind == GmKind.Real
+                && Locations.Here is { } here && here.Location == Locations.TagAt(sent[0].AsInt, sent[1].AsInt)
+                ? null : args;
         });
         // A tile's story values (key, value, x, y, level): the tile defaults to where the caller stands - here. Only plain
         // values.
@@ -197,7 +220,7 @@ public sealed class QuestSync
             ? new[] { args[0], args[1] } : null);
         Scripts.scr_glmap_openLocation.Before(context, call =>
         {
-            if (_applying)
+            if (SharedWorld.ApplyingNews)
                 return false;
             GmValue x = call.Args.Length > 0 && !call.Args[0].IsUndefined ? call.Args[0] : Game.Global["playerGridX"];
             GmValue y = call.Args.Length > 1 && !call.Args[1].IsUndefined ? call.Args[1] : Game.Global["playerGridY"];
@@ -213,7 +236,7 @@ public sealed class QuestSync
         // characters' too). The pick itself isn't made again there.
         Scripts.scr_npc_lines_verren_caravan_hiring_choose_darrel_location.After(context, _ =>
         {
-            if (!_applying && Sharing && Game.Global["characterDataMap"].AsDsMap is { } character
+            if (!SharedWorld.ApplyingNews && Sharing && Game.Global["characterDataMap"].AsDsMap is { } character
                 && character[DarrelLocationKey] is { Kind: GmKind.String } location)
                 _session.Send(new SharedCallPacket(SharedWorld.WorldSeed(), "scr_atr_set_simple",
                     new GmValue[] { DarrelLocationKey, location }));
@@ -221,8 +244,12 @@ public sealed class QuestSync
         _shared["scr_atr_set_simple"] = _ => null;
         _incoming["scr_atr_set_simple"] = args => args.Length == 2 && args[0].Kind == GmKind.String
             && args[0].AsString == DarrelLocationKey && args[1].Kind == GmKind.String ? args : null;
-        // Dialogue flags (said, offered, settled): with one argument it only reads.
-        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined ? args : null);
+        // Dialogue flags (said, offered, settled): with one argument it only reads. A whitelisted conversation's
+        // (PerPlayerDialogue) stay each player's own: nothing of what the game marks while one of ours is up goes out,
+        // and nor do the flags that are one of theirs by name.
+        Share(Scripts.scr_dialogue_complete, args => args.Length > 1 && !args[1].IsUndefined
+            && !(args[0].Kind == GmKind.String && PerPlayerDialogue.Claims(args[0].AsString))
+            && !PerPlayerDialogue.MarkingOurs ? args : null);
         // A faction's crime record - set by the town alarm and the game's crime code: these fields, and only sets (with
         // two arguments it reads); absolute values, so a nested repeat is harmless.
         Share(Scripts.scr_globalFraction, args =>
@@ -285,7 +312,31 @@ public sealed class QuestSync
     {
         _have.Clear();
         _theirs.Clear();
-        _applying = _triggers = _askingGame = false;
+        _triggers = _askingGame = false;
+    }
+
+    /// <summary>Dev tools: a save already stuck at the officials' fees repaired. Every fee quest the book has
+    /// started but not complete is finished: the fee's step set (the payment whose quest call never landed - the
+    /// payer's own book included: a payment made in another player's dialogue window left no trace at all) and the
+    /// quest set complete. The shared absolute calls, so every book in the world takes them - one press, in any one
+    /// game; the workshops' trades follow on their own (the traders' own alarm re-reads the quest).</summary>
+    public void RepairFees()
+    {
+        if (!Gm.InGame)
+        {
+            _context.Log("The fee quests' repair: not in the game - nothing done");
+            return;
+        }
+        ShareBribes();
+        foreach (var (quest, task, _, _) in Bribes)
+        {
+            if (!Game.CallScript("scr_quest_get_started", default, quest).AsBool
+                || Game.CallScript("scr_quest_get_complete", default, quest).AsBool)
+                continue;
+            Game.CallScript("scr_quest_set_progress", default, quest, task, 1);
+            Game.CallScript("scr_quest_set_complete", default, quest);
+            _context.Log($"{quest}: the stuck fee quest set paid and complete (the repair)");
+        }
     }
 
     // Whether we share our story: the host in a world with players, a client in the host's.
@@ -326,7 +377,10 @@ public sealed class QuestSync
             _incoming[script.Name] = incoming;
         script.Before(_context, call =>
         {
-            if (!_applying && Sharing && outgoing(call.Args) is { } args)
+            // (Applying another's shared news - a tile, one of these calls themselves - the same writes are being
+            // made there by their own copies of it: sent again from here, they'd circle forever. QuestSync's own
+            // flag is gone: the gate is the shared one (SharedWorld), which a tile's apply raises too.)
+            if (!SharedWorld.ApplyingNews && Sharing && outgoing(call.Args) is { } args)
             {
                 _session.Send(new SharedCallPacket(SharedWorld.WorldSeed(), script.Name, args));
                 if (script.Name.StartsWith("scr_quest_", StringComparison.Ordinal))
@@ -364,12 +418,13 @@ public sealed class QuestSync
                 return;
             args = made;
         }
-        // (As our player, as the game's own calls are made.)
+        // (As our player, as the game's own calls are made - and while it's in, nothing written is shared news:
+        // every game in the world is making this same call off its own copy of the packet.)
         Instance player = StoneForge.Player.Instance;
-        _applying = true;
+        SharedWorld.BeginApplying();
         try { Game.CallScript(packet.Script, player, args); }
         catch (Exception e) { _context.Log($"{packet.Script} from {sender.Name} failed: {e.Message}"); }
-        finally { _applying = false; }
+        finally { SharedWorld.EndApplying(); }
         if (packet.Script == Scripts.scr_quest_set_complete.Name)
             _context.Log($"{sender.Name} completed a quest ({packet.Args.FirstOrDefault().AsString})");
         else if (quest)
@@ -388,7 +443,7 @@ public sealed class QuestSync
         => _session.Mode == Session.SessionMode.Host && player.State?.Place is { } place && place == Players.OurPlayer.Place;
 
     // The quest triggers (per turn: as our player; hourly) with the item checks shared: our 1000 gold counts as anyone's,
-    // and so does the thief's wine (its check: the hook above).
+    // and so does the thief's wine (its check: the hook above) - and the Brynn officials' fees are told (ShareBribes).
     private GmValue RunTriggers(ScriptCall call, bool perTurn)
     {
         if (!Sharing)
@@ -401,6 +456,7 @@ public sealed class QuestSync
             Have("gold1000", gold >= 1000);
             // (Ours told before the triggers ask: the others' see it, though their thief's quest isn't at that step.)
             Have("wine", HasWine(self));
+            ShareBribes();
             if (gold < 1000 && TheyHave("gold1000"))
                 self["gold"] = 1000;
         }
@@ -422,6 +478,33 @@ public sealed class QuestSync
         {
             _context.Log($"The thief's wine check failed: {e.Message}");
             return false;
+        }
+    }
+
+    // The Brynn officials' workshop fees (per turn, as our player, with the item checks): our word of each quest
+    // goes out, and a book behind the party's is set right - the quest started if its start never reached us
+    // (scr_quest_start skips what's started), the fee's step and the completion as the absolute set calls, told as
+    // they're made. Where the state already holds they're nothing: the game skips a set to the value it has, a
+    // complete to a quest complete - so the calls can go to everyone, whoever was behind.
+    private void ShareBribes()
+    {
+        foreach ((string quest, string task, string paid, string done) in Bribes)
+        {
+            bool complete = Game.CallScript("scr_quest_get_complete", default, quest).AsBool;
+            bool pastFee = complete || Game.CallScript("scr_quest_get_progress", default, quest, task).AsReal >= 1;
+            Have(paid, pastFee);
+            Have(done, complete);
+            if (!pastFee && TheyHave(paid))
+            {
+                Game.CallScript("scr_quest_start", default, quest);
+                Game.CallScript("scr_quest_set_progress", default, quest, task, 1);
+                _context.Log($"{quest}: the party's past the fee, our quest book wasn't - set right");
+            }
+            if (!complete && TheyHave(done))
+            {
+                Game.CallScript("scr_quest_set_complete", default, quest);
+                _context.Log($"{quest}: the party's completed it, our quest book wasn't - set right");
+            }
         }
     }
 

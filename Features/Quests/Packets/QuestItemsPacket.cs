@@ -4,7 +4,8 @@ using StoneshardMP.Net.Packets;
 namespace StoneshardMP.Features.Quests;
 
 // Which of the quest triggers' checks this player passes - quest items held ("o_inv_plane"), 1000 gold ("gold1000"),
-// the thief's wine ("wine") - joined by ",". Sent when one changes and every couple of seconds (QuestSync).
+// the thief's wine ("wine"), the Brynn officials' fees ("vogtTailorPaid" and its ruby and wine siblings, "...Done"
+// with the quest complete) - joined by ",". Sent when one changes and every couple of seconds (QuestSync).
 public readonly record struct QuestItemsPacket(string Have) : IPacket
 {
     public const byte PacketId = 23;

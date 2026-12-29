@@ -43,6 +43,20 @@ public sealed class ServerRule
         Watch = on => setting.Changed += value => on(value);
     }
 
+    // (A toggle's value is yes or no - a bool - and its Changed carries it as one; the rule's world is the value
+    // as 1 and 0 on the wire, put back as the yes or no.)
+    public ServerRule(ModSetting<bool> setting, Func<double, string> describe, Func<bool>? follows = null, Func<double, string>? followed = null)
+    {
+        Key = setting.Key;
+        Name = setting.Label;
+        Read = () => setting.Value ? 1.0 : 0.0;
+        Write = value => setting.Value = value != 0;
+        Describe = describe;
+        Follows = follows;
+        Followed = followed;
+        Watch = on => setting.Changed += value => on(value ? 1 : 0);
+    }
+
     // The rule's key on the wire - the setting's own ("dayLength") - and its name in the log's word (the
     // setting's label on the page).
     public string Key { get; init; }

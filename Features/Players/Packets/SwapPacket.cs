@@ -9,7 +9,7 @@ namespace StoneshardMP.Features.Players;
 /// ours the same way (scr_change_coordinat).</summary>
 public readonly record struct SwapPacket(string Place, short CellX, short CellY) : IPacket
 {
-    public const byte PacketId = 80;
+    public const byte PacketId = 95;
 
     public byte Id => PacketId;
 

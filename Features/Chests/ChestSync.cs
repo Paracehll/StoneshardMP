@@ -241,6 +241,13 @@ public sealed class ChestSync
     // What we last knew each of the caravan's storage's tabs held: a change against it is one made outside any
     // window (fodder taken for the horses, gold counted out), and is to be sent.
     private readonly string[] _tabLast = new string[StashTabs.Length];
+    // The host's words of the caravan's storage's shut tabs, kept till a window of their tab opens: a word said
+    // to a shut tab is not made into the game's list then and there - making the list whole is the game's
+    // rebuilding of every item of the tab, and the host says every tab every 15 s and on every change, however
+    // nobody looks in them. The newest of a tab's words is the one kept (later arrivals replace earlier, as the
+    // old making-the-list-whole did), and the kept word is made and rendered at the tab's opening
+    // (DrainStashPending, on the load's before).
+    private readonly Dictionary<string, string> _stashPending = new();
     // When the host last said every tab's word anew, changed or no (the snapshots made straight for whatever
     // saying a game missed).
     private long _stashSaidAllAt;
@@ -341,7 +348,11 @@ public sealed class ChestSync
             after: (menu, _) => CookDone(menu));
         // The caravan's storage: a tab of it loaded (opened, or another come up), and saved back (closed, or another
         // come up) - the game's one save and one load of them.
-        context.OnCode("gml_Object_o_stash_inventory_Other_14", after: (window, _) => StashOpened(window));
+        // (The kept words of the shut tabs made the game's list before the load reads it into the window: the tab
+        // opens on the host's latest word, computed and rendered in the one breath. See DrainStashPending.)
+        context.OnCode("gml_Object_o_stash_inventory_Other_14",
+            before: (window, _) => { DrainStashPending(window); return false; },
+            after: (window, _) => StashOpened(window));
         // (Before the save too: what changed since our last look is said while the window still holds it.)
         context.OnCode("gml_Object_o_stash_inventory_Other_13",
             before: (window, _) =>
@@ -496,6 +507,7 @@ public sealed class ChestSync
             _unanswered.Remove(key);
         }
         _stashHeld.Clear();
+        _stashPending.Clear();
         _asked.Clear();
         _deferred.Clear();
         EndSession();
@@ -2676,6 +2688,44 @@ public sealed class ChestSync
         return default;
     }
 
+    // A shut tab's kept word made the game's list, before the game's own load reads the list into the window
+    // (the drain rides the load's before): the tab opens on the host's latest word - the words that waited for
+    // the opening made and rendered in the one breath, as the old making-the-list-whole-while-shut did, once
+    // however many were said meanwhile. The newest kept is the one made (later arrivals replaced earlier ones as
+    // they came). Runs on every load of every tab - the storage's opening, a tab come up, the game's own keeping
+    // of an open one - and stands aside for the window made for a moment (its making is no opening: SortStashTab).
+    private void DrainStashPending(Instance window)
+    {
+        if (_applying || _transientStash || !StorageShared || window.IsNone
+            || StashTabOn(window) is not (int n and > 0))
+            return;
+        string key = StashKey(n);
+        if (!_stashPending.TryGetValue(key, out string? kept))
+            return;
+        _stashPending.Remove(key);
+        if (StashList(n) is not { } list || DsList.FromJson(kept) is not { } given)
+        {
+            _context.Log($"{key} - the word kept for it could not be made, given up on");
+            return;
+        }
+        try
+        {
+            list.AssignFrom(given);
+        }
+        catch (Exception e)
+        {
+            // (The load goes on with the list as it stands rather than break the tab's opening: the host says the
+            // tab anew every 15 s, and the word is kept again then.)
+            _context.Log($"{key} - the word kept for it could not be made ({e.Message}) - the tab opens as it stands");
+        }
+        finally { given.Destroy(); }
+        // (As the list reads back, not as it was sent - ReceiveStash's own rule, kept here: a copy that reads
+        // otherwise than its telling would stand as a change of its own and be sent back - the same news for
+        // ever between us.)
+        _tabLast[n - 1] = TabJson(list) ?? kept;
+        _context.Log($"{key} made as the host has it, at its window's opening");
+    }
+
     // A tab of the caravan's storage just loaded (opened, or another come up): those at it are told, its start is
     // noted, and those with it open are asked what's in theirs (what they did since their last save never reached us).
     private void StashOpened(Instance window)
@@ -2820,8 +2870,9 @@ public sealed class ChestSync
     }
 
     // News of a tab of the caravan's storage, by who said it: the host's word is the tab - a client's window open on
-    // it stands as the word has it, cell for cell (TakeStashFromHost), and a client's window shut takes the word for
-    // its list whole. The host hears a client's word only cell by cell, and only as far as each cell's word agrees
+    // it stands as the word has it, cell for cell (TakeStashFromHost), and a client's window shut keeps the word
+    // till a window of the tab opens (DrainStashPending), then takes it for its list whole. The host hears a
+    // client's word only cell by cell, and only as far as each cell's word agrees
     // with what the host holds (ApplyStashOps with its window shut; with one open, the window is the tab and the
     // word is no say over it): nothing the host holds goes for a client's saying.
     private void ReceiveStash(string key, int n, long stamp, string json, RemotePlayer from)
@@ -2848,21 +2899,23 @@ public sealed class ChestSync
             return;
         }
         // (The word we already hold as the tab stands - the host's word said anew whether it changed or no - is
-        // nothing to take: parsing and making it again would rebuild every item of the tab in the game for
-        // nothing, each little while, a big stash said every second breath.)
+        // nothing to keep: the list stands as that word, whatever waits of a time before it, and the same word
+        // waiting would be made again for nothing, each little while.)
         if (json == _tabLast[n - 1])
-            return;
-        if (Unanswered(key) || StashList(n) is not { } list || DsList.FromJson(json) is not { } given)
-            return;
-        try
         {
-            list.AssignFrom(given);
+            _stashPending.Remove(key);
+            return;
         }
-        finally { given.Destroy(); }
-        // (As the list reads back, not as it was sent: a copy that reads otherwise than its telling would stand
-        // here as a change of its own and be sent back - the same news for ever between us.)
-        _tabLast[n - 1] = TabJson(list) ?? json;
-        _context.Log($"{key} made as {from.Name} has it");
+        if (Unanswered(key))
+            return;
+        // (A shut tab's word is kept, not made: making the list whole is the game's rebuilding of every item of
+        // the tab, and the host says every tab every 15 s and on every change, however nobody looks in them. The
+        // newest of a tab's words waits - later arrivals replace earlier, as the old making-the-list-whole did -
+        // and is made and rendered at the tab's opening: DrainStashPending, on the load's before.)
+        if (_stashPending.TryGetValue(key, out string? kept) && kept == json)
+            return;
+        _stashPending[key] = json;
+        _context.Log($"{key} as {from.Name} has it, kept till its window opens");
     }
 
     // Which of the caravan's storage's tabs a window of it is on (0: it isn't on any).

@@ -46,6 +46,13 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **A word of the caravan's storage said to a shut tab is kept, not made.** Making a tab's list whole is the
+  game's rebuilding of every item of it, and the host says every tab every 15 s and on every change, however
+  nobody looks in them - a client made the whole list for each saying, for tabs it never opened. Now a word
+  said to a tab with no window of it open here waits, the newest of a tab's words kept (later ones replacing
+  earlier), and is made into the game's list - and rendered by the game's own load of it - the breath the tab
+  opens: a tab opened, or switched to, stands on the host's latest word at once, and the word asked of the host
+  at the opening stands over it as ever. Nothing sent between games changed.
 - **Fixed: a ghost cell in the pockets outlasting the put or the take-away that made it - the ghost check now
   runs at the end of every put and take-away of what the player carries.** The check (RepairPockets) ran
   mid-move - at the game's own putting of a thing on a cell (scr_item_attach_to_cell, forced past its

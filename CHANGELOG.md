@@ -46,6 +46,19 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a ghost cell in the pockets outlasting the put or the take-away that made it - the ghost check now
+  runs at the end of every put and take-away of what the player carries.** The check (RepairPockets) ran
+  mid-move - at the game's own putting of a thing on a cell (scr_item_attach_to_cell, forced past its
+  throttle) - and a few times a second; a take-away of a thing from the pockets (dragged out, put into a
+  window, dropped, sold, used up, taken off by another game's word) only gave up the thing's own cells
+  (CellsUntold), and a put's check ran before the game's last breaths of the move. So a ghost the move's
+  ending made - a swap's handoff, a race's word landing on the move, the game's own code running after the
+  attach - stood till the next throttled look. Now the player's coming to carry an item, or an item's
+  ceasing to be theirs (StoneForge's Inventory.OnAdded / OnRemoved, once a frame after the game's done with
+  it), forces the check at the frame's end (RepairPockets forced, the open windows' with it): the grid
+  looked over as the frame left it, whatever the move's ending made. The throttled look and the pockets'
+  opening's forced one stay - the backstops for what no put or take ends. Nothing sent between games
+  changed.
 - **Fixed: a follower's blows on an enemy's runic boulder never reached it.** The boulder an enemy geomancer
   raises lives on the area owner's game; the follower fights a copy of it, and their hits came off the copy's
   health alone - the owner's real boulder never learned of them, and a copy brought down was raised again whole

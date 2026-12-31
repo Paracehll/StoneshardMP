@@ -168,6 +168,10 @@ public sealed class ChestSync
     private int _frame;
     // When the pockets' grid was last put right (RepairPockets).
     private long _pocketsRepairedAt;
+    // (A put of an item into, or a take-away of one from, what the player carries this frame (Inventory's
+    // OnAdded / OnRemoved, at the hooks below): the ghost check runs at the next Tick, forced past its
+    // throttle - the grid as the frame left it, before the throttled look would reach it.)
+    private bool _putTaken;
     // The place we're keeping, and who else was there; containers the owner has sent since (owner) - every one it has
     // seen; who has which open (by key: the slots); what we believe each of our open windows holds (by key: cell ->
     // its item as saved, and its slot as we saw it); what we've taken from them lately (by key: cell -> the taking);
@@ -417,6 +421,19 @@ public sealed class ChestSync
             AttachedToCell(call);
             RepairPockets(true);
         });
+        // The player coming to carry an item (StoneForge's Inventory.OnAdded - picked up off the ground, taken
+        // out of a window, bought, made, given, put back into the pockets by a sync's word), or an item
+        // stopping being theirs (Inventory.OnRemoved - put into a window, dropped, sold, used up, taken off
+        // the player by a sync's word), once a frame after the game's done with it: the put's and the
+        // take-away's whole run - the game's own last breaths after the attach and all - is then done, and
+        // the ghost check runs on the grid as the frame left it (RepairPockets, forced past its throttle,
+        // the open windows' with it). The attach's own check (above) looks mid-move, before those breaths,
+        // and a take-away only gives up the thing's own cells (CellsUntold) - a ghost the move's ending
+        // makes (a swap's handoff, a race's word landing on the move, the game's own code running after the
+        // attach) stands till the next throttled look. Both fire per item; the flag makes them one look a
+        // frame however many items the put or the take-away moved.
+        Inventory.OnAdded(context, _ => _putTaken = true);
+        Inventory.OnRemoved(context, _ => _putTaken = true);
     }
 
     public string DevSummary
@@ -692,7 +709,15 @@ public sealed class ChestSync
         foreach (string key in _inUse.Where(u => u.Value.Count == 0).Select(u => u.Key).ToArray())
             _inUse.Remove(key);
         TickStorage();
-        RepairPockets();
+        // (A put or take-away the frame before: the check now, past the throttle - the grid as the frame
+        // left it, whatever the move's ending made. The throttled look stays for what no put or take ends.)
+        if (_putTaken)
+        {
+            _putTaken = false;
+            RepairPockets(true);
+        }
+        else
+            RepairPockets();
         string? place = OurPlayer.State()?.Place;
         var here = place == null
             ? new List<int>()

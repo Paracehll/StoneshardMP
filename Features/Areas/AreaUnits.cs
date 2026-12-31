@@ -1215,9 +1215,11 @@ public sealed class AreaUnits
     }
 
     // One of the owner's units we have no more (the owner said it gone, or its roster doesn't have it) removed.
-    // Its effects and its passive skills go out quietly, their Destroy events skipped - see KillEffects and
+    // Its buffs and its passive skills go out quietly, their Destroy events skipped - see KillEffects and
     // KillPassiveSkills: the events are the game's own death's bookkeeping, and a unit taken out quietly has
-    // none of it coming.
+    // none of it coming. Its own on-unit effects - a torch's flame and light - go with theirs instead, the
+    // game's death taking them the same way (scr_onUnitEffectsDestroy below): their light must not hang where
+    // the unit stood.
     private void RemoveUnit(Instance gone)
     {
         // Its Explore window goes first, as the game's own enemy death does (o_enemy's Destroy: scr_exploreMenuClose).
@@ -1244,6 +1246,15 @@ public sealed class AreaUnits
         // effects after its skills: the order is its death's, and this is no death. The effects' own data is taken by
         // their CleanUp, and the ids they leave in the unit's buffs list go with the unit's lists (scr_enemy_destruct).
         KillEffects(gone);
+        // Its own on-unit effects - a torch-bearer's flame and light (scr_enemy_toggle_torch's, or the object's own,
+        // as o_bandit_torch's are), a lantern's - go with their Destroy events, as the game's death takes them
+        // (scr_onUnitEffectsDestroy, o_unit's Destroy): each light effect's light child is destroyed with it
+        // (o_onUnitEffectLight's Destroy). The quiet taking above reaches only the buffs - matched by their target,
+        // while these are matched by their owner, on the unit's own effects list - and left on a unit taken out
+        // quietly, a torch's light hangs where the unit stood: scr_light_grid_turn_update reads a light whose parent
+        // is gone at the light's own x / y. Their events are no death's bookkeeping - scr_onUnitEffectRemove on the
+        // unit while it lives, the light's own destroy - so they run safely here, before the skills go.
+        Game.CallScript("scr_onUnitEffectsDestroy", gone);
         // Its passive skills die with it here, at once - left to Units.Remove's own taking of them, they'd only be
         // marked for the frame's end (the game's instance_destroy's second word) and outlive it: a tick of theirs
         // still this frame - a hive's reading its health - would find its owner gone, and stop the game ("REAL

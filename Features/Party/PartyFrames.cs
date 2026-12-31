@@ -413,12 +413,16 @@ public sealed class PartyFrames
         try
         {
             GmValue head = StoneForge.Player.Attribute("Head");
-            var light = PlayerLight.Of(player);
-            // (Our light as the others get it - for #28, the light not reaching them.)
+            var light = PlayerLight.Of();
+            // (Our light as the others get it - for #28, the light not reaching them. The word is for the light
+            // itself, not its place moving as our hand's frame changes under it as we walk.)
             if (light != _lightSent)
             {
+                if (light.Lit != _lightSent.Lit || light.Radius != _lightSent.Radius
+                    || light.Colour != _lightSent.Colour || light.Alpha != _lightSent.Alpha || light.Effect != _lightSent.Effect)
+                    _context.Log(light.Lit ? $"Our light, to the others: radius {light.Radius}, effect {light.Effect}, at {light.OffsetX},{light.OffsetY}"
+                        : "Our light, to the others: none");
                 _lightSent = light;
-                _context.Log(light.Lit ? $"Our light, to the others: radius {light.Radius}" : "Our light, to the others: none");
             }
             var (effects, texts) = Effects(player);
             return new PartyInfo(StoneForge.Player.Level, head.Kind == GmKind.String ? head.AsString : "", (float)StoneForge.Player.HealthCap,

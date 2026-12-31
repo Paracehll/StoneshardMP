@@ -375,6 +375,11 @@ public sealed class PlayerManager
                 // unit that's gone, and the game crashes.
                 RemoveProxies(player.Slot);
                 view.Unit = default;
+                // (Its light went with the stand-in - RemoveProxy takes the stand-in's own on-unit effects, the light
+                // PlayerLight.Apply put on it among them; the view's record of it goes too, for the next stand-in's
+                // light to be made from their packet's.)
+                view.LightEffect = default;
+                view.Light = default;
             }
         }
     }
@@ -623,12 +628,17 @@ public sealed class PlayerManager
         ApplySkills(self, view);
         // The light they carry, lighting what's around them here as it does in their game.
         var wantedLight = view.Player.Party?.Light ?? default;
-        bool lightChanged = wantedLight != view.Light;
+        // (The light itself changed - lit or not, its effect, the flame that effect draws, radius, colour, brightness -
+        // not its place shifting as their hand's frame changes under it: the word below is for the light, and the game's
+        // own scripts hang and swing it here, frame by frame.)
+        bool lightChanged = wantedLight.Lit != view.Light.Lit || wantedLight.Radius != view.Light.Radius
+            || wantedLight.Colour != view.Light.Colour || wantedLight.Alpha != view.Light.Alpha
+            || wantedLight.Effect != view.Light.Effect || wantedLight.Flame != view.Light.Flame;
         PlayerLight.Apply(self, ref view.LightEffect, ref view.Light, wantedLight);
         // (Their light here - for #28, the light not reaching the others: whether the game made its light for them.)
         if (lightChanged)
             _context.Log(wantedLight.Lit
-                ? $"{view.Player.Name}'s light here: radius {wantedLight.Radius}, " + (view.LightEffect.Exists
+                ? $"{view.Player.Name}'s light here: radius {wantedLight.Radius}, at {wantedLight.OffsetX},{wantedLight.OffsetY}, " + (view.LightEffect.Exists
                     ? (Instance.Of(view.LightEffect.Get("light")).Exists ? "lit" : "its light effect made, but no light in it") : "the light effect couldn't be made")
                 : $"{view.Player.Name}'s light here: none");
         self["depth"] = state.Depth;
@@ -959,6 +969,12 @@ public sealed class PlayerManager
         // quietly has none of it coming - the torch's putting away (an effect's Destroy) reaches the skill
         // instances with is_open set across the unit's skill sets' ids, dead once the skills are taken.
         KillEffects(unit);
+        // Its own on-unit effects go with their Destroy events, as the game's death takes them (scr_onUnitEffectsDestroy,
+        // o_unit's Destroy) - AreaUnits' RemoveUnit does the same for its copies: the light PlayerLight.Apply put on
+        // it, each one's light child destroyed with it (o_onUnitEffectLight's Destroy). The quiet taking above reaches
+        // only the buffs; these are matched by their owner, and left on a stand-in taken out quietly, their light
+        // hangs where it stood.
+        Game.CallScript("scr_onUnitEffectsDestroy", unit);
         KillPassiveSkills(unit);
         Units.Remove(unit);
     }

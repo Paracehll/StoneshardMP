@@ -46,6 +46,21 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a carried light reached the others' games as a copy of its place, not the light itself - now each
+  stand-in carries the game's own light effect, made there.** A stand-in's light was made from a reading of the
+  carrier's live light - its place, taken mid-swing for a lantern's and hung at one fixed place for every light - and
+  the effect made on the stand-in was the game's torch light for all of them, so the glow, the colour and the swing
+  were the game's guesses rather than the item's own, and a lantern's light sat off its flame. Now the light goes as
+  the game makes it: which of the game's on-unit light effects the carrier holds (a lantern's, a torch's, a
+  candelabrum's), the place its light hangs from them at rest, the flame the effect draws, and the light's radius,
+  colour and brightness; the stand-in is made to carry that same effect, and the game's own scripts hang the light,
+  swing a lantern's flame and light the place from there, as they do on the carrier - nothing of the swing is measured
+  or sent. Lit makes the effect on the stand-in, unlit takes it off; the body of the light - the lantern, the torch -
+  is the synced look's own, as ever. A candelabrum's stand-in carries its one strongest light instead of all three
+  (the game's three flames are three effects, and one place goes in the word), and a torch's light effect draws no
+  flame, its flame being the look's own. The light's word in the party info names the effect and its flame now (two
+  more numbers, after the place); an older word, without them, still parses - its light simply is not carried over,
+  rather than carried wrong - so players of different versions can still play together.
 - **A word of the caravan's storage said to a shut tab is kept, not made.** Making a tab's list whole is the
   game's rebuilding of every item of it, and the host says every tab every 15 s and on every change, however
   nobody looks in them - a client made the whole list for each saying, for tabs it never opened. Now a word
@@ -66,6 +81,14 @@ releases them: the release workflow titles that section with the version, sets i
   looked over as the frame left it, whatever the move's ending made. The throttled look and the pockets'
   opening's forced one stay - the backstops for what no put or take ends. Nothing sent between games
   changed.
+- **Fixed: a player's torch or lantern still didn't light the others' screens, and a light left with a unit that went
+  hung in the air.** (#28.) The light a player carries is kept in the equipment slot's own effects list - the game keeps
+  the effects it makes for a slot there, as it equips and lights them - not in the player's: read off the player, no
+  light ever went out, and every player's torch was dark to the others. Now the three slots are read (right hand, left
+  hand, belt), the strongest light going with the party info and the stand-in carrying it, as before. And a unit taken
+  out quietly - a torch-bearing dark one, a player's stand-in - takes its own on-unit effects with it now, the game's
+  own death taking them (scr_onUnitEffectsDestroy): the torch's flame and its light go together. The light was left
+  before - its parent gone, the light grid read it at its own x / y, and it hung in mid-air where the unit stood.
 - **Fixed: a follower's blows on an enemy's runic boulder never reached it.** The boulder an enemy geomancer
   raises lives on the area owner's game; the follower fights a copy of it, and their hits came off the copy's
   health alone - the owner's real boulder never learned of them, and a copy brought down was raised again whole

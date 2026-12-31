@@ -46,6 +46,16 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: a follower's blows on an enemy's runic boulder never reached it.** The boulder an enemy geomancer
+  raises lives on the area owner's game; the follower fights a copy of it, and their hits came off the copy's
+  health alone - the owner's real boulder never learned of them, and a copy brought down was raised again whole
+  from the owner's roster a moment later. Now every blow that lands on a copy is sent on to the owner as its
+  figure, and the copy stands at one health till the roster carries the real object's fall back. The owner takes
+  the hit off the boulder cast there - an enemy's or its own - and passes on what another follower cast to its
+  caster, whose real spell takes the hit and ends as the game ends one: its dismissal, its caster's buff, and the
+  roster carrying that to everyone. A copy that dies by any other hand stays dead rather than come back. The same
+  for stone spikes. Nothing sent between games changed shape - the figure rides the placeables' message, a new
+  kind on it that an older game leaves alone - so players of different versions can still play together.
 - **Merged with the released 0.8.1's way of the host's rules.** The mod's twelve rules - the teamkill's levels, the
   container mutex, the drops' retention, the forced turns, the rounds' timeout, the two lengths and their mode, the
   shared intel, the host's sleep, the folk's simulation and the places' respawn - now travel as 0.8.1's rules packet

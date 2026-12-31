@@ -6,4 +6,5 @@ public enum PlaceableChangeKind : byte
     Removed,
     Request,
     Broken,
+    Damage,
 }

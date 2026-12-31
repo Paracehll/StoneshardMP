@@ -3,8 +3,10 @@ using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Placeables;
 
-// Follower -> owner: newly placed or removed. Request asks for the full roster. Owner -> the caster: Broken - the owner's
-// copy of their spell was broken (an NPC smashed the boulder), so the real one breaks too.
+// Follower -> owner: newly placed, removed, or a blow dealt to one - Damage carries the hit's figure in Health, for the
+// real object to take off its own. Request asks for the full roster. Owner -> the caster: Broken - the owner's copy of
+// their spell was broken (an NPC smashed the boulder), so the real one breaks too; and Damage, passed on to the caster
+// whose game holds a spell cast elsewhere.
 public readonly record struct PlaceableChangePacket(
     string Place, PlaceableChangeKind Kind, PlacedObjectState Object) : IPacket
 {

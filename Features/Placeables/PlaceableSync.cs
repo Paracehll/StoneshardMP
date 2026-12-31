@@ -13,7 +13,9 @@ namespace StoneshardMP.Features.Placeables;
 
 // The area owner's roster is authoritative, but followers may place and pack up
 // objects. A spell stays real on its caster's game: replicas have collision and
-// appearance, but never run caster effects or their own lifetime countdown.
+// appearance, but never run caster effects or their own lifetime countdown. A blow
+// dealt to a replica goes to the real object to take, and the replica stands at one
+// health till the roster carries the real object's fall back.
 public sealed class PlaceableSync
 {
     private static readonly GameObjectId[] Kinds =
@@ -33,6 +35,10 @@ public sealed class PlaceableSync
     // said were broken, and when - not sent back to it as lost.
     private readonly HashSet<Instance> _removedByUs = new();
     private readonly Dictionary<string, long> _broken = new();
+    // Follower: spells that went away here by themselves - a blow's doing, or the game's own hand on them - rather
+    // than taken away by us: a stale roster must not raise a dead copy while the owner's real object is still on
+    // its way out.
+    private readonly HashSet<string> _died = new();
     private Dictionary<string, PlacedObjectState>? _snapshot;
     private string? _place;
     private int _owner = -1;
@@ -53,10 +59,33 @@ public sealed class PlaceableSync
         foreach (string obj in new[] { "o_runic_boulder", "o_stone_spikes_instance" })
             context.OnCode($"gml_Object_{obj}_Other_12", before: (self, _) => _copies.Contains(self.Persist()));
         context.OnCode("gml_Object_o_runic_boulder_Alarm_1", before: (self, _) => _copies.Contains(self.Persist()));
+        // A blow landing on our copy of a spell: scr_simple_damage is where every blow ends, and what it returns
+        // is the figure it took off (no number when the target was gone or the figure no number). The copy stands
+        // at one health - its own dismissal is the roster's to send, with the real object's - and the hit goes on
+        // to the real object, on the owner's game or the caster's, to take off its own.
+        Scripts.scr_simple_damage.After(context, call =>
+        {
+            if (_ownership.Role != AreaRole.Follower || !Ready || call.Result.Kind != GmKind.Real)
+                return;
+            double amount = call.Result.AsReal;
+            if (!(amount > 0) || call.Args.Length < 1)
+                return;
+            Instance target = Instance.Of(call.Args[0]);
+            if (target.IsNone || !target.Exists || !_copies.Contains(target))
+                return;
+            int obj = target.Get("object_index").AsInt;
+            if (obj != (int)GameObjectId.o_runic_boulder && obj != (int)GameObjectId.o_stone_spikes_instance)
+                return;
+            if (target.Get("HP").AsReal <= 0)
+                target.Set("HP", 1);
+            _session.Send(new PlaceableChangePacket(_place!, PlaceableChangeKind.Damage,
+                new PlacedObjectState(Gm.ObjectGetName(obj), target.Get("x").AsReal, target.Get("y").AsReal,
+                    0, amount, 0, _session.Slot)), _owner);
+        });
     }
 
     /// <summary>Dev tools: a line on where it's got to.</summary>
-    public string DevSummary => $"seen {_seen.Count}, copies {_copies.Count}, pending {_pending.Count}, taken {_taken.Count}, owner list "
+    public string DevSummary => $"seen {_seen.Count}, copies {_copies.Count}, pending {_pending.Count}, taken {_taken.Count}, died {_died.Count}, owner list "
         + (_snapshot == null ? "none yet" : _snapshot.Count.ToString());
 
     public void Clear()
@@ -70,6 +99,7 @@ public sealed class PlaceableSync
         _taken.Clear();
         _removedByUs.Clear();
         _broken.Clear();
+        _died.Clear();
         _snapshot = null;
         _last = _others = "";
         _sent = _asked = 0;
@@ -92,6 +122,7 @@ public sealed class PlaceableSync
         _snapshot = null;
         _pending.Clear();
         _taken.Clear();
+        _died.Clear();
         _last = _others = "";
         _owed = true;
         _seen = Read();
@@ -172,6 +203,10 @@ public sealed class PlaceableSync
                     continue;
                 _session.Send(new PlaceableChangePacket(_place!, PlaceableChangeKind.Removed, entry.State), _owner);
                 _taken[key] = time;
+                // A spell that went away by itself - not taken away by us - died: it must not come back from a
+                // stale roster while the owner's real object is still on its way out.
+                if (entry.State.Spell && !_removedByUs.Contains(entry.Instance))
+                    _died.Add(key);
                 _copies.Remove(entry.Instance);
             }
             if (_snapshot != null)
@@ -267,12 +302,17 @@ public sealed class PlaceableSync
         }
         foreach (var (key, state) in _snapshot!)
         {
-            if (now.ContainsKey(key) || (_taken.TryGetValue(key, out long when) && time - when < 3000))
+            if (now.ContainsKey(key) || _died.Contains(key)
+                || (_taken.TryGetValue(key, out long when) && time - when < 3000))
                 continue;
             Create(state);
         }
         foreach (string key in _taken.Keys.Where(k => !_snapshot.ContainsKey(k)).ToList())
             _taken.Remove(key);
+        // A dead copy's key goes with the roster's word that the real object is gone; while the roster still
+        // describes it, the copy stays dead.
+        foreach (string key in _died.Where(k => !_snapshot.ContainsKey(k)).ToList())
+            _died.Remove(key);
     }
 
     private void ReceiveChange(RemotePlayer from, PlaceableChangePacket packet)
@@ -280,6 +320,11 @@ public sealed class PlaceableSync
         if (packet.Kind == PlaceableChangeKind.Broken)
         {
             ReceiveBroken(from, packet);
+            return;
+        }
+        if (packet.Kind == PlaceableChangeKind.Damage)
+        {
+            ReceiveDamage(from, packet);
             return;
         }
         if (!Ready || _ownership.Role != AreaRole.Owner || packet.Place != _ownership.Place || !_ownership.Others.Contains(from.Slot))
@@ -330,6 +375,46 @@ public sealed class PlaceableSync
         else
             entry.Instance.Destroy();
     }
+
+    // A blow dealt to our copy of a spell: from a follower to the owner, whose own game holds the real spell when it
+    // was cast there - an enemy's boulder, the owner's own; one another follower cast is the caster's to take, relayed
+    // to them, our replica taking the hit too so the roster tells everyone. The caster, on the owner's relay, takes it
+    // off the real object its game holds.
+    private void ReceiveDamage(RemotePlayer from, PlaceableChangePacket packet)
+    {
+        if (!Ready || packet.Place != _ownership.Place || !packet.Object.Valid || !(packet.Object.Health > 0))
+            return;
+        if (_ownership.Role == AreaRole.Owner)
+        {
+            if (!_ownership.Others.Contains(from.Slot))
+                return;
+            Prepare();
+            if (!Read().TryGetValue(packet.Object.Key, out var entry))
+                return;
+            if (entry.State.Spell && entry.State.Caster != _session.Slot && _ownership.Others.Contains(entry.State.Caster))
+                _session.Send(packet, entry.State.Caster);
+            Hurt(entry.Instance, packet.Object.Health);
+            _owed = true;
+        }
+        else if (_ownership.Role == AreaRole.Follower && from.Slot == _ownership.Owner)
+        {
+            // Our real spell, on the owner's relay: the hit comes off it here - at no health a boulder's own step
+            // ends it, its dismissal and its caster's buff and all, and the roster carries that to everyone.
+            if (!Read().TryGetValue(packet.Object.Key, out var entry) || _copies.Contains(entry.Instance))
+                return;
+            Hurt(entry.Instance, packet.Object.Health);
+        }
+    }
+
+    // A hit taken off a real object - or our replica of one - the figure the dealer's game worked out, off this one's
+    // health. A spike simply stands till its duration runs out, as ever.
+    private static void Hurt(Instance item, double amount)
+        => Awake(item, () =>
+        {
+            if (item.Get("HP") is { Kind: GmKind.Real } hp)
+                item.Set("HP", Math.Max(0, hp.AsReal - amount));
+            return true;
+        });
 
     private void Create(PlacedObjectState state)
     {

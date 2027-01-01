@@ -272,11 +272,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // over their own as the day's length's rule says - the players now, when it's automatic - stretched or
         // shrunk again when it changes in play.
         _statusLength = new StatusLength(context, () => _turnTime.StatusLength);
-        // A settlement's folk simulated by the share the host's "NPC simulation" rule allows: the ones nearest a
-        // player kept at it, the rest stood down till they're near or the level rises - whoever runs the place
-        // runs it by the rule (NpcSimulation).
+        // The area owner assigns the host's village simulation budget each world turn.
         _npcSimulation = new NpcSimulation(context, _ownership, _session, () => _join.InSharedWorld,
-            () => settings.NpcSimulation.Value);
+            settings.NpcSimulation);
         // Every place the game respawns comes back as the host's "POI update time" says - N days, -1 the
         // game's own tables (PoiUpdateTime).
         _poiUpdateTime = new PoiUpdateTime(context, () => settings.PoiUpdateTime.Value);
@@ -571,7 +569,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             Profiler.Measure(_context, "ui plus clock", _uiPlusClock.Tick);
             Profiler.Measure(_context, "effects", _effects.Tick);
             Profiler.Measure(_context, "area units", _areaUnits.Tick);
-            Profiler.Measure(_context, "npc simulation", _npcSimulation.Tick);
+            _npcSimulation.Tick();
             Profiler.Measure(_context, "senses", _sense.Tick);
             Profiler.Measure(_context, "grid repair", _gridRepair.Tick);
             Profiler.Measure(_context, "rounds", _rounds.Tick);

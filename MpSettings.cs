@@ -151,10 +151,8 @@ public sealed class MpSettings
     // default), anyone may sleep, and everyone sleeps with the sleeper. The host's word (ServerSettings).
     public ToggleSetting HostOnlySleep { get; }
 
-    // How much of a settlement's folk is simulated at once ("NPC simulation", NpcSimulation): 1.0, the default, is
-    // all of them - the game's own way; lower, only that share acts together, the ones nearest a player first, the
-    // rest stood down till they're near or the level rises. The host's word (ServerSettings): whoever runs a place
-    // runs its folk as it says.
+    // Host rule: the share of visible villagers active each turn. Those getting
+    // to work indoors take priority, then those nearest any local or remote player.
     public SliderSetting NpcSimulation { get; }
 
     // How long places take to respawn ("POI update time", PoiUpdateTime), in days: -1, the default, leaves

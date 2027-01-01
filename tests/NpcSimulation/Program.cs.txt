@@ -1,0 +1,187 @@
+using StoneForge;
+using StoneshardMP.Features.Areas;
+using StoneshardMP.Net;
+using static StoneForge.GameObjectId;
+
+int checks = 0;
+void Check(bool ok, string reason)
+{
+    if (!ok) throw new Exception(reason);
+    checks++;
+}
+
+Instance Add(int id, GameObjectId obj, int x)
+{
+    var npc = Instance.Make(id, obj, x);
+    Instances.Enemies.Add(npc);
+    Units.Acting.Add(npc);
+    return npc;
+}
+
+void Active(params Instance[] expected)
+{
+    Check(Units.Acting.SetEquals(expected), "Unexpected acting IDs: " + string.Join(", ", Units.Acting.Select(n => n.Id)));
+    foreach (Instance unit in Instances.Enemies)
+        Check(unit.Get("ai_is_on").AsBool == Units.Acting.Contains(unit), $"AI/turn mismatch for {unit.Id}");
+}
+
+var context = new ModContext();
+var ownership = new AreaOwnership();
+var session = new Session();
+var level = new SliderSetting(0.3);
+bool shared = true;
+var simulation = new NpcSimulation(context, ownership, session, () => shared, level);
+Game.Clock["time_period"] = new(1);
+var door = Instance.Make(3, Door);
+var nearby = Add(10, o_village_standing, 1);
+var far = Add(11, o_village_roaming, 40);
+var smith = Add(12, Smith, 25);
+smith["myfloor_counter"] = new("H1");
+smith["target_array"] = new(new GmArray(default, door));
+var hidden = Add(13, o_village_standing, 500);
+hidden["state"] = new("transition");
+var upstairs = Add(14, o_village_standing, 501);
+upstairs["image_yscale"] = new(0);
+var monster = Add(15, o_enemy, 100);
+
+// Three visible villagers, one slot. Idle and en route take priority until work starts.
+simulation.Tick();
+Active(smith, hidden, upstairs, monster);
+for (int i = 0; i < 120; i++) simulation.Tick();
+Check(Instances.Scans == 1, "Idle frames must not rescan the village");
+smith["state"] = new("move_to_work");
+context.Turn();
+Active(smith, hidden, upstairs, monster);
+Check(Units.Removals == 1, "Stable paused set should not rescan the native turn list");
+smith["state"] = new("work");
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+Check(Instances.Scans == 3, "Consecutive turns must take effect before the next frame");
+Units.Acting.Add(far);
+far["ai_is_on"] = true;
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+
+// Wrong floor, missing target and short schedules cannot monopolize the slot.
+smith["state"] = new("idle");
+smith["myfloor_counter"] = new("S1");
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+smith["myfloor_counter"] = new("T2");
+Game.Clock["time_period"] = new(0);
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+Game.Clock["time_period"] = new(3);
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+
+session.Players.Add(new(new("elsewhere", new(40))));
+context.Turn();
+Active(nearby, hidden, upstairs, monster);
+session.Players.Add(new(new("town", new(40))));
+context.Turn();
+Active(far, hidden, upstairs, monster);
+smith["state"] = new("npc combat");
+nearby["is_player_enemy"] = true;
+context.Turn();
+Active(nearby, smith, hidden, upstairs, monster);
+smith["state"] = new("work");
+nearby["is_player_enemy"] = false;
+
+int scans = Instances.Scans;
+Player.Instance["enemy_iteration"] = new(2);
+context.Turn();
+simulation.Tick();
+Check(Instances.Scans == scans, "Turn list in use");
+Player.Instance["enemy_iteration"] = new(0);
+Units.CanReturn = false;
+simulation.Tick();
+Units.CanReturn = true;
+simulation.Tick();
+Active(far, hidden, upstairs, monster);
+context.Save(0);
+Active(nearby, far, smith, hidden, upstairs, monster);
+simulation.Tick();
+Active(far, hidden, upstairs, monster);
+ownership.Set(AreaRole.Follower);
+level.Set(1);
+context.Turn();
+simulation.Tick();
+Active(far, hidden, upstairs, monster);
+ownership.Set(AreaRole.Owner);
+simulation.Tick();
+Active(nearby, far, smith, hidden, upstairs, monster);
+
+// Test the scoped shelter override, including a burning NPC while another is dry.
+bool Sheltered(Instance npc)
+{
+    var call = new ScriptCall(npc);
+    return context.Shelter(call) && call.Result.AsBool;
+}
+Check(!Sheltered(smith), "Non-rain tree check");
+smith["burn"] = new(Instance.Make(20, o_db_fire));
+Check(!context.RainStart(default, default), "Lightning and rain must still run");
+Check(Sheltered(nearby) && Sheltered(far), "Peaceful villagers at 100%");
+Check(!Sheltered(Player.Instance) && !Sheltered(monster), "Players and enemies");
+Check(!Sheltered(smith), "Preserve rain shortening a burn");
+foreach (string state in new[] { "attack", "npc combat", "flee", "threat" })
+{
+    nearby["state"] = new(state);
+    Check(!Sheltered(nearby), $"Preserve rain in {state}");
+}
+nearby["state"] = new("idle");
+nearby["is_player_enemy"] = true;
+Check(!Sheltered(nearby), "Hostility");
+nearby["is_player_enemy"] = false;
+nearby["in_battle"] = true;
+Check(!Sheltered(nearby), "Battle flag");
+nearby["in_battle"] = false;
+context.RainEnd(default, default);
+Check(!Sheltered(nearby), "Rain hook leaked");
+level.Set(0.1);
+simulation.Tick();
+context.RainStart(default, default);
+Check(!nearby.Get("ai_is_on").AsBool && Sheltered(nearby), "Paused villager in rain");
+context.RainEnd(default, default);
+shared = false;
+context.RainStart(default, default);
+Check(!Sheltered(nearby), "Outside shared world");
+context.RainEnd(default, default);
+shared = true;
+simulation.Clear();
+Active(nearby, far, smith, hidden, upstairs, monster);
+
+// No room state carries over. A unit that's inactive on its own stays that
+// way even if its ID belonged to a paused villager in the previous room.
+context.Turn();
+Active(far, hidden, upstairs, monster);
+context.Leave(0);
+Instances.Enemies.Clear();
+Units.Acting.Clear();
+var inactive = Add(10, o_village_standing, 0);
+inactive["ai_is_on"] = false;
+Units.Acting.Remove(inactive);
+var guard = Add(21, o_village_patroller, 3);
+var worker = Add(22, o_village_standing, 18);
+worker["myfloor_counter"] = new("C1");
+worker["target_array"] = new(new GmArray(door));
+Game.Clock["time_period"] = new(0);
+Rooms.IsChanging = true;
+context.Enter(1);
+simulation.Tick();
+Active(guard, worker);
+Rooms.IsChanging = false;
+simulation.Tick();
+Active(worker);
+guard["state"] = new("flee");
+context.Turn();
+Active(guard);
+level.Set(1);
+simulation.Tick();
+Active(guard, worker);
+
+var tied = Enumerable.Range(1, 10).Reverse().Select(i => new NpcSimulationPolicy.Candidate(i, false, 1)).ToList();
+int count = NpcSimulationPolicy.SelectActive(tied, 0, 0.1 + 2 * 0.1);
+Check(count == 3 && tied.Take(count).Select(n => n.Id).SequenceEqual(new[] { 1, 2, 3 }), "30% and ID tie-break");
+Check(NpcSimulationPolicy.SelectActive([], 2, 0.1) == 0, "Only combatants");
+Console.WriteLine($"PASS: {checks} checks for NPC turn scheduling, work, ownership and rain.");

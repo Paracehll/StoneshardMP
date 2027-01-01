@@ -1,0 +1,152 @@
+// A single room with explicit hooks. Only the game boundary is simulated:
+// the production callbacks choose the villagers, change AI and test for shelter.
+namespace StoneForge
+{
+    public enum GameObjectId { o_player, o_enemy, o_village_standing, o_village_patroller, o_village_roaming,
+        o_time_controller, o_db_fire, Smith, Door }
+    public enum GmKind { Real, Other }
+    public readonly record struct GmValue(object? Value)
+    {
+        public bool IsUndefined => Value == null;
+        public GmKind Kind => Value is int ? GmKind.Real : GmKind.Other;
+        public int AsInt => Value is int i ? i : 0;
+        public double AsReal => AsInt;
+        public bool AsBool => Value is true;
+        public string AsString => Value as string ?? "";
+        public GmArray? AsArray => Value as GmArray;
+        public static implicit operator GmValue(bool value) => new(value);
+    }
+    public sealed class GmArray(params Instance[] targets) : IDisposable
+    {
+        public int Length => targets.Length;
+        public GmValue this[int index] => new(targets[index]);
+        public void Dispose() { }
+    }
+    public readonly record struct Instance(int Id)
+    {
+        internal static readonly Dictionary<int, Dictionary<string, GmValue>> Live = new();
+        public static Instance Make(int id, GameObjectId obj, int x = 0)
+        {
+            Live[id] = new() { ["object_index"] = new((int)obj), ["state"] = new("idle"),
+                ["x"] = new(x), ["ai_is_on"] = true, ["image_yscale"] = new(1) };
+            return new(id);
+        }
+        public bool IsNone => Id == 0;
+        public bool Exists => Live.ContainsKey(Id);
+        public static Instance FromId(int id) => new(id);
+        public static Instance Of(GmValue value) => value.Value is Instance i ? i : default;
+        public GmValue Get(string key) => Live[Id].GetValueOrDefault(key);
+        public GmValue this[string key] { set => Live[Id][key] = value; }
+    }
+    public static class Player { public static readonly Instance Instance = Instance.Make(1, GameObjectId.o_player); }
+    public static class Gm
+    {
+        public static bool InGame = true;
+        public static bool ObjectIsAncestor(int obj, int kind)
+            => obj == (int)GameObjectId.Smith && kind == (int)GameObjectId.o_village_standing;
+        public static bool InstanceExists(GameObjectId kind) => Instance.Live.Values.Any(vars =>
+            vars["object_index"].AsInt == (int)kind || ObjectIsAncestor(vars["object_index"].AsInt, (int)kind));
+    }
+    public static class Instances
+    {
+        public static readonly List<Instance> Enemies = new();
+        public static int Scans;
+        public static List<Instance> All(GameObjectId obj)
+        {
+            Scans++;
+            return obj == GameObjectId.o_enemy ? Enemies : throw new Exception($"Unexpected scan: {obj}");
+        }
+    }
+    public readonly record struct Cell(int X) { public int DistanceTo(Cell other) => Math.Abs(X - other.X); }
+    public static class Units
+    {
+        public static readonly HashSet<Instance> Acting = new();
+        public static bool CanReturn = true;
+        public static int Removals;
+        public static int TurnsCount() => Acting.Count;
+        public static Cell CellOf(Instance unit) => new(unit.Get("x").AsInt);
+        public static void RemoveFromTurns(Func<Instance, bool> remove, bool betweenTurnsOnly)
+        {
+            if (!betweenTurnsOnly || Player.Instance.Get("enemy_iteration").AsInt != 0)
+                throw new Exception("Unsafe turn list edit");
+            Removals++;
+            Acting.RemoveWhere(remove.Invoke);
+        }
+        public static bool ReturnToTurns(IEnumerable<Instance> units)
+        {
+            if (!CanReturn) return false;
+            foreach (Instance unit in units.Where(u => u.Exists))
+            {
+                unit["ai_is_on"] = true;
+                Acting.Add(unit);
+            }
+            return true;
+        }
+    }
+    public static class Game
+    {
+        public static readonly Instance Clock = Instance.Make(2, GameObjectId.o_time_controller);
+        public static Instance CallBuiltin(string name, int kind, int index)
+            => name == "instance_find" && kind == (int)GameObjectId.o_time_controller && index == 0
+                ? Clock : throw new Exception(name);
+        public static GmValue CallScript(string name, Instance self, int obj)
+            => name == "scr_instance_exists_in_list" && obj == (int)GameObjectId.o_db_fire
+                ? self.Get("burn") : throw new Exception(name);
+    }
+    public sealed class SliderSetting(double value)
+    {
+        public double Value { get; private set; } = value;
+        public event Action<double>? Changed;
+        public void Set(double next) { Value = next; Changed?.Invoke(next); }
+    }
+    public sealed class ModContext
+    {
+        public Action Turn = null!;
+        public Action<int> Enter = null!, Leave = null!, Save = null!;
+        public Func<Instance, Instance, bool> RainStart = null!;
+        public Action<Instance, Instance> RainEnd = null!;
+        public Func<ScriptCall, bool> Shelter = null!;
+        public void OnCode(string name, Func<Instance, Instance, bool> before, Action<Instance, Instance> after)
+        {
+            if (name != "gml_Object_o_rain_Other_25") throw new Exception(name);
+            RainStart = before;
+            RainEnd = after;
+        }
+        public void Log(string message) { }
+    }
+    public static class Turns { public static void OnTurn(ModContext c, Action f) => c.Turn = f; }
+    public static class Rooms
+    {
+        public static bool IsChanging;
+        public static void OnEntered(ModContext c, Action<int> f) => c.Enter = f;
+        public static void OnLeaving(ModContext c, Action<int> f) => c.Leave = f;
+    }
+    public static class SaveData { public static void OnSaving(ModContext c, Action<int> f) => c.Save = f; }
+    public static class Profiler { public static void Measure(ModContext c, string name, Action f) => f(); }
+    public sealed class HookScriptAttribute(string name) : Attribute { public string Name => name; }
+    public sealed class ScriptCall(Instance self) { public Instance Self => self; public GmValue Result; }
+    public static class Scripts
+    {
+        public static class scr_isNearTree
+        {
+            public static void Before(ModContext c, Func<ScriptCall, bool> f) => c.Shelter = f;
+        }
+    }
+}
+
+namespace StoneshardMP.Features.Areas
+{
+    public sealed class AreaOwnership
+    {
+        public AreaRole Role { get; private set; }
+        public event Action<AreaRole, int>? Changed;
+        public void Set(AreaRole role) { var old = Role; Role = role; Changed?.Invoke(old, -1); }
+    }
+}
+namespace StoneshardMP.Features.Players { public static class OurPlayer { public const string Place = "town"; } }
+namespace StoneshardMP.Net
+{
+    public record State(string Place, StoneForge.Cell Cell);
+    public record RemotePlayer(State? State);
+    public class Session { public readonly List<RemotePlayer> Players = new(); }
+}

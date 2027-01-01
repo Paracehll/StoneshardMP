@@ -41,6 +41,7 @@ public sealed class AreaUnits
     private readonly Session _session;
     private readonly AreaOwnership _ownership;
     private readonly Func<int> _playerObject;
+    private readonly NpcFloorTransfers _transfers;
     private int _frame;
     // Whether a sprite is one of the game's own (the same id in every game) - a sprite made at run time isn't.
     private readonly Dictionary<int, bool> _assetSprites = new();
@@ -134,12 +135,14 @@ public sealed class AreaUnits
     private bool _passIsDelta;
     private long[]? _passRemoved;
 
-    public AreaUnits(ModContext context, Session session, AreaOwnership ownership, Func<int> playerObject)
+    public AreaUnits(ModContext context, Session session, AreaOwnership ownership, Func<int> playerObject,
+        Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
         _ownership = ownership;
         _playerObject = playerObject;
+        _transfers = new NpcFloorTransfers(context, ownership, inSharedWorld);
         session.On<AreaUnitsPacket>(Receive);
         session.On<AreaUnitsDeltaPacket>(ReceiveDelta);
         session.On<UnitsResyncPacket>(ReceiveResync);
@@ -166,6 +169,8 @@ public sealed class AreaUnits
                 if (removed < 8)
                     names.Add(Gm.ObjectGetName(obj));
                 removed++;
+                // The controller can end the room before the NPC's own Room End runs.
+                _transfers.BeforeRemoval(unit);
                 // (Taken out as the owner's gone units are - RemoveUnit, not Units.Remove alone: its Explore window
                 // shut with it (CloseExplore: the window's Destroy, which the room's end runs when it tears the
                 // window down, re-evaluates every skill icon still open (its `with (o_skill_ico) event_user(15)`),
@@ -341,6 +346,7 @@ public sealed class AreaUnits
     public void Tick()
     {
         _frame++;
+        _transfers.Tick();
         // (Following: the roster we're applying, a few more units of it - or the one that came meanwhile, from its start.)
         if (_roster == null && _waiting != null)
             StartPass(_waiting, delta: false, removed: null);

@@ -3,23 +3,37 @@
 namespace StoneForge
 {
     public enum GameObjectId { o_player, o_enemy, o_village_standing, o_village_patroller, o_village_roaming,
-        o_time_controller, o_db_fire, Smith, Door }
-    public enum GmKind { Real, Other }
+        o_time_controller, o_fastTurnController, o_db_fire, Smith, Door }
+    public enum GmKind { Real, String, Other }
     public readonly record struct GmValue(object? Value)
     {
         public bool IsUndefined => Value == null;
-        public GmKind Kind => Value is int ? GmKind.Real : GmKind.Other;
+        public GmKind Kind => Value switch { int => GmKind.Real, string => GmKind.String, _ => GmKind.Other };
         public int AsInt => Value is int i ? i : 0;
         public double AsReal => AsInt;
         public bool AsBool => Value is true;
         public string AsString => Value as string ?? "";
         public GmArray? AsArray => Value as GmArray;
+        public DsMap? AsDsMap => Value as DsMap;
+        public DsList? AsDsList => Value as DsList;
         public static implicit operator GmValue(bool value) => new(value);
+        public static implicit operator GmValue(int value) => new(value);
+        public static implicit operator GmValue(Instance value) => new(value);
     }
-    public sealed class GmArray(params Instance[] targets) : IDisposable
+    public sealed class DsMap
+    {
+        private readonly Dictionary<string, GmValue> _data = new();
+        public GmValue this[string key] { get => _data.GetValueOrDefault(key); set => _data[key] = value; }
+    }
+    public sealed class DsList(params string[] floors)
+    {
+        public int Count => floors.Length;
+        public GmValue this[int i] => new(floors[i]);
+    }
+    public sealed class GmArray(params GmValue[] targets) : IDisposable
     {
         public int Length => targets.Length;
-        public GmValue this[int index] => new(targets[index]);
+        public GmValue this[int index] => targets[index];
         public void Dispose() { }
     }
     public readonly record struct Instance(int Id)
@@ -54,6 +68,9 @@ namespace StoneForge
         public static List<Instance> All(GameObjectId obj)
         {
             Scans++;
+            if (obj == GameObjectId.o_village_standing)
+                return Enemies.Where(e => e.Get("object_index").AsInt == (int)obj
+                    || Gm.ObjectIsAncestor(e.Get("object_index").AsInt, (int)obj)).ToList();
             return obj == GameObjectId.o_enemy ? Enemies : throw new Exception($"Unexpected scan: {obj}");
         }
     }
@@ -92,6 +109,11 @@ namespace StoneForge
         public static GmValue CallScript(string name, Instance self, int obj)
             => name == "scr_instance_exists_in_list" && obj == (int)GameObjectId.o_db_fire
                 ? self.Get("burn") : throw new Exception(name);
+        public static GmValue CallScript(string name, Instance self)
+            => name == "scr_npc_get_global_data" ? self.Get("npc_data") : throw new Exception(name);
+        public static GmValue CallScript(string name, Instance self, int unit, int door)
+            => name == "scr_tile_distance" && unit == self.Id
+                ? Units.CellOf(self).DistanceTo(Units.CellOf(Instance.FromId(door))) : throw new Exception(name);
     }
     public sealed class SliderSetting(double value)
     {
@@ -118,8 +140,8 @@ namespace StoneForge
     public static class Rooms
     {
         public static bool IsChanging;
-        public static void OnEntered(ModContext c, Action<int> f) => c.Enter = f;
-        public static void OnLeaving(ModContext c, Action<int> f) => c.Leave = f;
+        public static void OnEntered(ModContext c, Action<int> f) => c.Enter += f;
+        public static void OnLeaving(ModContext c, Action<int> f) => c.Leave += f;
     }
     public static class SaveData { public static void OnSaving(ModContext c, Action<int> f) => c.Save = f; }
     public static class Profiler { public static void Measure(ModContext c, string name, Action f) => f(); }

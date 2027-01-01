@@ -184,4 +184,116 @@ var tied = Enumerable.Range(1, 10).Reverse().Select(i => new NpcSimulationPolicy
 int count = NpcSimulationPolicy.SelectActive(tied, 0, 0.1 + 2 * 0.1);
 Check(count == 3 && tied.Take(count).Select(n => n.Id).SequenceEqual(new[] { 1, 2, 3 }), "30% and ID tie-break");
 Check(NpcSimulationPolicy.SelectActive([], 2, 0.1) == 0, "Only combatants");
-Console.WriteLine($"PASS: {checks} checks for NPC turn scheduling, work, ownership and rain.");
+
+// Rotten Willow: a modded child of o_village_standing has a seat on H1
+// and uses the upstairs exit at night. Only its downstairs copy exists.
+var transfers = new NpcFloorTransfers(context, ownership, () => shared);
+var elm = Add(30, Smith, 23);
+var seat = Instance.Make(31, Door, 23);
+var stairs = Instance.Make(32, Door, 28);
+stairs["image_index"] = 1;
+stairs["target_tag"] = new("H2");
+var schedule = new GmArray(seat, seat, stairs, stairs);
+var data = new DsMap { ["current_floor"] = new("H1"), ["next_floor"] = new("H1"), ["transfer_delay"] = 7 };
+elm["npc_data"] = new(data);
+elm["is_o_NPC_ancestor"] = true;
+elm["is_neutral"] = true;
+elm["id_name"] = new("npc_runaway_enchanter");
+elm["village_xy"] = new(new GmArray(14, 9));
+elm["myfloor_counter"] = new("H1");
+elm["myfloor_list"] = new(new DsList("H1", "H1", "H2", "H2"));
+elm["target_array"] = new(schedule);
+elm["state"] = new("work");
+for (int visit = 0; visit < 4; visit++)
+{
+    data["transfer_delay"] = data["transfer_delay"].AsInt + 40;
+    transfers.BeforeRemoval(elm);
+    Check(data["transfer_delay"].AsInt == 5, "Room end must reset catch-up time to distance from target[3]");
+}
+var exit = Instance.Make(33, Door, 26);
+exit["image_index"] = 1;
+exit["target_tag"] = new("H1");
+elm["target_array"] = new(new GmArray(stairs, exit, seat, stairs));
+transfers.BeforeRemoval(elm);
+Check(data["transfer_delay"].AsInt == 3, "Prefer the first open door to the destination floor");
+exit["x"] = 100;
+transfers.BeforeRemoval(elm);
+Check(data["transfer_delay"].AsInt == 10, "Cap the door distance");
+exit["x"] = 23;
+transfers.BeforeRemoval(elm);
+Check(data["transfer_delay"].AsInt == 1, "Minimum delay on the door itself");
+foreach (var broken in new[] { new GmArray(seat), new GmArray(default, seat, stairs, stairs), new GmArray(seat, seat, stairs, default) })
+{
+    elm["target_array"] = new(broken);
+    transfers.BeforeRemoval(elm);
+    Check(data["transfer_delay"].AsInt == 1, "Skip an incomplete room schedule");
+}
+elm["target_array"] = new(schedule);
+ownership.Set(AreaRole.Follower);
+transfers.BeforeRemoval(elm);
+Check(data["transfer_delay"].AsInt == 1, "Follower cannot set the owner's door distance");
+ownership.Set(AreaRole.Owner);
+elm["x"] = 10000;
+elm["state"] = new("transition");
+elm["image_yscale"] = 0;
+elm["new_room_turns"] = 17;
+data["current_floor"] = new("H2");
+data["transfer_delay"] = 6;
+transfers.BeforeRemoval(elm);
+Check(data["new_room_turns"].AsInt == 17 && data["transfer_delay"].AsInt == 6, "Preserve the hidden copy's progress");
+
+void EnterInn(int delay)
+{
+    data["transfer_delay"] = delay;
+    context.Enter(196);
+    transfers.Tick();
+}
+Game.Clock["time_period"] = 1;
+foreach (int delay in new[] { 130, 55, 29, 10, 7, 0 })
+{
+    EnterInn(delay);
+    Check(data["transfer_delay"].AsInt == (delay > 10 ? 0 : delay), $"Unexpected return countdown for {delay} turns");
+    Check(data["current_floor"].AsString == "H2" && elm.Get("x").AsInt == 10000 && elm.Get("image_yscale").AsInt == 0,
+        "The game's own turns must handle moving and revealing the NPC");
+}
+scans = Instances.Scans;
+for (int i = 0; i < 120; i++) transfers.Tick();
+Check(Instances.Scans == scans, "No repeated transfer checks while idle");
+Game.Clock["time_period"] = 3;
+EnterInn(130);
+Check(data["transfer_delay"].AsInt == 130, "The downstairs seat is not the night destination");
+Game.Clock["time_period"] = 0;
+data["next_floor"] = new("H2");
+EnterInn(130);
+Check(data["transfer_delay"].AsInt == 130, "No transfer to this floor yet");
+data["next_floor"] = new("H1");
+data["is_quest"] = true;
+EnterInn(130);
+Check(data["transfer_delay"].AsInt == 130, "Skip quest-controlled visibility");
+data["is_quest"] = false;
+elm["ai_is_on"] = false;
+EnterInn(130);
+Check(data["transfer_delay"].AsInt == 130, "Leave disabled AI alone");
+elm["ai_is_on"] = true;
+elm["target_array"] = new(new GmArray(default, seat, stairs, stairs));
+EnterInn(130);
+Check(data["transfer_delay"].AsInt == 130, "No return through a missing target");
+elm["target_array"] = new(schedule);
+var fast = Instance.Make(34, o_fastTurnController);
+EnterInn(45);
+Check(data["transfer_delay"].AsInt == 45, "Catch-up turns are temporary");
+Instance.Live.Remove(fast.Id);
+data["transfer_delay"] = 5;
+transfers.Tick();
+Check(data["transfer_delay"].AsInt == 5, "Catch-up left a normal transfer");
+shared = false;
+EnterInn(29);
+Check(data["transfer_delay"].AsInt == 29, "No repair while joining");
+shared = true;
+ownership.Set(AreaRole.Follower);
+transfers.Tick();
+Check(data["transfer_delay"].AsInt == 29, "Followers never expire transfers");
+ownership.Set(AreaRole.Alone);
+transfers.Tick();
+Check(data["transfer_delay"].AsInt == 0, "Repair on taking over the room");
+Console.WriteLine($"PASS: {checks} checks for NPC turn scheduling, work, ownership, floor transfers and rain.");

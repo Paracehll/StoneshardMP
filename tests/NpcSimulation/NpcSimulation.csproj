@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Features/Areas/AreaRole.cs" />
+    <Compile Include="../../Features/Areas/NpcFloorTransfers.cs" />
     <Compile Include="../../Features/Areas/NpcSimulation.cs" />
     <Compile Include="../../Features/Areas/NpcSimulationPolicy.cs" />
     <Compile Include="../../Features/Areas/NpcRainGuard.cs" />

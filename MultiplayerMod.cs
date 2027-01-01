@@ -176,7 +176,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _effects = new EffectManager(context, _session);
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
-        _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex);
+        _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex, () => _join.InSharedWorld);
         // The wilds' road ambush: one fight, the place owner's - a follower's trigger asks rather than spawns.
         _ambush = new AmbushSync(context, _session, _ownership, _players, () => _join.InSharedWorld);
         // A story battle's cutscene trigger: the first player in is force-moved by it, later ones walk in freely.

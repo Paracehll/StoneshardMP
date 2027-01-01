@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Players;
@@ -18,8 +19,8 @@ namespace StoneshardMP.Features.Caravan;
 // and the players around them - within CartRide.Reach tiles of them, in the same place - ride along: in the dark,
 // as another's sleep takes the room ("X is taking a carriage..."), till the ride arrives and they come out at the
 // same settlement, its hours on their clock, the game's own arrival - no map, no cutscene of their own, and the
-// price stays the rider's. (Verren's free cart between settlements keeps CartTravel's word, the same shape; the
-// caravan's comings and goings keep CaravanSync's.)
+// rider pays the coachman for everyone in reach (CartFare). CartTravel handles Verren's free cart between
+// settlements, and CaravanSync handles the caravan.
 // While someone is talking to the coachman, the reach shows around them - Reacher's floating layer draws it
 // from the talk they're in (IsCoachman, Reach here): who else is in the dark once the ride is taken. (Verren's
 // cart's rides take their riders by the reach too, but no square shows around their talk.)
@@ -38,6 +39,7 @@ public sealed class CartRide
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
     private readonly ModLocalization _texts;
+    private readonly CartFare _fare;
     // (Riding along in the dark: whose ride we're under.)
     private bool _riding;
     private RemotePlayer? _rider;
@@ -48,16 +50,24 @@ public sealed class CartRide
         _session = session;
         _inSharedWorld = inSharedWorld;
         _texts = context.Localization;
+        _fare = new CartFare(context, RiderCount);
         session.On<CartRidePacket>(ReceiveStart);
         session.On<CartRideEndPacket>(ReceiveEnd);
-        // (Our ride has begun - a coachman's, or Verren's story ride to Brynn: where we stand, to the others.)
+        // Departure and payment run in the same frame, before the next network poll. Only offer a paid ride
+        // to the players counted for it: someone walking into range while the packet travels has no seat.
         Scripts.scr_globalmapCutsceneCartCreate.After(context, call =>
         {
             if (!Ready || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real
-                || call.Args[0].AsInt is not (2 or 3)
-                || OurPlayer.Place is not { } place || OurPlayer.State() is not { } state)
+                || call.Args[0].AsInt is not (2 or 3) || OurPlayer.State() is not { } rider)
                 return;
-            _session.Send(new CartRidePacket(place, state.CellX, state.CellY));
+            var packet = new CartRidePacket(rider.Place, rider.CellX, rider.CellY);
+            if (call.Args[0].AsInt == 3)
+                _session.Send(packet);
+            else
+            {
+                foreach (RemotePlayer passenger in Passengers(rider))
+                    _session.Send(packet, passenger.Slot);
+            }
         });
         // (Our ride has arrived: where it made for, and the hours it took - the animation passed them on our
         // clock. The arrival itself goes on: it's ours.)
@@ -73,6 +83,17 @@ public sealed class CartRide
     }
 
     private bool Ready => _session.Connected && _inSharedWorld();
+
+    // Count seats in the same square that determines who rides along on receipt of the packet.
+    private static bool InReach(PlayerState? passenger, string place, Cell rider)
+        => passenger != null && passenger.Place == place && passenger.Cell.DistanceTo(rider) <= Reach;
+
+    private IEnumerable<RemotePlayer> Passengers(PlayerState rider)
+        => _session.Players.Where(p => InReach(p.State, rider.Place, rider.Cell));
+
+    // Session.Players contains only the other players. Zero leaves the single-player map alone.
+    private int RiderCount() => Ready && OurPlayer.State() is { } rider
+        ? 1 + Passengers(rider).Count() : 0;
 
     // The ride under way on our world map, if it is (o_globalmap's cutscene).
     private static Instance? Cutscene()
@@ -92,6 +113,7 @@ public sealed class CartRide
     // with them.
     public void Tick()
     {
+        _fare.Tick();
         if (!_riding || _session.Connected && _rider is RemotePlayer rider && _session.Players.Contains(rider))
             return;
         _context.Log("The ride's rider is gone: out of the dark, staying where we stand");
@@ -101,9 +123,7 @@ public sealed class CartRide
     private void ReceiveStart(RemotePlayer from, CartRidePacket packet)
     {
         if (!Ready || !Gm.InGame || Rooms.IsChanging || _riding
-            || OurPlayer.Place is not { } place || place != packet.Place
-            || OurPlayer.State() is not { } state
-            || state.Cell.DistanceTo(new Cell(packet.RiderCellX, packet.RiderCellY)) > Reach)
+            || !InReach(OurPlayer.State(), packet.Place, new Cell(packet.RiderCellX, packet.RiderCellY)))
             return;
         _context.Log($"{from.Name} took a coachman's ride: riding along in the dark");
         _riding = true;
@@ -140,5 +160,9 @@ public sealed class CartRide
         Blackout.Hide();
     }
 
-    public void Clear() => EndRide();
+    public void Clear()
+    {
+        _fare.Clear();
+        EndRide();
+    }
 }

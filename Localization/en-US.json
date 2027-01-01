@@ -184,5 +184,6 @@
   "swap": "Swap",
   "swap.hover": "Trade places with {0}",
 
-  "cart.ride": "{0} is taking a carriage..."
+  "cart.ride": "{0} is taking a carriage...",
+  "cart.reselect": "Please select your destination again to check the carriage fare."
 }

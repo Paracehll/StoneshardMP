@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **The coachman charges per rider.** The player choosing the destination pays for themselves and everyone
+  within the ride's reach. The map shows the single fare and rider count (e.g. `50 x 3`) followed by the game's
+  gold icon. It checks that the player can afford the whole trip. If the count changes during confirmation,
+  choose the destination again.
 - **The carriage rides take the players around their rider along.** Whoever takes one - a coachman's paid ride, or
   the story's ride to Brynn, the world-map carriage (type 3) the brewery dialogue starts, which no word took at all -
   tells the others it began (`CartRidePacket`: from where they stand), and the players within its reach

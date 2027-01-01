@@ -28,8 +28,7 @@ public sealed class DevHooks
     public required Action Dump { get; init; }
     /// <summary>What the player carries - each item and its whole data map - written to a file of its own, now.</summary>
     public required Action InventoryDump { get; init; }
-    /// <summary>Every player's dropped item on this place's ground destroyed now (what the place was made with,
-    /// or a creature left, stays): how many went.</summary>
+    /// <summary>Clear ordinary player drops here, leaving equipment lost on death. Returns the count removed.</summary>
     public required Func<int> ForceCleanDrops { get; init; }
     /// <summary>Whether we're in the shared world (not on the menu, not alone).</summary>
     public required Func<bool> InSharedWorld { get; init; }

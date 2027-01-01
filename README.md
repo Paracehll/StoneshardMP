@@ -31,8 +31,9 @@ CHANGELOG.md for what works so far.
 - **One world:** areas and dungeons are built from the world seed, so everyone gets the same layout. When you leave
   an area you were running, what's in it (what's dead, taken or opened) goes to the others. A client coming into the
   host's world gets a copy of every area the host has, and takes the host's weather.
-- **Ground loot:** where you're together, the host's loot is the real one. Items dropped, picked up or left by a
-  kill show up for everyone there.
+- **Ground loot:** everyone in an area sees the same drops and pickups. Equipment you drop on death stays through
+  loot respawns until someone picks it up. Items dropped by hand follow the game's normal cleanup rules, even
+  if you recovered them from a death.
 - **Quests:** one story for everyone. Quest steps, reputation, what's been said to whom, and crime records are shared,
   and a quest item counts as long as anyone has it.
 - **Contracts:** the host's contracts are everyone's: taken, progressed and handed in for all, with deadlines on the

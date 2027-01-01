@@ -55,6 +55,9 @@ public sealed class LootSync
     private readonly Session _session;
     private readonly Func<bool> _inSharedWorld;
     private readonly AreaOwnership _ownership;
+    private readonly DeathDrops _deathDrops;
+    // Used only by the dev tools' manual cleanup. This mark never protects loot from respawning.
+    private const string PlayerDrop = "Drop";
     // The owner's packets' wire half, built off the game's thread (Net\Worker) - unless the setting has it off,
     // when it's built right here (ItemWorker.RunInline).
     private readonly ItemWorker _worker;
@@ -127,6 +130,8 @@ public sealed class LootSync
         _session = session;
         _ownership = ownership;
         _inSharedWorld = inSharedWorld;
+        _deathDrops = new DeathDrops(context, inSharedWorld);
+        GroundItems.OnAdded(context, MarkPlayerDrop);
         _worker = worker;
         _useWorker = useWorker;
         session.On<LootPacket>((sender, packet) => Profiler.Measure(context, "loot received", () => Receive(sender, packet)));
@@ -414,6 +419,8 @@ public sealed class LootSync
         return changed;
     }
 
+    internal void DropOnDeath(Instance item) => _deathDrops.Drop(item);
+
     // An inventory item dropping (user event 15): its data made whole before the game's drop clones it, and -
     // for our own pockets' items - the drop window opened here as well as at the log line.
     private void Dropping(Instance self)
@@ -422,6 +429,7 @@ public sealed class LootSync
             return;
         if (RepairData(self))
             _context.Log($"Repaired {Gm.ObjectGetName(self.Get("object_index").AsInt)}'s item data (dead nested entries removed) as it dropped");
+        _deathDrops.BeforeDrop(self);
         Instance inventory = Instances.All(GameObjectId.o_inventory).FirstOrDefault();
         if (!inventory.IsNone && Instance.Of(self.Get("owner")).Persist().Equals(inventory.Persist()))
             _dropUntil = Environment.TickCount64 + DropWindowMs;
@@ -459,6 +467,8 @@ public sealed class LootSync
 
     public void Clear()
     {
+        _shots.Clear();
+        _dropUntil = 0;
         _place = null;
         _owning = _following = false;
         _followers.Clear();
@@ -509,6 +519,8 @@ public sealed class LootSync
 
     private void Step()
     {
+        if (_shots.Count > 0)
+            _shots.RemoveAll(shot => shot.Until < Environment.TickCount64);
         string? place = null;
         if (_session.Connected && Gm.InGame && _inSharedWorld() && !Rooms.IsChanging)
             place = OurPlayer.State()?.Place;
@@ -593,6 +605,62 @@ public sealed class LootSync
     private static Instance Carrying(Instance shell)
         => Instance.Of(shell.Get("loot_object")) is { IsNone: false, Exists: true } item ? item : default;
 
+    // Use the same drop locations for follower sync and the dev tools' "Clean drops" command.
+    private (double X, double Y)? DropSite(long now, Instance player = default)
+    {
+        if (now > _dropUntil)
+            return null;
+        if (player.IsNone)
+            player = OurPlayer.Instance;
+        return player.IsNone ? null : (player.Get("x").AsReal, player.Get("y").AsReal);
+    }
+
+    private bool NearDrop(GroundItem item, (double X, double Y)? site, long now)
+    {
+        if (site == null && _shots.Count == 0)
+            return false;
+        double x = item.X, y = item.Y;
+        bool Near(double sx, double sy) => (x - sx) * (x - sx) + (y - sy) * (y - sy) <= DropReach * DropReach;
+        if (site is { } player && Near(player.X, player.Y))
+            return true;
+        foreach (var (sx, sy, until) in _shots)
+            if (until >= now && Near(sx, sy))
+                return true;
+        return false;
+    }
+
+    private void MarkPlayerDrop(GroundItem item)
+    {
+        if (!_inSharedWorld() || Rooms.IsChanging || item.Instance.IsGone)
+            return;
+        long now = Environment.TickCount64;
+        if (NearDrop(item, DropSite(now), now)
+            || Shells().Any(shell => Carrying(shell).Equals(item.Instance) && IsPlayer(shell.Get("owner"))))
+            item.ModData(_context)[PlayerDrop] = 1;
+    }
+
+    // Explicit dev action only. Leave death gear and items still in flight alone: a throw reads its
+    // item when it lands. LootSync propagates the removals just as it does pickups.
+    public int ForceCleanDrops()
+    {
+        if (!Gm.InGame)
+            return 0;
+        var carried = Carried();
+        int cleared = 0;
+        foreach (GroundItem item in GroundItems.All())
+        {
+            Instance id = item.Instance;
+            if (id.IsGone || !item.ModData(_context).Has(PlayerDrop) || _deathDrops.Protected(id)
+                || item.IsStatic || item.InFlight || carried.Contains(id))
+                continue;
+            id.Destroy();
+            cleared++;
+        }
+        if (cleared > 0)
+            _context.Log($"Dropped items cleaned: {cleared} player-dropped item(s)");
+        return cleared;
+    }
+
     // Loot removed from the world, culled or not (Instance.Destroy takes a culled one out of the culling controller's
     // list first). Never an item in flight: the throw reads it when it lands (removing it first crashed the game).
     private static void Destroy(Instance item)
@@ -606,13 +674,14 @@ public sealed class LootSync
     private bool Gone(Instance item) => !(_presentFrame == _frame && _present.Contains(item)) && item.IsGone;
 
     // Loot's matching key: what the game hashes it by (scr_locationRoomEntityLootInstanceGetHash) - a weapon's idName or
-    // the object's name, and its floored position - so twins from the same save match.
-    private static string Key(GroundItem item)
+    // the object's name, and its floored position. Keep otherwise identical manual and death drops distinct.
+    private string Key(GroundItem item)
     {
         string name = item.ObjectName;
         if (name == "o_weapon_loot" && item.Instance.Get("data").AsDsMap is { } data)
             name = data.Get("idName", "N/A").AsString;
-        return $"{name}_{Math.Floor(item.X)}_{Math.Floor(item.Y)}";
+        string key = $"{name}_{Math.Floor(item.X)}_{Math.Floor(item.Y)}";
+        return _deathDrops.Protected(item.Instance) ? key + ":DeathGear" : key;
     }
 
     // What's on the ground with its matching key, worked out when first asked.
@@ -900,8 +969,7 @@ public sealed class LootSync
             return;
         }
         long now = Environment.TickCount64;
-        _shots.RemoveAll(shot => shot.Until < now);
-        var (taken, drops) = FollowerStep(now <= _dropUntil, now - _syncedAt < SettleMs, now);
+        var (taken, drops) = FollowerStep(now - _syncedAt < SettleMs, now);
         if (taken.Count > 0)
         {
             Send(LootKind.Taken, taken.ToJsonString(), _owner);
@@ -1004,7 +1072,7 @@ public sealed class LootSync
     // swapping an item for a new one (food changing), loot made here that the owner makes too - and is removed: the
     // owner's list decides what lies here (reporting those made the owner create copies endlessly). Except while settling
     // (the first seconds after the snapshot: loot still turning up is the area finishing loading here).
-    private (JsonArray Taken, List<JsonObject> Drops) FollowerStep(bool dropWindow, bool settling, long now)
+    private (JsonArray Taken, List<JsonObject> Drops) FollowerStep(bool settling, long now)
     {
         var taken = new JsonArray();
         var drops = new List<JsonObject>();
@@ -1028,9 +1096,7 @@ public sealed class LootSync
             if (Carrying(shell) is { IsNone: false } item && IsPlayer(shell.Get("owner")) && !Has(item, Mark.Decided))
                 Set(item, Mark.OurDrop);
         // Where loot can be our drop: by our player while the drop window is open, by our arrows' landing spots.
-        var near = _shots.Select(shot => (shot.X, shot.Y)).ToList();
-        if (dropWindow)
-            near.Add((player.Get("x").AsReal, player.Get("y").AsReal));
+        var site = DropSite(now, player);
         foreach (GroundItem item in All())
         {
             Instance id = item.Instance;
@@ -1039,7 +1105,7 @@ public sealed class LootSync
             if (!Has(id, Mark.Decided))
             {
                 Set(id, Mark.Decided);
-                if (!Has(id, Mark.FromOwner) && near.Any(spot => Math.Sqrt(Math.Pow(item.X - spot.X, 2) + Math.Pow(item.Y - spot.Y, 2)) <= DropReach))
+                if (!Has(id, Mark.FromOwner) && NearDrop(item, site, now))
                     Set(id, Mark.OurDrop);
             }
             if (!Has(id, Mark.OurDrop))

@@ -36,7 +36,6 @@ public sealed class MpTab : UIScrollArea
             "poiUpdateTime",
             // turn
             "turnTimeout",
-            "itemRetention",
             "turnMultiplier",
             "dayLength",
             "statusLength",
@@ -280,8 +279,7 @@ public sealed class MpTab : UIScrollArea
             }
             case NumberSetting number:
             {
-                // (A minus sign where the setting's range has one: "Player item retention" goes down to -1,
-                // its never-cleared.)
+                // Allow a minus sign only for settings whose range includes negative values.
                 var control = Row(label, tooltip).Add(new UITextBox(ControlX, 0, ControlWidth,
                     number.Value.ToString(CultureInfo.InvariantCulture))
                 { MaxLength = 12, Accepts = number.Min < 0 ? (Func<char, bool>)(c => char.IsDigit(c) || c == '-') : char.IsDigit });

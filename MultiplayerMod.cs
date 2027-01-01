@@ -122,7 +122,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
     private SituationSync _situations = null!;
     private FrameLogSync _frameLog = null!;
     private ServerSettings _serverRules = null!;
-    private ItemRetention _itemRetention = null!;
     private StatusLength _statusLength = null!;
     private NpcSimulation _npcSimulation = null!;
     private PoiUpdateTime _poiUpdateTime = null!;
@@ -143,7 +142,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // sends it. Its first user is the ground loot's owner packets (LootSync).
         _worker = new ItemWorker();
         // The session's rules as the host's settings have them: the teamkill rule ("Teamkill" - none, players
-        // block projectiles, or players harm players), "Enable Container Mutex Lock", "Player item retention",
+        // block projectiles, or players harm players), "Enable Container Mutex Lock",
         // "Status effects force turns", the rounds' "Turn timeout", the two lengths and their mode (automatic by the players now, or manual),
         // how much of what players sense is shared, whether only the host may sleep, and how long places take to
         // respawn ("POI update time"), are the server's to set - registered as the settings make them (MpSettings'
@@ -332,14 +331,9 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         // half is built off the game's thread unless the local "Build loot packets off-thread" says otherwise.
         _loot = new LootSync(context, _session, _ownership, () => _join.InSharedWorld, _worker,
             () => settings.ItemWorker.Value);
-        // A player's dropped things kept how long the host's "Player item retention" says, spared the game's
-        // wipe of dropped loot where a place respawns it, each cleared as its own turns run out - the place's
-        // owner's watch (ItemRetention).
-        _itemRetention = new ItemRetention(context, _session, _ownership, () => _join.InSharedWorld,
-            () => settings.ItemRetention.Value);
         // What a place is built with to be picked - herbs, mushrooms, sticks, berry bushes: picked once for everyone.
         _gather = new GatherSync(context, _session, _ownership, () => _join.InSharedWorld);
-        // A client dying: back to its checkpoint (the host's last save), what it picked up since dropped where it fell.
+        // A player dying: back to their checkpoint, with their gear left at the death site.
         _death = new DeathSync(context, _session, _join, _ownership, _loot);
         // Doors opened or shut where players are together: the same in every game there.
         _doors = new DoorSync(context, _session, () => _join.InSharedWorld);
@@ -406,7 +400,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
                 ("situations", () => _situations.DevSummary),
                 ("chests", () => _chests.DevSummary),
                 ("ores", () => _ores.DevSummary),
-                ("items kept", () => _itemRetention.DevSummary),
                 ("steam", () => _session.SteamSummary),
                 ("item worker", () => _worker.Summary),
                 ("talk", () => _talk.DevSummary),
@@ -418,7 +411,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             {
                 _areaUnits.Clear();
                 _loot.Clear();
-                _itemRetention.Rescan();
                 _gather.Clear();
                 _corpses.Clear();
                 _placeables.Clear();
@@ -434,7 +426,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             },
             SyncStash = () => _chests.SyncStash(),
             RepairFees = () => _quests.RepairFees(),
-            ForceCleanDrops = () => _itemRetention.ForceClean(),
+            ForceCleanDrops = _loot.ForceCleanDrops,
         });
         context.Log($"StoneshardMP {context.Manifest.Version} (protocol {Session.Protocol}), LiteNetLib networking");
     }
@@ -493,7 +485,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _world.Clear();
         _transitGuard.Clear();
         _loot.Clear();
-        _itemRetention.Clear();
         _gather.Clear();
         _quests.Clear();
         _blackTabletRitual.Clear();
@@ -526,7 +517,6 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
             // (Who runs our place, before anything that goes by it.)
             Profiler.Measure(_context, "ownership", _ownership.Tick);
             Profiler.Measure(_context, "loot", _loot.Tick);
-            Profiler.Measure(_context, "item retention", _itemRetention.Tick);
             Profiler.Measure(_context, "gather", _gather.Tick);
             Profiler.Measure(_context, "doors", _doors.Tick);
             Profiler.Measure(_context, "torches", _torches.Tick);

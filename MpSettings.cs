@@ -123,13 +123,6 @@ public sealed class MpSettings
     // opening is noted or said. Off (the default), containers are many-at-once, kept equal cell by cell (ChestSync).
     public ToggleSetting ContainerMutex { get; }
 
-    // How many turns a player's dropped things (and the gear a death drops) last on the ground before the world
-    // clears each one, marked per item as it drops (ItemRetention); -1, the default, never clears them - and
-    // either way they're spared the game's wipe of dropped loot where a place respawns it. Changed in play, the
-    // new length is put on the things already lying there too, counted from each one's drop. The host's word
-    // (ServerSettings): one rule for the session, wherever the drops are made.
-    public NumberSetting ItemRetention { get; }
-
     // Whether a status effect that burns turns (a bleed, a burn, a poison...) holds play in the turn phase while
     // anyone here has one (TurnReasons.Dots): another player's moves then can't hurry the world through its turns
     // and skip the effect's ticks. On by default - the fix for a bleed ticking away whole turns while the party
@@ -270,7 +263,6 @@ public sealed class MpSettings
         ShowPlayerSkillCooldowns = settings.Toggle("showPlayerSkillCooldowns", texts.Get("showPlayerSkillCooldowns"), true, texts.Get("showPlayerSkillCooldowns.tooltip"));
         ItemWorker = settings.Toggle("itemWorker", texts.Get("itemWorker"), true, texts.Get("itemWorker.tooltip"));
         ContainerMutex = Server(settings.Toggle("containerMutex", texts.Get("containerMutex"), true, texts.Get("containerMutex.tooltip")));
-        ItemRetention = Server(settings.Number("itemRetention", texts.Get("itemRetention"), 8640, min: -1, max: 999999, tooltip: texts.Get("itemRetention.tooltip")));
         DotForcesTurns = Server(settings.Toggle("dotForcesTurns", texts.Get("dotForcesTurns"), true, texts.Get("dotForcesTurns.tooltip")));
         TurnTimeout = Server(settings.Number("turnTimeout", texts.Get("turnTimeout"), 60, min: -1, max: 3600, tooltip: texts.Get("turnTimeout.tooltip")));
         // (The options' order is the rule's meaning: 0 auto, 1 manual - ServerSettings reads the index.)
@@ -288,13 +280,9 @@ public sealed class MpSettings
         NpcSimulation = Server(settings.Slider("npcSimulation", texts.Get("npcSimulation"), 1.0, min: 0.1, max: 1.0, step: 0.1, tooltip: texts.Get("npcSimulation.tooltip")));
         NpcSimulation.Format = value => $"{value:0%}";
         PoiUpdateTime = Server(settings.Number("poiUpdateTime", texts.Get("poiUpdateTime"), -1, min: -1, max: 365, tooltip: texts.Get("poiUpdateTime.tooltip")));
-        // The session's rules as the settings made them (ServerSettings reads this list, the packet traveling a
-        // key and a value to each): 0.8.1's three - the mode and the two lengths, the lengths following the
-        // players in the world while the mode is automatic, each saying what a move of them makes - and the
-        // mod's own nine, each in the log's word.
+        // ServerSettings sends each rule by key and value. The two lengths follow the player count in automatic mode.
         ServerRules.Add(new ServerRule(AllowTeamkill, value => value == 0 ? "none" : value == 1 ? "players block projectiles" : "on"));
         ServerRules.Add(new ServerRule(ContainerMutex, value => value != 0 ? "on" : "off"));
-        ServerRules.Add(new ServerRule(ItemRetention, value => value < 0 ? "forever" : $"{value:0} turns"));
         ServerRules.Add(new ServerRule(DotForcesTurns, value => value != 0 ? "on" : "off"));
         ServerRules.Add(new ServerRule(TurnTimeout, value => value < 0 ? "never" : $"{value:0} s"));
         ServerRules.Add(new ServerRule(TurnMultiplier, value => value == Automatic ? "automatic" : "manual"));
@@ -345,7 +333,6 @@ public sealed class MpSettings
         _byKey["showPlayerSkillCooldowns"] = ShowPlayerSkillCooldowns;
         _byKey["itemWorker"] = ItemWorker;
         _byKey["containerMutex"] = ContainerMutex;
-        _byKey["itemRetention"] = ItemRetention;
         _byKey["dotForcesTurns"] = DotForcesTurns;
         _byKey["turnTimeout"] = TurnTimeout;
         _byKey["dayLength"] = DayLength;

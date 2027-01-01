@@ -128,20 +128,13 @@ public sealed class DeathSync
             if (inventory.IsNone || !Instance.Of(item.Get("owner")).Persist().Equals(inventory.Persist()) || item.Get("data").AsDsMap is not { } data)
                 continue;
             string name = item.Get("object_index").AsInt == (int)GameObjectId.o_inv_slot
-                ? data.ToJsonNode()["idName"]?.ToString() ?? "" : Gm.ObjectGetName(item.Get("object_index").AsInt);
+                ? data.Get("idName", "").AsString : Gm.ObjectGetName(item.Get("object_index").AsInt);
             int stack = item.Get("stack") is { Kind: GmKind.Real } s && s.AsReal > 0 ? (int)s.AsReal : 0;
             drops.Add((item.Persist(), stack > 1 ? $"{name} x{stack}" : name));
         }
         foreach (var (item, _) in drops)
-        {
-            if (!item.Exists)
-                continue;
-            // (The game won't drop a worn cursed item - it's stuck on: taken off first.)
-            if (item.Get("equipped").AsBool && item.Get("data").AsDsMap is { } data && data["is_cursed"].AsBool)
-                item.Set("equipped", false);
-            item.Set("forced_drop", true);
-            Game.CallBuiltinAs("event_user", item, item, 15);
-        }
+            if (item.Exists)
+                _loot.DropOnDeath(item);
         _context.Log($"Died: dropped everything we carried, {drops.Count} item(s)"
             + (drops.Count > 0 ? ": " + string.Join(", ", drops.Select(d => d.What)) : ""));
         // The hostility we leave behind ended, as a reload would: our place calmed down, the faction's crime record back

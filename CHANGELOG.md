@@ -46,6 +46,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Equipment dropped on death survives loot respawns.** This includes worn gear and spare equipment in
+  your inventory. Once you pick it up, dropping it again by hand follows the game's normal cleanup rules.
+  Other drops also follow those rules. The host's "Player item retention" setting and per-item timers have
+  been removed. Older saves didn't record why an item was dropped, so existing drops follow normal cleanup.
+
 - **Fixed: a carried light reached the others' games as a copy of its place, not the light itself - now each
   stand-in carries the game's own light effect, made there.** A stand-in's light was made from a reading of the
   carrier's live light - its place, taken mid-swing for a lantern's and hung at one fixed place for every light - and

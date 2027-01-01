@@ -143,7 +143,7 @@ public sealed class DevTools
                 actions.Add(new("Clear enemies", ClearEnemies,
                     "Remove every enemy on this floor, in every game (a wipe of the whole session) - players' stand-ins and summons stay"));
                 actions.Add(new("Clean drops", CleanDrops,
-                    "Destroy every player's dropped item on this place's ground - what the place was made with, and what creatures left, stays (a follower's press reaches the owner's world too)"));
+                    "Remove ordinary player drops here for everyone. Equipment lost on death, placed loot and creature drops stay."));
                 foreach (var player in _hooks.Session.Players.OrderBy(p => p.Slot))
                     actions.Add(new($"To {Clip(player.Name, 10)}", () => TeleportTo(player), $"Teleport next to {player.Name} (same place only)"));
                 break;
@@ -297,7 +297,7 @@ public sealed class DevTools
         new("Resync area: every feature drops what it holds for this place and asks again.", Text),
         new("Teleport here: to the cell under the mouse. To <name>: next to that player, same place.", Text),
         new("Pass a turn: one idle world turn.", Text),
-        new("Clean drops: every player's dropped item on this place's ground destroyed; the place's own, and what creatures left, stay.", Text),
+        new("Clean drops: remove ordinary player drops here. Equipment lost on death stays.", Text),
         new("Clear enemies: every enemy on this floor removed, in every game (stand-ins and summons stay).", Text),
         new("Caravan upgrades: Verren's caravan upgrades checked now - what's built, the shrines, what's open for his talk (to the log).", Text),
         new("", Text),
@@ -381,15 +381,12 @@ public sealed class DevTools
         DevLog.Add($"Enemies cleared: {removed} removed from this floor");
     }
 
-    // Every marked - player's dropped - thing on this place's ground destroyed (ItemRetention's marks say which is
-    // which; what the game made or a creature left is unmarked and stays). What goes here goes from the others'
-    // worlds with it, as any loot that left.
     private void CleanDrops()
     {
         int cleared = _hooks.ForceCleanDrops();
         DevLog.Add(cleared > 0
             ? $"Cleaned {cleared} player-dropped item(s) from this place's ground"
-            : "No player-dropped items on this place's ground");
+            : "No player drops eligible for cleanup here");
     }
 
     // Verren's caravan upgrades checked now: what's built, the shrines, and what that leaves open for his talk. The

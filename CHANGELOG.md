@@ -46,6 +46,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Clients now see the hit flash and recoil when a spell lands**, including fully blocked hits.
+  Damage, status effects and block recovery still use their existing messages. The new visual
+  message requires protocol 5022, so everyone in the session needs this update.
+
 - **Equipment dropped on death survives loot respawns.** This includes worn gear and spare equipment in
   your inventory. Once you pick it up, dropping it again by hand follows the game's normal cleanup rules.
   Other drops also follow those rules. The host's "Player item retention" setting and per-item timers have

@@ -154,6 +154,7 @@ public static class PacketCodec
             PlayerBlockPacket.PacketId => PlayerBlockPacket.Read(ref reader),
             HealthChangePacket.PacketId => HealthChangePacket.Read(ref reader),
             StandInHitPacket.PacketId => StandInHitPacket.Read(ref reader),
+            SpellImpactPacket.PacketId => SpellImpactPacket.Read(ref reader),
             FrameLogPacket.PacketId => FrameLogPacket.Read(ref reader),
             SwapPacket.PacketId => SwapPacket.Read(ref reader),
             PlayerTeleportedPacket.PacketId => PlayerTeleportedPacket.Read(ref reader),

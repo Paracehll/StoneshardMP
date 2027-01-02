@@ -1,0 +1,68 @@
+using StoneForge;
+using StoneshardMP.Features.Areas;
+using StoneshardMP.Features.Combat;
+using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
+
+void Check(bool condition, string message)
+{
+    if (!condition) throw new Exception(message);
+}
+
+var host = new Session(0);
+var client = new Session(1);
+var hostsGame = new ModContext();
+var clientsGame = new ModContext();
+bool teamkill = false;
+_ = new SpellImpactSync(hostsGame, host, new(AreaRole.Owner, 0), new(99), () => true, () => teamkill);
+_ = new SpellImpactSync(clientsGame, client, new(AreaRole.Follower, 0), new(99), () => true, () => teamkill);
+Instance player = OurPlayer.Instance, proxy = new(3), spell = new(4);
+Instance.Live[player.Id] = new() { ["HP"] = 77, ["diss"] = -200 };
+Instance.Live[2] = new() { ["HP"] = 16 };
+Instance.Live[proxy.Id] = new() { ["object_index"] = 99, ["mp_slot"] = 1, ["diss"] = 400, ["drawdir"] = 127.5 };
+Instance.Live[spell.Id] = new();
+
+// No turn, roster, damage packet or local caster exists in this test.
+hostsGame.Landed(new(spell, 14, proxy));
+var (to, hit) = host.Sent.Single();
+Check(to == 1 && hit == new SpellImpactPacket("town", -1, true, 127.5f), "Incorrect spell target");
+client.Receive(new(0), hit);
+Check(Game.Flashes.SequenceEqual([1]) && player.Get("drawdir").AsReal == 127.5, "No immediate reaction");
+Check(player.Get("HP").AsReal == 77 && client.Sent.Count == 0, "Impact dealt damage or echoed");
+
+// A fully blocked spell still reacts. Preserve a stronger hit if damage has already arrived.
+proxy["diss"] = 200;
+player["diss"] = 400;
+hostsGame.Landed(new(spell, 0, proxy));
+client.Receive(new(0), host.Sent[1].Packet);
+Check(Game.Flashes.Count == 2 && player.Get("diss").AsReal == 400, "Blocked hit or stronger flash lost");
+proxy["diss"] = 0;
+hostsGame.Landed(new(spell, 0, proxy));
+Check(host.Sent.Count == 2, "Ignored spell flashed");
+
+// Area spells default to self.target; a summon must only flash on its owner's game.
+spell["target"] = proxy;
+proxy["mp_summon"] = 2;
+hostsGame.Landed(new(spell, 8));
+client.Receive(new(0), host.Sent[2].Packet);
+Check(Game.Flashes.SequenceEqual([1, 1, 2]), "Summon impact misrouted");
+client.Receive(new(0), hit with { SummonId = 3 });
+client.Receive(new(0), hit with { SummonId = 999 });
+client.Receive(new(0), hit with { Place = "elsewhere" });
+client.Receive(new(2), hit);
+Rooms.IsChanging = true;
+client.Receive(new(0), hit);
+Rooms.IsChanging = false;
+Check(Game.Flashes.Count == 3, "Stale or non-owner impact accepted");
+
+proxy["mp_slot"] = 0;
+clientsGame.Landed(new(spell, 6));
+Check(client.Sent.Count == 0, "Follower echoed a monster's hit");
+spell["ours"] = 1;
+clientsGame.Landed(new(spell, 6));
+client.Receive(new(0), hit with { FromUnit = false });
+Check(client.Sent.Count == 0 && Game.Flashes.Count == 3, "Friendly fire gate bypassed");
+teamkill = true;
+clientsGame.Landed(new(spell, 6));
+Check(client.Sent.Single() is { To: 0, Packet.FromUnit: false }, "Friendly spell not forwarded");
+Console.WriteLine("PASS: immediate spell reactions, full block, routing, teamkill and packet round trips.");

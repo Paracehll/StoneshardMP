@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LiteNetLib" HintPath="../../lib/LiteNetLib.dll" />
+    <Compile Include="../../Features/Areas/AreaRole.cs" />
+    <Compile Include="../../Features/Combat/SpellImpactSync.cs" />
+    <Compile Include="../../Features/Combat/Packets/SpellImpactPacket.cs" />
+    <Compile Include="../../Net/Packets/IPacket.cs" />
+    <Compile Include="../../Memory/SpanReadWrite.cs" />
+    <!-- The game's recursive compiler must skip the test doubles and entry point. -->
+    <Compile Include="*.cs.txt" />
+  </ItemGroup>
+</Project>

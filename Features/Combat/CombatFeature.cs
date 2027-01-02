@@ -17,6 +17,7 @@ namespace StoneshardMP.Features.Combat;
 public sealed class CombatFeature
 {
     private readonly CombatSync _sync;
+    private readonly SpellImpactSync _spellImpacts;
     private readonly NoiseSync _noise;
     private readonly MarkStrikes _markStrikes;
     private readonly EnemyTargeting _targeting;
@@ -27,6 +28,7 @@ public sealed class CombatFeature
         FrameLogSync frameLog, SoundSync sounds, Func<bool> inSharedWorld, Func<bool> allowTeamkill)
     {
         _sync = new CombatSync(context, session, areaUnits, ownership, players, frameLog, sounds, inSharedWorld, allowTeamkill);
+        _spellImpacts = new SpellImpactSync(context, session, ownership, players, inSharedWorld, allowTeamkill);
         _noise = new NoiseSync(context, session, ownership, players, inSharedWorld);
         _markStrikes = new MarkStrikes(context);
         _targeting = new EnemyTargeting(context, ownership, players, inSharedWorld);

@@ -1,0 +1,91 @@
+using LiteNetLib;
+using StoneForge;
+using StoneshardMP.Features.Combat;
+using StoneshardMP.Memory;
+using StoneshardMP.Net.Packets;
+
+namespace StoneForge
+{
+    public enum GmKind { Undefined, Real, Instance }
+    public readonly record struct GmValue(object? Value)
+    {
+        public bool IsUndefined => Value == null;
+        public GmKind Kind => IsUndefined ? GmKind.Undefined : Value is Instance ? GmKind.Instance : GmKind.Real;
+        public double AsReal => Value is double d ? d : 0;
+        public int AsInt => (int)AsReal;
+        public static implicit operator GmValue(double value) => new(value);
+        public static implicit operator GmValue(Instance unit) => new(unit);
+    }
+    public readonly record struct Instance(int Id)
+    {
+        public static readonly Dictionary<int, Dictionary<string, GmValue>> Live = new();
+        public bool Exists => Live.ContainsKey(Id);
+        public static Instance Of(GmValue v) => v.Value is Instance i ? i : default;
+        public static Instance FromId(int id) => new(id);
+        public GmValue Get(string key) => Live[Id].GetValueOrDefault(key);
+        public GmValue this[string key] { set => Live[Id][key] = value; }
+    }
+    public record ScriptCall(Instance Self, GmValue Result, params GmValue[] Args);
+    public class ModContext { public Action<ScriptCall> Landed = null!; }
+    public static class Scripts
+    {
+        public static class scr_skill_damage
+        {
+            public static void After(ModContext context, Action<ScriptCall> f) => context.Landed = f;
+        }
+    }
+    public static class Gm { public static bool InGame = true; }
+    public static class Rooms { public static bool IsChanging; }
+    public static class Game
+    {
+        public static readonly List<int> Flashes = new();
+        public static void CallScript(string name, Instance unit)
+        {
+            if (name != "scr_unit_hit_update" || unit.Get("diss").AsReal < 200) throw new Exception(name);
+            Flashes.Add(unit.Id);
+        }
+    }
+}
+
+namespace StoneshardMP.Net
+{
+    public record RemotePlayer(int Slot);
+    public class Session(int slot)
+    {
+        public const int MaxPlayers = 8;
+        public int Slot => slot;
+        public bool Connected = true;
+        public readonly List<(int To, SpellImpactPacket Packet)> Sent = new();
+        public Action<RemotePlayer, SpellImpactPacket> Receive = null!;
+        public void On<T>(Action<RemotePlayer, T> f) => Receive = (sender, p) => f(sender, (T)(object)p);
+        public void Send(IPacket packet, int to, DeliveryMethod delivery)
+        {
+            if (delivery != DeliveryMethod.ReliableUnordered || packet.Id != SpellImpactPacket.PacketId)
+                throw new Exception("Impact must use the visual channel");
+            var writer = new SpanReadWrite();
+            packet.Write(ref writer);
+            var reader = new SpanReadWrite((ReadOnlySpan<byte>)writer.GetBufferToPosition());
+            var copy = SpellImpactPacket.Read(ref reader);
+            if (reader.Position != reader.Length || !copy.Equals(packet)) throw new Exception("Invalid packet round trip");
+            Sent.Add((to, copy));
+        }
+    }
+}
+namespace StoneshardMP.Features.Areas
+{
+    public record AreaOwnership(AreaRole Role, int Owner);
+}
+namespace StoneshardMP.Features.Players
+{
+    public record PlayerManager(int ObjectIndex);
+    public static class OurPlayer { public static Instance Instance = new(1); public static string Place = "town"; }
+}
+namespace StoneshardMP.Features.Summons
+{
+    public static class SummonSync { public static bool IsOurs(Instance unit) => unit.Id == 2; }
+}
+namespace StoneshardMP.Features.Combat
+{
+    public static class Handles { public static Instance Kept(Instance unit) => unit; }
+    public static class CombatSync { public static bool IsOursDeep(Instance spell) => spell.Get("ours").AsInt == 1; }
+}

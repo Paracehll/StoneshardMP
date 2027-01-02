@@ -14,6 +14,8 @@ public enum ChestKind : byte
     // the sender believed (it's empty now - a taking, or what a swap displaced), or {"c": cell, "j": the item as
     // saved (the cell was empty as the sender had it; a replace is said as an emptying, then a filling)}. Only a
     // window's slots can be changed this way; a closed container waits for Closed.
+    // A client moving a slot in a host-owned window may include "m": source cell on
+    // its put. If that take is denied, the host also cancels the matching put.
     Window = 3,
     // The sender's window's contents, asked for by someone just opening it (or what they had as they closed, if they
     // beat the asker's open by a moment): an array of saved items, as Closed's.

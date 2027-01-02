@@ -9,6 +9,7 @@ using StoneshardMP.Features.Ores;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
+using Snapshot = StoneshardMP.Features.Chests.WindowSnapshot<StoneForge.Instance>;
 
 // The game scripts the pocket's putting-right rides: the one whose untelling of a thing's cells the origin sweep
 // rides (CellsUntold) - wherever the game gives a thing's cells up by its own hand, every cell of its container
@@ -18,6 +19,9 @@ using StoneshardMP.Net.Packets;
 // cell of the pockets' and the open windows' over once, at once (the patcher makes them hookable).
 [assembly: HookScript(nameof(Scripts.scr_item_cells_update))]
 [assembly: HookScript(nameof(Scripts.scr_item_attach_to_cell))]
+[assembly: HookScript(nameof(Scripts.scr_caravanFodderRemove))]
+[assembly: HookScript(nameof(Scripts.scr_gold_write_off))]
+[assembly: HookScript(nameof(Scripts.scr_container_add_new_item))]
 
 namespace StoneshardMP.Features.Chests;
 
@@ -118,8 +122,6 @@ public sealed class ChestSync
     private const int RaceMs = 2000;
     private const int AnswerMs = 2000;
     private const int TryLimit = 5;
-    // How long, in ms, a client waits on the host's answer to a change of a tab before taking its word regardless.
-    private const int AckMs = 5000;
     // How long, in ms, a client's tab just loaded must stand before what's in it counts as its start, and the most it
     // is waited for. The game finishes making a loaded item after the load itself.
     private const int SettleMs = 300;
@@ -238,39 +240,19 @@ public sealed class ChestSync
     // word for a cell we didn't write is ours to lose, not a put of ours to keep - gone, and theirs made, however
     // often the same word comes.
     private readonly Dictionary<string, Dictionary<int, string>> _rolled = new();
-    // What we last knew each of the caravan's storage's tabs held: a change against it is one made outside any
-    // window (fodder taken for the horses, gold counted out), and is to be sent.
-    private readonly string[] _tabLast = new string[StashTabs.Length];
-    // The host's words of the caravan's storage's shut tabs, kept till a window of their tab opens: a word said
-    // to a shut tab is not made into the game's list then and there - making the list whole is the game's
-    // rebuilding of every item of the tab, and the host says every tab every 15 s and on every change, however
-    // nobody looks in them. The newest of a tab's words is the one kept (later arrivals replace earlier, as the
-    // old making-the-list-whole did), and the kept word is made and rendered at the tab's opening
-    // (DrainStashPending, on the load's before).
-    private readonly Dictionary<string, string> _stashPending = new();
-    // When the host last said every tab's word anew, changed or no (the snapshots made straight for whatever
-    // saying a game missed).
-    private long _stashSaidAllAt;
+    private readonly StashReplication _storage = new(StashTabs.Length, JoinCompression.Compress);
     // Containers we've closed whose contents haven't gone yet (read once they can be, sent once the session carries).
     private readonly List<(Instance Container, long Stamp)> _closed = new();
     // How high our stamps have gone: the wall clock's the floor, so what we do after the game has been shut and
     // opened again stands newer than what went before it.
     private long _stamp;
     private bool _applying;
-    // A client's changes of the storage's tabs: their numbering (never restarted, so an old answer matches nothing),
-    // each tab's last one still unanswered, and what each took, kept till answered.
-    private long _seq;
-    // A client's tabs just loaded and not yet settled: since when, how they last read, and the host's word waiting.
-    private readonly Dictionary<string, (long Since, string Read, string? Word)> _settling = new();
-    private readonly Dictionary<string, (long Seq, long At)> _unanswered = new();
-    private readonly Dictionary<(long Seq, int Cell), Take> _asked = new();
+    private readonly PendingTransfers<Instance> _transfers = new();
+    // The baseline doubles as the previous read while a window finishes loading.
+    private readonly Dictionary<string, (long Since, string? Word)> _settling = new();
     // The fires to cook at, by key: their contents are the host's word, as a tab of the caravan's storage is
     // (_fireKeys kept as their windows or their fires are seen - the fires of a place are all o_campfire_*).
     private readonly HashSet<string> _fireKeys = new();
-    // What our cooks lately made at each fire's window (the cell, the item as it read, when): a put of ours refused
-    // by the host that is one of these is let go as the cook's making it was - not moved to our pockets, a second of
-    // what another game's cook already made. Kept as long as a race for an item is reckoned.
-    private readonly Dictionary<string, List<(int Cell, string Json, long At)>> _cookMade = new();
     // When the host last said every fire's word anew, changed or no (the snapshots made straight for whatever
     // saying a game missed) - said only while a cooking window is open here.
     private long _fireSaidAllAt;
@@ -343,9 +325,11 @@ public sealed class ChestSync
         // A fire's cooking window: the cook itself (its user event 4 - what the window holds taken, the dish made
         // where it stood). What it did is said the same breath, not at the next look at the window: the host merges
         // it and says the fire whole, and the sooner the word is out the smaller the breath another cook of the same
-        // thing can be made in against a stale window (CookDone).
+        // thing can be made in against a stale window. Flush prior manual moves separately
+        // so only the cook's own output is discarded when its ingredients are refused.
         context.OnCode("gml_Object_o_craftingFoodMenu_Other_14",
-            after: (menu, _) => CookDone(menu));
+            before: (menu, _) => { if (_session.Slot != 0) SyncCook(menu, false); return false; },
+            after: (menu, _) => SyncCook(menu, true));
         // The caravan's storage: a tab of it loaded (opened, or another come up), and saved back (closed, or another
         // come up) - the game's one save and one load of them.
         // (The kept words of the shut tabs made the game's list before the load reads it into the window: the tab
@@ -361,6 +345,21 @@ public sealed class ChestSync
                 return false;
             },
             after: (window, _) => StashSaved(window));
+        // Changes made directly to the saved lists (including stacks inside bags).
+        // Coalesce writes until the next storage tick, outside the game's script.
+        Scripts.scr_caravanFodderRemove.After(context, _ => _storage.ListsChanged());
+        Scripts.scr_gold_write_off.After(context, _ => _storage.ListsChanged());
+        Scripts.scr_container_add_new_item.After(context, call =>
+        {
+            if (!_session.Connected || _session.Slot != 0 || call.Args.Length < 4 || call.Args[3].Kind != GmKind.Real)
+                return;
+            for (int n = 1; n <= StashTabs.Length; n++)
+                if (StashList(n) is { } tab && tab.Id == call.Args[3].AsInt)
+                {
+                    _storage.ListsChanged();
+                    break;
+                }
+        });
         // The caravan's storage's window shut here (its right frame's close, and the left's it inherits): the
         // holding given up - plainly, without contents, for the words of its saves carry them and say nothing of
         // who holds it.
@@ -475,7 +474,7 @@ public sealed class ChestSync
         DropPlaced(_closedAt);
         _closed.Clear();
         _fireKeys.Clear();
-        _cookMade.Clear();
+        _transfers.LeavePlace();
         _fireSaidAllAt = 0;
         DropPlaced(_settling);
         _rollAsked.Clear();
@@ -504,19 +503,16 @@ public sealed class ChestSync
             _awaiting.Remove(key);
             _closedAt.Remove(key);
             _settling.Remove(key);
-            _unanswered.Remove(key);
         }
         _stashHeld.Clear();
-        _stashPending.Clear();
-        _asked.Clear();
+        _storage.Clear();
+        _transfers.Clear();
         _deferred.Clear();
         EndSession();
         _openWhenReady = default;
         _openWhenReadyTab = false;
         _storageWasShared = false;
         _storagePlayers = 0;
-        for (int i = 0; i < _tabLast.Length; i++)
-            _tabLast[i] = "";
     }
 
     private static void DropPlaced<T>(Dictionary<string, T> byKey)
@@ -550,14 +546,17 @@ public sealed class ChestSync
         if (_session.Players.Count != _storagePlayers)
         {
             _storagePlayers = _session.Players.Count;
-            _stashSaidAllAt = 0;                        // (someone's come or gone: the host says every tab anew)
+            _storage.PlayersChanged();
         }
         TickSession();
         if (++_storageFrame % Interval != 0)
             return;
-        if (StorageReady && StashOpen() is { } stash)
-            Reconcile(stash.Key, stash.Window);
-        StashWatch();
+        var scan = _storage.Poll(Environment.TickCount64, _session.Slot == 0);
+        var stash = StorageReady ? StashOpen() : null;
+        if (stash is { } live)
+            Reconcile(live.Key, live.Window, refresh: scan == StashReplication.Scan.All);
+        if (scan != StashReplication.Scan.None)
+            StashWatch(stash?.Key, scan == StashReplication.Scan.All);
     }
 
     // A client's session: begun as a trade or a storage window comes up (or the camp's storage is pressed, or its
@@ -639,12 +638,7 @@ public sealed class ChestSync
         _sessionOpen = true;
         _sessionWaiting.Clear();
         for (int n = 1; n <= StashTabs.Length; n++)
-        {
             _sessionWaiting.Add(n);
-            // (Whatever we last knew: the host's word is taken over our list, alike or not.)
-            _tabLast[n - 1] = "";
-            _unanswered.Remove(StashKey(n));
-        }
         AskTabs();
         _context.Log("Caravan storage: session asked of the host");
     }
@@ -765,7 +759,7 @@ public sealed class ChestSync
                 _rollCaptureClosed.Clear();
                 _openLooks.Clear();
                 _fireKeys.Clear();
-                _cookMade.Clear();
+                _transfers.LeavePlace();
             }
             _place = place;
             _others = others;
@@ -824,8 +818,9 @@ public sealed class ChestSync
         {
             if (open.Window.IsNone || open.Container.IsNone || IsFire(open.Container) || !Shared(open.Container))
                 continue;
-            TryCaptureRoll(KeyOf(open.Container), open);
-            Reconcile(KeyOf(open.Container), open);
+            string key = KeyOf(open.Container);
+            Snapshot now = Reconcile(key, open);
+            TryCaptureRoll(key, now);
         }
         // (A fire's cooking window: its changes said as they are - to the host, or by it as the word whole - and,
         // every 15 s while one is open, the host's word said anew, changed or no: a snapshot that missed a saying -
@@ -841,9 +836,7 @@ public sealed class ChestSync
             string fireKey = KeyOf(fire);
             _fireKeys.Add(fireKey);
             var fireOpen = new OpenContainer(menu);
-            Reconcile(fireKey, fireOpen);
-            if (sayFires)
-                SayFire(fireKey, FireWord(fire, fireOpen));
+            Reconcile(fireKey, fireOpen, refresh: sayFires);
         }
         // (And fires another player is cooking at, with no window of them open here: the host's word of them said
         // anew too - the same snapshot made straight.)
@@ -924,10 +917,9 @@ public sealed class ChestSync
         if (open.Window.IsNone)
             return;
         var baseline = Base(key);
-        baseline.Clear();
         _writer.Remove(key);
-        foreach (var (cell, item, slot) in WindowItems(open))
-            baseline[cell] = (item, slot);
+        var initial = Capture(open);
+        initial.Reset(baseline);
         _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         if (_pending.Remove(key, out var wait))
         {
@@ -940,9 +932,10 @@ public sealed class ChestSync
             {
                 _context.Log($"Containers here: {key} had news waiting from another game, taken as it opens");
                 TakeSnapshot(key, wait.Json, "another game");
+                initial = Capture(open);
             }
         }
-        TryCaptureRoll(key, open);
+        TryCaptureRoll(key, initial);
         // (A fire is the host's word, whatever any window holds: a client opening one asks the host for it - not
         // those with a window open, whose snapshots are no say over it - and the host opening one says it whole.)
         if (IsFire(container))
@@ -950,12 +943,12 @@ public sealed class ChestSync
             _fireKeys.Add(key);
             if (_session.Slot != 0)
             {
-                _settling[key] = (Environment.TickCount64, "", null);
+                _settling[key] = (Environment.TickCount64, null);
                 _awaiting.Add(key);
                 SendPlain(ChestKind.WindowRequest, key, 0);
             }
             else
-                SayFire(key, FireWord(container, open));
+                SayFire(key, FireWord(container, open, initial));
             return;
         }
         if (_inUse.TryGetValue(key, out var users) && users.Count > 0)
@@ -969,14 +962,11 @@ public sealed class ChestSync
     // A first open's roll to say to the host, once the window reads whole (every slot in it readable as saved -
     // told short of that, the taken roll would lack what is still being made, for good): tried at the open and at
     // every look at the window after, and at the close from what the close saved (Closed) if it shut first.
-    private void TryCaptureRoll(string key, OpenContainer open)
+    private void TryCaptureRoll(string key, Snapshot now)
     {
-        if (!_rollCapturePending.Contains(key))
+        if (!now.Complete || !_rollCapturePending.Remove(key))
             return;
-        if (WindowItems(open).Count != open.Items().Count(i => i.Slot.Exists))
-            return;
-        _rollCapturePending.Remove(key);
-        CaptureRollResult(key, WindowJson(open));
+        CaptureRollResult(key, now.ToJson());
     }
 
     // Our roll of a chest, to the host: taken there if it is the first said for it, answered with the taken one
@@ -1198,7 +1188,6 @@ public sealed class ChestSync
         foreach (int n in _stashHeld)
         {
             string key = StashKey(n);
-            _context.Log($"{key} shut: list has {Describe(TabJson(StashList(n)) ?? "null")}");
             _baseline.Remove(key);
             _rolled.Remove(key);
             _settling.Remove(key);
@@ -1248,7 +1237,6 @@ public sealed class ChestSync
             _writer.Remove(key);
             _awaiting.Remove(key);
             _settling.Remove(key);
-            _cookMade.Remove(key);
             SendPlain(ChestKind.Closed, key);
             if (_session.Slot == 0)
             {
@@ -1332,140 +1320,115 @@ public sealed class ChestSync
     // filled - or changed where it stands, the stack grown by a like one put onto it, a look gone by - is said with
     // what it held, then what it holds. What left a cell here is remembered a moment, so two games taking the same
     // item in the same moment can be settled. (Timed as "chests reconcile" for the profiler, Ctrl+Shift+P.)
-    private void Reconcile(string key, OpenContainer open)
-        => Profiler.Measure(_context, "chests reconcile", () => ReconcileWork(key, open));
+    private Snapshot Reconcile(string key, OpenContainer open, bool cooked = false, bool refresh = false)
+    {
+        Snapshot now = null!;
+        Profiler.Measure(_context, "chests reconcile", () =>
+        {
+            var slots = open.Items();
+            if (_baseline.ContainsKey(key) && !_settling.ContainsKey(key))
+                RepairCells(key, open, slots);
+            now = Capture(open, slots);
+            ReconcileWork(key, open, now, cooked, refresh);
+        });
+        return now;
+    }
 
-    private void ReconcileWork(string key, OpenContainer open)
+    private void ReconcileWork(string key, OpenContainer open, Snapshot now, bool cooked, bool refresh)
     {
         // (A window we never noted the start of - open before we came together with anyone: what's in it was not
         // just put there. Noted now, said from the next change on.)
-        if (!_baseline.ContainsKey(key))
+        if (!_baseline.TryGetValue(key, out var baseline))
         {
-            var start = Base(key);
-            foreach (var (cell, json, slot) in WindowItems(open))
-                start[cell] = (json, slot);
+            now.Reset(Base(key));
             return;
         }
-        // (A tab still being made says nothing: told as it is now, it would read as all newly put in.)
+        // During loading the game can still fill in item data. A slot that has
+        // already moved into the player's pockets is a real take, even on a fast
+        // open/shift-click/close before the settling timer expires.
         if (_settling.ContainsKey(key))
         {
-            Settle(key, open);
-            return;
+            if (!cooked && !baseline.Any(p => !now.Occupied(p.Key) && p.Value.Slot.Exists
+                && Instance.Of(p.Value.Slot.Get("owner")).Equals(Inventory.Owner)))
+            {
+                Settle(key, open, now);
+                return;
+            }
+            _settling.Remove(key);
         }
-        // (The window's cells read as their items stand in them - a thing of more cells than one quick-shifted
-        // between here and the pockets is said cell by cell by its anchor alone, and a covered cell of it can
-        // be left reading as a thing that's gone (unusable, though nothing shows there) or empty under a thing
-        // still standing: put right before the look that says what changed, so neither stands.)
-        RepairCells(key, open);
-        var baseline = Base(key);
-        var now = WindowItems(open);
+        int? tab = StashTabOf(key);
         // (A tab's window reading empty all at once, with nothing it held gone to our pockets, is the window being
         // taken apart, not a taking: said, it would empty the tab.)
-        if (StashTabOf(key) != null && now.Count == 0 && baseline.Count > 1 && !open.Items().Any(i => i.Slot.Exists)
+        if (tab != null && now.LiveCount == 0 && baseline.Count > 1
             && !baseline.Values.Any(b => b.Slot.Exists && Instance.Of(b.Slot.Get("owner")).Equals(Inventory.Owner)))
         {
             _context.Log($"Containers here: {key} - window read empty ({baseline.Count} item(s) before), not said");
             return;
         }
-        var ops = new JsonArray();
-        var taken = new List<(int Cell, Take Take)>();
-        foreach (var (cell, json, slot) in now)
+        bool authoritative = tab != null || IsFireKey(key);
+        if (authoritative && _session.Slot == 0)
         {
-            baseline.TryGetValue(cell, out var was);
-            if (was.Json == json)
-            {
-                baseline[cell] = (json, slot);          // (the same item: its slot noted, for a race to be settled by)
-                continue;
-            }
-            if (was.Json != null)
-            {
-                // (What the cell holds changed - the same item grown by a like one put onto it, a look gone by, or
-                // another in its place. It is said as any change is: what it held, then what it holds. An item whose
-                // telling fails this pass isn't among the cells at all, so a standing one is never mistaken for one.)
-                ops.Add(new JsonObject { ["c"] = cell, ["w"] = JsonNode.Parse(was.Json) });
-                var left = new Take(was.Slot, was.Json, NameOf(was.Json), Environment.TickCount64);
-                Takes(key)[cell] = left;
-                taken.Add((cell, left));
-            }
-            baseline[cell] = (json, slot);
-            ops.Add(new JsonObject { ["c"] = cell, ["j"] = JsonNode.Parse(json) });
-            if (_takes.TryGetValue(key, out var takes))
-                takes.Remove(cell);                     // (something is in the cell again: our taking from it is over)
-            Writers(key)[cell] = _session.Slot;
-        }
-        foreach (var (cell, was) in baseline.ToList())
-        {
-            if (now.Any(n => n.Cell == cell))
-                continue;
-            if (SlotAt(open, cell) is not null)
-                continue;                               // (something still stands in the cell - its telling just failed this pass: the next says)
-            baseline.Remove(cell);
-            ops.Add(new JsonObject { ["c"] = cell, ["w"] = JsonNode.Parse(was.Json) });
-            Writers(key).Remove(cell);
-            var gone = new Take(was.Slot, was.Json, NameOf(was.Json), Environment.TickCount64);
-            Takes(key)[cell] = gone;
-            taken.Add((cell, gone));
-        }
-        if (ops.Count == 0)
+            // Do not advertise partial contents as a deletion. The host only needs
+            // a change flag, not a list of operations or rollback handles.
+            if (!now.Complete || (!refresh && now.Matches(baseline)))
+                return;
+            now.Reset(baseline);
+            if (tab is int n)
+                SayTab(n, now.ToJson());
+            else
+                SayFire(key, FireWord(open.Container, open, now));
             return;
-        if (IsFireKey(key) || StashTabOf(key) is not null)
+        }
+        var changes = now.Update(baseline);
+        if (changes == null)
+            return;
+        long at = Environment.TickCount64;
+        if (authoritative)
         {
-            // The host's word is the whole (the fire's, the tab's): its own changes it says whole - a fire the moment
-            // it changed, so everyone's window and pot stand as it has them - and a client says only what it
-            // changed, to the host alone, which merges it and says the whole after.
-            if (_session.Slot == 0)
+            long seq = _transfers.Record(key, tab != null, cooked, at, changes);
+            Send(ChestKind.Window, key, now.Operations(changes, seq), 0);
+            return;
+        }
+        var writers = Writers(key);
+        foreach (var change in changes)
+        {
+            if (change.After == null && change.Before is string was)
             {
-                if (IsFireKey(key))
-                    SayFire(key, FireWord(open.Container, open));
-                else
-                    SayTab(StashTabOf(key)!.Value, WindowJson(open));
+                writers.Remove(change.Cell);
+                Takes(key)[change.Cell] = new Take(change.Slot, was, NameOf(was), at);
             }
             else
             {
-                long seq = ++_seq;
-                ops.Add(new JsonObject { ["seq"] = seq });
-                _unanswered[key] = (seq, Environment.TickCount64);
-                foreach (var (cell, take) in taken)
-                    _asked[(seq, cell)] = take;
-                Send(ChestKind.Window, key, ops.ToJsonString(), 0);
+                if (_takes.TryGetValue(key, out var takes))
+                    takes.Remove(change.Cell);
+                writers[change.Cell] = _session.Slot;
             }
         }
-        else
-            Send(ChestKind.Window, key, ops.ToJsonString());
+        Send(ChestKind.Window, key, now.Operations(changes, null));
     }
 
     // A client's tab just loaded: its start is noted afresh till every item in it can be read and two looks running
     // read alike; then the host's word that came meanwhile is taken.
-    private void Settle(string key, OpenContainer open)
+    private void Settle(string key, OpenContainer open, Snapshot now)
     {
         var wait = _settling[key];
-        var items = WindowItems(open);
-        string read = string.Join("\n", items.Select(i => i.Json).OrderBy(j => j, StringComparer.Ordinal));
         var baseline = Base(key);
-        baseline.Clear();
-        foreach (var (cell, json, slot) in items)
-            baseline[cell] = (json, slot);
-        _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         long age = Environment.TickCount64 - wait.Since;
-        bool still = age >= SettleMs && read == wait.Read && items.Count == open.Items().Count(i => i.Slot.Exists);
+        bool still = age >= SettleMs && now.Matches(baseline);
+        now.Reset(baseline);
         if (!still && age < SettleLimitMs)
-        {
-            _settling[key] = (wait.Since, read, wait.Word);
             return;
-        }
+        _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
         _settling.Remove(key);
         if (wait.Word != null)
-            TakeStashFromHost(key, wait.Word, 0);
+            TakeStashFromHost(key, wait.Word, open, now);
     }
 
     // A tab of the storage, whole, from the host to everyone.
-    private void SayTab(int n, string word)
+    private void SayTab(int n, string word, bool force = true)
     {
-        string key = StashKey(n);
-        long stamp = NewStamp();
-        _held[key] = Math.Max(Held(key), stamp);
-        _owed[key] = (word, stamp);
-        Send(ChestKind.Closed, key, word, Session.Everyone, stamp);
+        if (_storage.Broadcast(n, word, force) is { } data)
+            _session.Send(new ChestPacket(StoragePlace, StashKey(n), ChestKind.Closed, NewStamp(), data));
     }
 
     // A fire, whole, from the host to everyone - as the host has it: its cooking window's items while one is open
@@ -1483,89 +1446,57 @@ public sealed class ChestSync
 
     // A fire's word: its pot's contents (its cooking window's while one is open here, else its loot_list), its look
     // (which of its sprites: 0 with the pot) and whether it's lit. The same shape ContentsOf gives a shut fire.
-    private static string FireWord(Instance fire, OpenContainer? open)
+    private static string FireWord(Instance fire, OpenContainer? open, Snapshot? captured = null)
     {
-        var items = new JsonArray();
-        if (open is { } window)
-        {
-            foreach (var (_, json, _) in WindowItems(window))
-                items.Add(JsonNode.Parse(json));
-        }
-        else if (Containers.ContentsJson(fire) is { } saved && JsonNode.Parse(saved) is JsonArray pot)
-        {
-            foreach (JsonNode? entry in pot)
-                items.Add(entry?.DeepClone());
-        }
-        return new JsonObject
-        {
-            ["items"] = items,
-            ["look"] = PotLook(fire),
-            ["lit"] = fire.Get("image_speed").AsReal != 0,
-        }.ToJsonString();
+        string items = open is { } window ? (captured ?? Capture(window)).ToJson() : Containers.ContentsJson(fire) ?? "[]";
+        string lit = fire.Get("image_speed").AsReal != 0 ? "true" : "false";
+        return FormattableString.Invariant($"{{\"items\":{items},\"look\":{PotLook(fire)},\"lit\":{lit}}}");
     }
 
     // A fire's pot (its loot_list), the list itself - what the host holds when no window of the fire is open.
     private static DsList? FireList(Instance fire)
         => DsList.From(fire.Get("loot_list")) is { Exists: true } pot ? pot : null;
 
-    // Whether a cell's item is what our cook lately made there - and done with, once matched: one refused put is
-    // one cook's making let go.
-    private bool CookMade(string key, int cell, string? json)
+    // Storage and cooking use the same commit path. The live window takes precedence
+    // over its backing list. A cook must succeed as a whole; stash cells settle independently.
+    private void MergeHostOps(string key, int? tab, string json, RemotePlayer from)
     {
-        if (!_cookMade.TryGetValue(key, out var made))
-            return false;
-        long now = Environment.TickCount64;
-        made.RemoveAll(m => now - m.At >= RaceMs);
-        if (JsonNode.Parse(json ?? "null") is not JsonArray mine)
-            return false;
-        for (int i = 0; i < made.Count; i++)
-        {
-            if (made[i].Cell != cell || JsonNode.Parse(made[i].Json) is not JsonArray there || !SameItem(mine, there))
-                continue;
-            made.RemoveAt(i);
-            return true;
-        }
-        return false;
-    }
-
-    // A client's changes of a fire's cooking window, merged by the host: into its window of the fire where one is open,
-    // else into the fire's pot (its loot_list). The sender is answered first and the fire said whole after, so what it
-    // takes next already knows of them. A client's word of the fire whole is no say over the host's version - only
-    // these changes, cell by cell, and only as far as each agrees with what the host holds (a taking of a thing
-    // already gone is refused, a put with no room comes back).
-    private void MergeFireOps(string key, string json, RemotePlayer from)
-    {
-        if (_place == null || JsonNode.Parse(json) is not JsonArray ops)
+        bool cooking = tab == null;
+        if ((cooking ? _place == null : !StorageShared) || JsonNode.Parse(json) is not JsonArray ops)
             return;
-        Instance fire = FireAt(key);
-        if (fire.IsNone)
+        Instance fire = cooking ? FireAt(key) : default;
+        if (cooking && fire.IsNone)
             return;
         OpenContainer open = WindowOf(key);
+        DsList? list = null;
         var entries = new List<JsonArray>();
         var slots = new Dictionary<JsonArray, Instance>(ReferenceEqualityComparer.Instance);
+        Snapshot? captured = null;
         if (!open.Window.IsNone)
         {
-            Reconcile(key, open);                       // (our own changes first: they were here before theirs)
-            foreach (var (_, item, slot) in WindowItems(open))
+            captured = Reconcile(key, open);
+            foreach (var (item, slot) in captured.Items.Values)
                 if (JsonNode.Parse(item) is JsonArray mine)
                 {
                     entries.Add(mine);
                     slots[mine] = slot;
                 }
         }
-        else if (FireList(fire) is { } pot)
+        else
         {
-            for (int i = 0; i < pot.Count; i++)
-                if (DsList.From(pot[i]) is { Exists: true } entry && entry.ToJsonNode() is JsonArray mine && mine.Count > 0)
+            list = tab is int n ? StashList(n) : FireList(fire);
+            if (list is not { } saved)
+                return;
+            int count = saved.Count;
+            for (int i = 0; i < count; i++)
+                if (DsList.From(saved[i]) is { Exists: true } entry && entry.ToJsonNode() is { Count: > 0 } mine)
                     entries.Add(mine);
         }
-        else
-            return;
-        StashMerge.Result result = StashMerge.Apply(entries, ops, strict: true);
+        StashMerge.Result result = StashMerge.Apply(entries, ops, strict: cooking);
         // (A taking of theirs that's already gone: none of their batch happened - a cook's batch is one thing, and
         // the dish it made is not put anywhere for the raw thing it did not take. The sender is told, and the fire
         // said whole after: its window reads as the host has it, the dish gone, the raw thing back where it stood.)
-        if (result.Denied.Count > 0)
+        if (cooking && result.Denied.Count > 0)
         {
             // ("y": the batch was refused whole - a put of it that a cook made is let go, not moved to the pockets,
             // where a put refused for want of room is kept as ever.)
@@ -1582,12 +1513,16 @@ public sealed class ChestSync
             if (ops.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is { } refusedSeq)
                 refused.Add(new JsonObject { ["seq"] = refusedSeq.DeepClone() });
             Send(ChestKind.Window, key, refused.ToJsonString(), from.Slot);
-            SayFire(key, FireWord(fire, open.Window.IsNone ? null : open));
+            SayFire(key, FireWord(fire, open.Window.IsNone ? null : open, captured));
             _context.Log($"Containers here: {key} - {from.Name}'s changes refused whole ({result.Denied.Count} taking(s) already gone)");
             return;
         }
         var answer = new JsonArray();
-        if (!open.Window.IsNone)
+        foreach (var (cell, item) in result.Denied)
+            answer.Add(new JsonObject { ["c"] = cell, ["x"] = item.DeepClone() });
+        bool changed = !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance);
+        Snapshot? committed = captured;
+        if (changed && !open.Window.IsNone)
         {
             var kept = new HashSet<JsonArray>(result.Entries, ReferenceEqualityComparer.Instance);
             var baseline = Base(key);
@@ -1604,39 +1539,44 @@ public sealed class ChestSync
                     continue;
                 // (Moved from the cell they named: the game's own loader finds it room.)
                 int asked = result.Moved.TryGetValue(item, out int theirs) ? theirs : ItemCell(item) ?? -1;
-                var before = open.Items().Select(i => i.Slot).ToHashSet();
                 if (!LoadItem(open, item.ToJsonString(), result.Moved.ContainsKey(item) ? -1 : asked))
-                {
                     answer.Add(new JsonObject { ["c"] = asked, ["r"] = item.DeepClone() });
-                    continue;
-                }
-                foreach (var (cell, read, slot) in WindowItems(open))
-                    if (!before.Contains(slot))
-                        baseline[cell] = (read, slot);
             }
-            RepairCells(key, open);
+            // The game can move or discard a loaded slot. Read back once per batch,
+            // using the same result for the new baseline and the authoritative packet.
+            var live = open.Items();
+            RepairCells(key, open, live);
+            committed = Capture(open, live);
+            foreach (var (cell, item) in committed.Items)
+                baseline[cell] = item;
         }
-        else if (FireList(fire) is { } pot && !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance))
+        else if (changed && list is { } target)
         {
-            var merged = new JsonArray();
-            foreach (var entry in result.Entries)
-                merged.Add(entry.DeepClone());
-            if (DsList.FromJson(merged.ToJsonString()) is not { } given)
+            if (DsList.FromJson(JsonSerializer.Serialize(result.Entries)) is not { } given)
                 return;
             try
             {
-                pot.AssignFrom(given);
+                target.AssignFrom(given);
             }
             finally { given.Destroy(); }
-            _context.Log($"{key} pot rewritten, meant: {Describe(merged.ToJsonString())}; reads: {Describe(ContentsOf(fire) ?? "null")}");
         }
         foreach (var (item, cell) in result.NoRoom)
             answer.Add(new JsonObject { ["c"] = cell, ["r"] = item.DeepClone() });
         if (ops.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is { } seq)
             answer.Add(new JsonObject { ["seq"] = seq.DeepClone() });
+        // ReliableOrdered: the sender must release its pending sequence before it
+        // sees the snapshot, even if the host rejected every operation.
         Send(ChestKind.Window, key, answer.ToJsonString(), from.Slot);
-        SayFire(key, FireWord(fire, open.Window.IsNone ? null : open));
-        _context.Log($"Containers here: {key} - {from.Name}'s changes merged");
+        if (committed is { Complete: false })
+            return; // The next completed read will include the newly readable slots.
+        if (tab is int number)
+        {
+            if ((committed?.ToJson() ?? TabJson(list)) is { } word)
+                SayTab(number, word);
+        }
+        else
+            SayFire(key, FireWord(fire, open.Window.IsNone ? null : open, committed));
+        _context.Log($"Containers here: {key} - {from.Name}'s changes merged ({result.Denied.Count} taking(s) refused)");
     }
 
     // A fire's word from the host taken here: a window of it open is made to stand as the word has it, cell for cell
@@ -1671,8 +1611,8 @@ public sealed class ChestSync
         if (lightOnly)
             return;                                 // (the host never says a fire half)
         string items = word["items"]!.ToJsonString();
-        if (WindowOf(key) is { Window.IsNone: false })
-            TakeStashFromHost(key, items, from.Slot);
+        if (WindowOf(key) is { Window.IsNone: false } open)
+            TakeStashFromHost(key, items, open);
         else if (FireAt(key) is { IsNone: false } fire)
             ApplyFire(fire, json);
         else
@@ -1690,16 +1630,10 @@ public sealed class ChestSync
 
     // Whether the host has yet to answer a change of ours to this tab: its word till then was made without it.
     private bool Unanswered(string key)
-        => _unanswered.TryGetValue(key, out var sent) && Environment.TickCount64 - sent.At < AckMs;
+        => _transfers.Waiting(key, Environment.TickCount64);
 
     // Our open window's contents, as saved items - to a game just opening it, to make its window the same.
-    private static string WindowJson(OpenContainer open)
-    {
-        var items = new JsonArray();
-        foreach (var (_, json, _) in WindowItems(open))
-            items.Add(JsonNode.Parse(json));
-        return items.ToJsonString();
-    }
+    private static string WindowJson(OpenContainer open) => Capture(open).ToJson();
 
     // ---- what the others' windows did ----
 
@@ -1722,7 +1656,7 @@ public sealed class ChestSync
         if (JsonNode.Parse(json) is not JsonArray ops)
             return;
         // (A fire's contents are the host's word: a client's changes of them go to the host alone, merged there
-        // (MergeFireOps) - never straight into another game's window.)
+        // (MergeHostOps) - never straight into another game's window.)
         if (IsFireKey(key))
         {
             _context.Log($"Containers here: {key} - {from.Name}'s {ops.Count} change(s) of a fire's came to a window, dropped");
@@ -1737,6 +1671,17 @@ public sealed class ChestSync
         }
         var baseline = Base(key);
         var writers = Writers(key);
+        // The peer may have taken an item in the few frames since our last scan.
+        // Record a local take already in our pockets before resolving that race.
+        foreach (JsonObject op in ops.OfType<JsonObject>())
+        {
+            if (op["w"] != null && op["c"]?.GetValue<int>() is int cell && baseline.TryGetValue(cell, out var old)
+                && old.Slot.Exists && Instance.Of(old.Slot.Get("owner")).Equals(Inventory.Owner))
+            {
+                Reconcile(key, open);
+                break;
+            }
+        }
         // (Takings before puts, as StashMerge.Apply settles a batch: a batch that takes a thing out and puts a
         // multi-cell thing in over its cells - two quick shift-clicks of ours, said in one look - applied put
         // first would lay the new thing over the old one's covered cells (the game's attach only marks cells
@@ -1752,7 +1697,7 @@ public sealed class ChestSync
             {
                 string? was = op["w"]?.ToJsonString();
                 if (was != null && _takes.TryGetValue(key, out var mine) && mine.TryGetValue(cell, out Take race)
-                    && Environment.TickCount64 - race.At < RaceMs && race.Json == was)
+                    && Environment.TickCount64 - race.At < RaceMs && SameItemForm(race.Json, was))
                 {
                     mine.Remove(cell);
                     if (_session.Slot > from.Slot)
@@ -1934,7 +1879,7 @@ public sealed class ChestSync
     // The cook at a fire's cooking window done (its user event 4): what it took and made is said at once, not at the
     // next look at the window - the host merges it and says the fire whole the sooner, and the sooner the word is
     // out, the smaller the breath another cook of the same thing can be made in against a stale window.
-    private void CookDone(Instance menu)
+    private void SyncCook(Instance menu, bool cooked)
     {
         try
         {
@@ -1943,16 +1888,7 @@ public sealed class ChestSync
                 return;
             string key = KeyOf(fire);
             _fireKeys.Add(key);
-            var open = new OpenContainer(menu);
-            var before = WindowItems(open).ToDictionary(i => i.Cell, i => i.Json);
-            Reconcile(key, open);
-            // (What the cook made, cell by cell, kept a moment: a refused put of one is let go, not pocketed.)
-            long at = Environment.TickCount64;
-            var made = _cookMade.TryGetValue(key, out var list) ? list : _cookMade[key] = new List<(int, string, long)>();
-            made.RemoveAll(m => at - m.At >= RaceMs);
-            foreach (var (cell, json, _) in WindowItems(open))
-                if (!before.TryGetValue(cell, out string? was) || was != json)
-                    made.Add((cell, json, at));
+            Reconcile(key, new OpenContainer(menu), cooked);
         }
         catch (Exception e)
         {
@@ -1985,7 +1921,7 @@ public sealed class ChestSync
         _context.Log($"Containers here: {key} - taking {who}'s window ({items.Count} item(s))");
         var baseline = Base(key);
         var writers = Writers(key);
-        var now = WindowItems(open);
+        var now = Capture(open);
         var wanted = new Dictionary<int, string>();
         foreach (JsonNode? entry in items)
             if (entry is JsonArray item && ItemCell(item) is int cell)
@@ -1999,7 +1935,7 @@ public sealed class ChestSync
         {
             if (_takes.TryGetValue(key, out var takes) && takes.TryGetValue(cell, out Take ours) && ours.Json == item)
                 continue;
-            (int Cell, string Json, Instance Slot) mine = now.FirstOrDefault(n => n.Cell == cell);
+            now.Items.TryGetValue(cell, out var mine);
             if (mine.Json == item)
             {
                 keep.Add(cell);
@@ -2017,12 +1953,12 @@ public sealed class ChestSync
                 load[cell] = item;
                 if (mine.Json != null)
                     _context.Log($"Containers here: {key} cell {cell}: {NameOf(item)} here reads otherwise than {who} says - theirs will be made, ours makes way (ours {mine.Json.Length} chars, theirs {item.Length})");
-                else if (SlotAt(open, cell) is null)
+                else if (!now.Occupied(cell))
                     _context.Log($"Containers here: {key} cell {cell}: empty here, {NameOf(item)} will be made as {who} has it");
             }
         }
         int made = 0, gone = 0;
-        foreach (var (cell, _, slot) in now)
+        foreach (var (cell, (_, slot)) in now.Items)
         {
             if (keep.Contains(cell) || load.ContainsKey(cell) || !baseline.ContainsKey(cell))
                 continue;
@@ -2052,8 +1988,7 @@ public sealed class ChestSync
                 // second of everything. A put of ours reads otherwise than the rolled word - we changed the cell
                 // by hand - save one put back where the rolled one stood: and that one, lost to theirs' word, loses
                 // nothing - the same thing stands.)
-                var mineNow = now.FirstOrDefault(n => n.Cell == cell);
-                phantom = mineNow.Json != null
+                phantom = now.Items.TryGetValue(cell, out var mineNow)
                     && _rolled.TryGetValue(key, out var rolled) && rolled.TryGetValue(cell, out string? was)
                     && was != null && SameItemForm(was, mineNow.Json);
                 if (phantom)
@@ -2111,21 +2046,17 @@ public sealed class ChestSync
     // So a thing the host moved stands where the host moved it, and never beside where it lay: no second of
     // anything, however stale our list was that the window rolled from. What we put in a cell ourselves a moment
     // ago is ours still till the host's word knows of it (it's on its way as our put).
-    private void TakeStashFromHost(string key, string json, int fromSlot)
+    private void TakeStashFromHost(string key, string json, OpenContainer open, Snapshot? captured = null)
     {
-        if (JsonNode.Parse(json) is not JsonArray items)
-            return;
-        OpenContainer open = WindowOf(key);
-        if (open.Window.IsNone)
-            return;
-        // (What we changed and haven't said is said first: then this word is older than it, and waits.)
-        Reconcile(key, open);
         if (_settling.TryGetValue(key, out var wait))
         {
-            _settling[key] = (wait.Since, wait.Read, json);
+            _settling[key] = (wait.Since, json);
             return;
         }
-        if (Unanswered(key))
+        // Flush local changes first. Until the last acknowledgement the host snapshot
+        // can still predate those changes. Avoid parsing a snapshot we cannot apply.
+        var now = captured ?? Reconcile(key, open);
+        if (Unanswered(key) || JsonNode.Parse(json) is not JsonArray items)
             return;
         var baseline = Base(key);
         var writers = Writers(key);
@@ -2147,39 +2078,44 @@ public sealed class ChestSync
                     free.Add(item);
             }
         // Our cells against the word's: kept where the word has the same thing there, gone where it doesn't.
-        foreach (var (cell, js, slot) in WindowItems(open))
+        foreach (var (cell, (js, slot)) in now.Items)
         {
             JsonArray? ofOurs = JsonNode.Parse(js) as JsonArray;
-            if (ofOurs is { Count: > 0 }
-                && byCell.TryGetValue(cell, out JsonArray? word) && SameItem(ofOurs, word))
+            if (ofOurs is { Count: > 0 } && byCell.TryGetValue(cell, out JsonArray? word) && SameItem(ofOurs, word))
             {
                 baseline[cell] = (js, slot);    // (as the host has it already - and as it reads here, not as told)
+                byCell.Remove(cell);
                 continue;
             }
             ItemDestroy(slot);
             baseline.Remove(cell);
             writers.Remove(cell);
             Rolled(key).Remove(cell);
-            _context.Log($"Containers here: {key} cell {cell}: {NameOf(ofOurs)} gone - the host's word of the tab has the cell otherwise");
+            _context.Log($"Containers here: {key} cell {cell}: {(ofOurs == null ? "?" : NameOf(ofOurs))} gone - the host's word of the tab has the cell otherwise");
         }
         // The word's cells we stand empty in: made where the word says.
         foreach (var (cell, word) in byCell)
         {
             if (SlotAt(open, cell) is not null)
                 continue;                   // (ours stands there yet - a put of ours, or made just now)
-            MakeItem(open, key, word, cell, fromSlot, "the host's word");
+            MakeItem(open, key, word, cell, 0, "the host's word");
         }
         // The word's cells without a place of their own: made where the window has room, if we lack the thing -
         // in the window, or in our pockets (one we took stands there while the word still says the tab: a second
         // of it in the window would be ours alone, never the host's - a phantom till the world is reloaded).
-        foreach (JsonArray word in free)
+        if (free.Count > 0)
         {
-            if (WindowItems(open).Any(w => JsonNode.Parse(w.Json) is JsonArray mine && mine.Count > 0 && SameItem(mine, word)))
-                continue;
-            if (Inventory.Items().Any(i => SlotJson(i.Slot) is { } held && JsonNode.Parse(held) is JsonArray mine
-                && mine.Count > 0 && SameItem(mine, word)))
-                continue;
-            MakeItem(open, key, word, FirstEmptyCell(open), fromSlot, "the host's word");
+            var present = Capture(open).Items.Values.Select(i => JsonNode.Parse(i.Json)).OfType<JsonArray>().ToList();
+            List<JsonArray>? pockets = null;
+            foreach (JsonArray word in free)
+            {
+                if (present.Any(mine => SameItem(mine, word)))
+                    continue;
+                pockets ??= Inventory.Items().Select(i => SlotJson(i.Slot)).OfType<string>()
+                    .Select(s => JsonNode.Parse(s)).OfType<JsonArray>().ToList();
+                if (!pockets.Any(mine => SameItem(mine, word)) && MakeItem(open, key, word, FirstEmptyCell(open), 0, "the host's word"))
+                    present.Add(word);
+            }
         }
         // Our list of the tab made the host's word's, now, not at our window's next save: our snapshot of the tab
         // is never staler than the host's last word - whatever is answered or asked out of it says what the host
@@ -2189,7 +2125,6 @@ public sealed class ChestSync
             try
             {
                 list.AssignFrom(given);
-                _tabLast[n - 1] = TabJson(list) ?? json;
             }
             finally { given.Destroy(); }
         }
@@ -2207,95 +2142,6 @@ public sealed class ChestSync
         RepairCells(key, open);
     }
 
-    // A client's changes of a tab, merged by the host: into its window of the tab where one is open, else into its
-    // list. The sender is answered first and the tab said whole after, so what it takes next already knows of them.
-    private void ApplyStashOps(string key, int n, string json, RemotePlayer from)
-    {
-        if (!StorageShared || JsonNode.Parse(json) is not JsonArray ops)
-            return;
-        OpenContainer open = WindowOf(key);
-        DsList? list = StashList(n);
-        var entries = new List<JsonArray>();
-        var slots = new Dictionary<JsonArray, Instance>(ReferenceEqualityComparer.Instance);
-        if (!open.Window.IsNone)
-        {
-            Reconcile(key, open);                       // (our own changes first: they were here before theirs)
-            foreach (var (_, item, slot) in WindowItems(open))
-                if (JsonNode.Parse(item) is JsonArray mine)
-                {
-                    entries.Add(mine);
-                    slots[mine] = slot;
-                }
-        }
-        else if (list is { } tab)
-        {
-            for (int i = 0; i < tab.Count; i++)
-                if (DsList.From(tab[i]) is { Exists: true } entry && entry.ToJsonNode() is JsonArray mine && mine.Count > 0)
-                    entries.Add(mine);
-        }
-        else
-            return;
-        StashMerge.Result result = StashMerge.Apply(entries, ops);
-        var answer = new JsonArray();
-        foreach (var (cell, item) in result.Denied)
-            answer.Add(new JsonObject { ["c"] = cell, ["x"] = item.DeepClone() });
-        if (!open.Window.IsNone)
-        {
-            var kept = new HashSet<JsonArray>(result.Entries, ReferenceEqualityComparer.Instance);
-            var baseline = Base(key);
-            foreach (var (item, slot) in slots)
-                if (!kept.Contains(item))
-                {
-                    if (CellKey(slot) is int cell)
-                        baseline.Remove(cell);
-                    ItemDestroy(slot);
-                }
-            foreach (JsonArray item in result.Entries)
-            {
-                if (slots.ContainsKey(item))
-                    continue;
-                // (Moved from the cell they named: the game's own loader finds it room.)
-                int asked = result.Moved.TryGetValue(item, out int theirs) ? theirs : ItemCell(item) ?? -1;
-                var before = open.Items().Select(i => i.Slot).ToHashSet();
-                if (!LoadItem(open, item.ToJsonString(), result.Moved.ContainsKey(item) ? -1 : asked))
-                {
-                    answer.Add(new JsonObject { ["c"] = asked, ["r"] = item.DeepClone() });
-                    continue;
-                }
-                foreach (var (cell, read, slot) in WindowItems(open))
-                    if (!before.Contains(slot))
-                        baseline[cell] = (read, slot);
-            }
-            RepairCells(key, open);
-        }
-        else if (list is { } tab && !result.Entries.SequenceEqual(entries, ReferenceEqualityComparer.Instance))
-        {
-            var merged = new JsonArray();
-            foreach (var entry in result.Entries)
-                merged.Add(entry.DeepClone());
-            if (DsList.FromJson(merged.ToJsonString()) is not { } given)
-                return;
-            try
-            {
-                tab.AssignFrom(given);
-            }
-            finally { given.Destroy(); }
-            _context.Log($"{key} list rewritten, meant: {Describe(merged.ToJsonString())}; reads: {Describe(TabJson(tab) ?? "null")}");
-        }
-        foreach (var (item, cell) in result.NoRoom)
-            answer.Add(new JsonObject { ["c"] = cell, ["r"] = item.DeepClone() });
-        if (ops.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is { } seq)
-            answer.Add(new JsonObject { ["seq"] = seq.DeepClone() });
-        Send(ChestKind.Window, key, answer.ToJsonString(), from.Slot);
-        if ((open.Window.IsNone ? TabJson(list) : WindowJson(open)) is { } word)
-        {
-            if (open.Window.IsNone)
-                _tabLast[n - 1] = word;
-            SayTab(n, word);
-        }
-        _context.Log($"Containers here: {key} - {from.Name}'s changes merged ({result.Denied.Count} taking(s) refused)");
-    }
-
     // The host's answer to changes of ours: a taking of a thing already gone is taken back off our player; a put it
     // had no room for comes back to us; and the tab's next word may be taken.
     private void StashAnswered(string key, string json)
@@ -2304,30 +2150,36 @@ public sealed class ChestSync
             || answer.OfType<JsonObject>().Select(o => o["seq"]).FirstOrDefault(s => s != null) is not { } node)
             return;
         long seq = node.GetValue<long>();
+        if (!_transfers.Answer(key, seq, out var batch) || answer.Count == 1)
+            return;
         OpenContainer open = WindowOf(key);
         bool refusedWhole = answer.OfType<JsonObject>().Any(o => o["y"] is not null);
         foreach (JsonObject op in answer.OfType<JsonObject>())
         {
             int cell = op["c"]?.GetValue<int>() ?? -1;
-            if (op["x"] is JsonArray && _asked.TryGetValue((seq, cell), out Take take))
+            if (!batch.Cells.TryGetValue(cell, out var change))
+                continue;
+            if (op["x"] is JsonArray && change.Before is string was)
             {
+                string name = NameOf(was);
+                Instance slot = change.Slot;
                 // (Only the very slot we took, still in our pockets - never another found by its name.)
-                if (take.Slot.Exists && Instance.Of(take.Slot.Get("owner")).Equals(Inventory.Owner))
+                if (slot.Exists && Instance.Of(slot.Get("owner")).Equals(Inventory.Owner))
                 {
-                    ItemDestroy(take.Slot);
-                    _context.Log($"{take.Name} was already gone from {key} - yours is taken off you");
+                    ItemDestroy(slot);
+                    _context.Log($"{name} was already gone from {key} - yours is taken off you");
                 }
-                else if (take.Slot.Exists && Instances.All(GameObjectId.o_trade_inventory)
-                    .Any(trader => trader.Equals(Instance.Of(take.Slot.Get("owner")))))
+                else if (slot.Exists && Instances.All(GameObjectId.o_trade_inventory)
+                    .Any(trader => trader.Equals(Instance.Of(slot.Get("owner")))))
                 {
                     // (Sold before the host's answer: the trader is not left a second of it. What was paid stays.)
-                    ItemDestroy(take.Slot);
-                    _context.Log($"{take.Name} was already gone from {key} - taken back from the trader; its price was paid");
+                    ItemDestroy(slot);
+                    _context.Log($"{name} was already gone from {key} - taken back from the trader; its price was paid");
                 }
                 else
-                    _context.Log($"{take.Name} was already gone from {key} - ours has moved on, left alone");
+                    _context.Log($"{name} was already gone from {key} - ours has moved on, left alone");
             }
-            else if (op["r"] is JsonArray refused && !open.Window.IsNone && SlotAt(open, cell) is { } standing
+            else if (change.After != null && op["r"] is JsonArray refused && !open.Window.IsNone && SlotAt(open, cell) is { } standing
                 && JsonNode.Parse(SlotJson(standing.Slot) ?? "null") is JsonArray mine && SameItem(mine, refused))
             {
                 Base(key).Remove(cell);
@@ -2335,7 +2187,7 @@ public sealed class ChestSync
                 // as the host heard it, and the host's word has the fire as it stands; moved to our pockets it would
                 // be a second of what another game's cook already made. Any other refused put comes back to us -
                 // one refused for want of room as much a cook's dish as any, kept.)
-                if (refusedWhole && IsFireKey(key) && CookMade(key, cell, SlotJson(standing.Slot)))
+                if (refusedWhole && batch.Cooked)
                 {
                     ItemDestroy(standing.Slot);
                     _context.Log($"Containers here: {standing.Name} was our cook's making, refused by {key} - let go");
@@ -2353,10 +2205,6 @@ public sealed class ChestSync
                 }
             }
         }
-        foreach (var asked in _asked.Keys.Where(k => k.Seq == seq).ToArray())
-            _asked.Remove(asked);
-        if (_unanswered.TryGetValue(key, out var last) && last.Seq <= seq)
-            _unanswered.Remove(key);
     }
 
     // Makes a word's item in an open window, where the word says (or where there's room): the game's own loading of
@@ -2388,8 +2236,7 @@ public sealed class ChestSync
     // Two tellings of one thing: its name, its charge, its stack - never how it's told (the game's save of a tab
     // keeps an item's look out of its data where our telling of a window's slot carries it, so the same item never
     // reads alike across the two forms).
-    private static bool SameItem(JsonArray a, JsonArray b)
-        => NameOf(a) == NameOf(b) && ChargeOf(a) == ChargeOf(b) && StackOf(a) == StackOf(b);
+    private static bool SameItem(JsonArray a, JsonArray b) => SavedItem.Same(a, b);
 
     // Two tellings of one item in the two forms (see SameItem), with the same data aside from the look in
     // the data (i_index) and the name every save leaves out (Name), told or not told. The
@@ -2482,6 +2329,16 @@ public sealed class ChestSync
     private void AnswerWindow(RemotePlayer to, string key)
     {
         OpenContainer open = WindowOf(key);
+        if (StashTabOf(key) is int tab)
+        {
+            if (_session.Slot != 0)
+                return;
+            string? word = open.Window.IsNone ? TabJson(StashList(tab))
+                : Capture(open) is { Complete: true } live ? live.ToJson() : null;
+            if (word != null)
+                _session.Send(new ChestPacket(StoragePlace, key, ChestKind.WindowState, 0, _storage.Reply(tab, word)), to.Slot);
+            return;
+        }
         // (A fire's word is the host's alone: whoever asks of one, the host answers with the fire whole - its
         // window's items while one is open there, else its pot, with its look and light.)
         if (IsFireKey(key))
@@ -2502,15 +2359,9 @@ public sealed class ChestSync
         {
             if (All().FirstOrDefault(c => KeyOf(c) == key) is { IsNone: false } closed)
                 json = ContentsOf(closed);
-            else if (StashTabOf(key) is int n)
-                json = TabJson(StashList(n));
             if (json == null)
                 return;
         }
-        // (A tab of the caravan's storage has its list even with no window of it open here and none closed a moment
-        // ago: the list is what we hold of it, and its word goes for an ask at any time - a client's autosort asks.)
-        else if (StashTabOf(key) is int tab && TabJson(StashList(tab)) is { } held)
-            json = held;
         else
             return;
         Send(ChestKind.WindowState, key, json, to.Slot);
@@ -2546,7 +2397,7 @@ public sealed class ChestSync
     // the others the same breath. A window of ours that stands is saved by none of this: the game's own save of a
     // window (its user event 3) takes the items it saved apart with it - it is the save of a window on its way out -
     // so it is said of a window of the moment only. A standing window keeps the sorted items it was re-laid with:
-    // while it stands it is the tab, its word going to the others as is (StashWatch) and into its list at the upkeep
+    // while it stands it is the tab, its word going to the others as is (Reconcile) and into its list at the upkeep
     // save and the close, as the game's own does. So the tab is ever the sorted one, in every game - the asker's
     // window and any other window of the tab stand as it says, cell for cell, and no window of a stale order is left
     // anywhere, however long a window of ours stays open.
@@ -2603,7 +2454,6 @@ public sealed class ChestSync
                     try
                     {
                         list.AssignFrom(given);
-                        _tabLast[n - 1] = TabJson(list) ?? word;
                         _context.Log($"Containers here: {key} - the window made for the sort took the tab's items with it: put back");
                     }
                     finally { given.Destroy(); }
@@ -2659,7 +2509,8 @@ public sealed class ChestSync
             return null;
         var items = new JsonArray();
         // (Each item is a list of its own, held in the tab's by id - not nested: read one by one.)
-        for (int i = 0; i < tab.Count; i++)
+        int count = tab.Count;
+        for (int i = 0; i < count; i++)
             items.Add(DsList.From(tab[i]) is { Exists: true } item ? item.ToJsonNode() : null);
         return items.ToJsonString();
     }
@@ -2700,17 +2551,19 @@ public sealed class ChestSync
             || StashTabOn(window) is not (int n and > 0))
             return;
         string key = StashKey(n);
-        if (!_stashPending.TryGetValue(key, out string? kept))
+        if (_storage.Pending(n) is not { } data || StashList(n) is not { } list)
             return;
-        _stashPending.Remove(key);
-        if (StashList(n) is not { } list || DsList.FromJson(kept) is not { } given)
-        {
-            _context.Log($"{key} - the word kept for it could not be made, given up on");
-            return;
-        }
         try
         {
-            list.AssignFrom(given);
+            string json = JoinCompression.Decompress(data);
+            if (DsList.FromJson(json) is not { } given)
+                return;
+            try
+            {
+                list.AssignFrom(given);
+                _storage.Applied(n);
+            }
+            finally { given.Destroy(); }
         }
         catch (Exception e)
         {
@@ -2718,16 +2571,9 @@ public sealed class ChestSync
             // tab anew every 15 s, and the word is kept again then.)
             _context.Log($"{key} - the word kept for it could not be made ({e.Message}) - the tab opens as it stands");
         }
-        finally { given.Destroy(); }
-        // (As the list reads back, not as it was sent - ReceiveStash's own rule, kept here: a copy that reads
-        // otherwise than its telling would stand as a change of its own and be sent back - the same news for
-        // ever between us.)
-        _tabLast[n - 1] = TabJson(list) ?? kept;
-        _context.Log($"{key} made as the host has it, at its window's opening");
     }
 
-    // A tab of the caravan's storage just loaded (opened, or another come up): those at it are told, its start is
-    // noted, and those with it open are asked what's in theirs (what they did since their last save never reached us).
+    // Record a newly loaded tab. Clients ask the host for the most recent contents.
     private void StashOpened(Instance window)
     {
         if (_applying || !StorageShared || window.IsNone || StashTabOn(window) is not (int n and > 0))
@@ -2742,180 +2588,75 @@ public sealed class ChestSync
         string key = StashKey(n);
         // (Which of the game's windows it is, and whether a trader's is up: the storage as a trade reaches it.)
         _context.Log($"Caravan storage: window {Gm.ObjectGetName(window.Get("object_index").AsInt)}, trading: {Instances.All(GameObjectId.o_trade_inventory).Count > 0}");
-        _context.Log($"{key} loaded: list has {Describe(TabJson(StashList(n)) ?? "null")}, window has {WindowItems(new OpenContainer(window)).Count}");
         SendPlain(ChestKind.Opened, key);
         // (Another tab come up: the tabs left behind are given up - the holding is of the storage, one window of
         // it, whatever tab it's turned to. Said of a first opening too, of tabs never held: it gives up nothing.)
         for (int other = 1; other <= StashTabs.Length; other++)
             if (other != n && _stashHeld.Remove(other))
-                SendPlain(ChestKind.Closed, StashKey(other));
+            {
+                string previous = StashKey(other);
+                _baseline.Remove(previous);
+                _rolled.Remove(previous);
+                _settling.Remove(previous);
+                SendPlain(ChestKind.Closed, previous);
+            }
         _stashHeld.Add(n);
-        _tabLast[n - 1] = TabJson(StashList(n)) ?? _tabLast[n - 1];
-        // (The storage opened on the host: every tab's word said anew, changed lately or no - a snapshot that
-        // missed a saying of ours, away or joining or one lost on the way, is made the host's straight away,
-        // not at the host's next change. The host's list is the tab; here is its word, and none of it waits.)
-        if (_session.Slot == 0)
-            for (int tab = 1; tab <= StashTabs.Length; tab++)
-                if (TabJson(StashList(tab)) is { } word)
-                {
-                    string tabKey = StashKey(tab);
-                    long stamp = NewStamp();
-                    _held[tabKey] = Math.Max(Held(tabKey), stamp);
-                    _owed[tabKey] = (word, stamp);
-                    Send(ChestKind.Closed, tabKey, word, Session.Everyone, stamp);
-                }
         var baseline = Base(key);
-        baseline.Clear();
         _writer.Remove(key);
-        foreach (var (cell, item, slot) in WindowItems(new OpenContainer(window)))
-            baseline[cell] = (item, slot);
+        var initial = Capture(new OpenContainer(window));
+        initial.Reset(baseline);
         // (What the window opened with, as a container's is: another game's word of a cell that reads otherwise
         // than our opening word - the game's save keeps an item's look out of its data, ours carries it - is our
         // phantom to lose, not a put of ours to keep. Without this their word made a second of everything.)
         _rolled[key] = baseline.ToDictionary(p => p.Key, p => p.Value.Json);
-        // The window stands as our list had it - and our list is ours only till the host's word says otherwise:
-        // what we open on is asked of the host (its word is the tab, whatever our list had kept), and the host's
-        // word back is taken over the window, cell for cell. (The host, opening, asks those with it open instead:
-        // what they put in while it had no window of its own is said there, and only added to the host's word.)
+        // A client asks for the latest state in case the tab changed during loading.
         if (_session.Slot != 0)
         {
-            _settling[key] = (Environment.TickCount64, "", null);
+            _settling[key] = (Environment.TickCount64, null);
             _awaiting.Add(key);
             SendPlain(ChestKind.WindowRequest, key, 0);
         }
-        // (The host asks those with a container open what's in theirs - the caravan's storage never: its word is
-        // the host's list, which heard what they did with their windows open, cell by cell, as they said it, and
-        // its window stands on that word. To ask is to hear a window's stale word of the tab again - their word of
-        // it as it stood before the sorts and moves of ours displaced what they saw - and make seconds of it.)
-        else if (StashTabOf(key) is not (int and > 0) && _inUse.TryGetValue(key, out var users) && users.Count > 0)
-        {
-            _awaiting.Add(key);
-            foreach (int slot in users)
-                SendPlain(ChestKind.WindowRequest, key, slot);
-        }
+        else if (TabJson(StashList(n)) is { } word)
+            SayTab(n, word, force: false);
     }
 
-    // A tab of the caravan's storage saved back into its list (the window closed, another tab come up, or the
-    // game's own per-turn save of an open one): what it holds now goes to the others, stamped - and is said again
-    // as players come together.
+    // Save hooks publish changed host lists on close, tab switches and per-turn saves.
     private void StashSaved(Instance window)
     {
         // (_transientStash: the window made for a sort, in its going - its destruction is not a saving, and the
         // emptied word a dying window's save would say is not the tab; the sorted word was said a breath before.)
-        if (_applying || _transientStash || !StorageShared || window.IsNone
-            || StashTabOn(window) is not (int n and > 0) || TabJson(StashList(n)) is not { } json
-            || json == _tabLast[n - 1])
+        if (_applying || _transientStash || _session.Slot != 0 || !StorageShared || window.IsNone
+            || StashTabOn(window) is not (int n and > 0) || TabJson(StashList(n)) is not { } json)
             return;
-        long stamp = NewStamp();
-        string key = StashKey(n);
-        _held[key] = Math.Max(Held(key), stamp);
-        _closedAt[key] = Environment.TickCount64;
-        _tabLast[n - 1] = json;
-        // (A client's word of the tab whole is no say over the host's list: what it did with its window open it
-        // has said cell by cell already, and the host says the tab to everyone - a client's whole word would only
-        // go out and come back dropped.)
-        if (_session.Slot == 0)
-        {
-            _owed[key] = (json, stamp);
-            Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
-        }
+        SayTab(n, json, force: false);
     }
 
     // The caravan's storage changed outside any window we hold - a tab's list against what we last knew it held
     // (the game's per-turn save of an open window, fodder taken for the horses, gold counted out): the change goes
     // to the others, stamped. The window itself is never taken back: its own save is its own word.
-    private void StashWatch()
+    private void StashWatch(string? liveKey, bool refresh)
     {
-        // (The host's word of every tab, said anew every 15 s whether it changed or no: a snapshot that
-        // missed a saying - away, joining, one lost on the way - is made straight again whatever became of the
-        // saying it missed. Said seldom: each saying of a big tab is its whole word serialized and compressed,
-        // and a saying missed waits for this long to be made straight - a packet lost is made good in a breath
-        // of play, not worth saying the whole stash for twice a second. A client's word is its own game's
-        // alone; only the host's word is the tab.)
-        bool sayAll = _session.Slot == 0 && Environment.TickCount64 - _stashSaidAllAt >= 15000;
-        if (sayAll)
-            _stashSaidAllAt = Environment.TickCount64;
         for (int n = 1; n <= StashTabs.Length; n++)
         {
-            if (TabJson(StashList(n)) is not { } json || (json == _tabLast[n - 1] && !sayAll))
-                continue;
-            // (The host's window open on a tab is ahead of its list: that is what's said of it.)
-            if (_session.Slot == 0 && StashOpenOn(n) is { IsNone: false } window)
-            {
-                if (sayAll)
-                    SayTab(n, WindowJson(new OpenContainer(window)));
-                continue;
-            }
-            bool changed = json != _tabLast[n - 1];
-            _tabLast[n - 1] = json;
-            string key = StashKey(n);
-            // (A client's word of the tab whole is no say over the host's list - ReceiveStash takes a tab whole
-            // from the host alone - so a client keeps its own counsel here: its word would only go out and come
-            // back dropped, a packet and a log line for nothing, wherever it went. What a client does to a tab
-            // with its window open is said cell by cell, as it says it.)
-            if (_session.Slot != 0)
-                continue;
-            long stamp = NewStamp();
-            _held[key] = Math.Max(Held(key), stamp);
-            // (A tab's open window is saved back into its list every turn - the stash window's own upkeep - and
-            // that word is the window's: taking it into the window would meet it reading otherwise than our slots
-            // do (the game's save keeps an item's look out of its data; our telling of a slot carries it) and put
-            // a second copy of everything in. While the window is open it is the truth: what it holds goes to the
-            // others as is, and the list follows it at the close, as the game's own does.)
-            _owed[key] = (json, stamp);
-            Send(ChestKind.Closed, key, json, Session.Everyone, stamp);
-            if (changed)
-                _context.Log($"{key} changed outside its window: sent");
+            // Reconcile already handled the open window, which is ahead of its saved list.
+            if (StashKey(n) != liveKey && TabJson(StashList(n)) is { } json)
+                SayTab(n, json, refresh);
         }
     }
 
-    // News of a tab of the caravan's storage, by who said it: the host's word is the tab - a client's window open on
-    // it stands as the word has it, cell for cell (TakeStashFromHost), and a client's window shut keeps the word
-    // till a window of the tab opens (DrainStashPending), then takes it for its list whole. The host hears a
-    // client's word only cell by cell, and only as far as each cell's word agrees
-    // with what the host holds (ApplyStashOps with its window shut; with one open, the window is the tab and the
-    // word is no say over it): nothing the host holds goes for a client's saying.
-    private void ReceiveStash(string key, int n, long stamp, string json, RemotePlayer from)
+    // Only host snapshots reach here. A later packet supersedes any closed-tab payload.
+    private void ReceiveStash(string key, int n, byte[] data)
     {
-        _held[key] = Math.Max(Held(key), stamp);
-        if (WindowOf(key) is { Window.IsNone: false })
+        if (Unanswered(key) || data.Length == 0)
+            return;
+        Instance window = StashOpenOn(n);
+        if (window.IsNone)
         {
-            if (from.Slot == 0)
-                TakeStashFromHost(key, json, from.Slot);
-            else
-                // (A client's word of the tab whole, at a window of it open here: no say over the window's own -
-                // the window is the tab as it stands, and their word of it is stale by whatever ours has done to
-                // it since theirs was made - a sort, a move. A second of what the window holds is never made of
-                // it. What they did with their window open came before it, cell by cell, heard as they said it.)
-                _context.Log($"Containers here: {key} - {from.Name}'s word of the tab is no say over the window's own, dropped");
+            _storage.Defer(n, data);
             return;
         }
-        if (from.Slot != 0)
-        {
-            // (A client's word of the tab whole is no say over the host's list: what they did with their window
-            // open came before it, cell by cell, heard against the list's own word of each cell - ApplyStashOps.
-            // What their closing says beyond that is theirs alone, and is never taken for the tab.)
-            _context.Log($"Containers here: {key} - {from.Name}'s closing word of the tab is no say over the host's list");
-            return;
-        }
-        // (The word we already hold as the tab stands - the host's word said anew whether it changed or no - is
-        // nothing to keep: the list stands as that word, whatever waits of a time before it, and the same word
-        // waiting would be made again for nothing, each little while.)
-        if (json == _tabLast[n - 1])
-        {
-            _stashPending.Remove(key);
-            return;
-        }
-        if (Unanswered(key))
-            return;
-        // (A shut tab's word is kept, not made: making the list whole is the game's rebuilding of every item of
-        // the tab, and the host says every tab every 15 s and on every change, however nobody looks in them. The
-        // newest of a tab's words waits - later arrivals replace earlier, as the old making-the-list-whole did -
-        // and is made and rendered at the tab's opening: DrainStashPending, on the load's before.)
-        if (_stashPending.TryGetValue(key, out string? kept) && kept == json)
-            return;
-        _stashPending[key] = json;
-        _context.Log($"{key} as {from.Name} has it, kept till its window opens");
+        _storage.Applied(n);
+        TakeStashFromHost(key, JoinCompression.Decompress(data), new OpenContainer(window));
     }
 
     // Which of the caravan's storage's tabs a window of it is on (0: it isn't on any).
@@ -3117,10 +2858,9 @@ public sealed class ChestSync
 
     // Whether a window's items hold a pot (the saved item's own name, as the game's alarm reads it).
     private static bool HasPot(OpenContainer open)
-        => WindowItems(open).Any(item =>
+        => Capture(open).Items.Values.Any(item =>
             JsonNode.Parse(item.Json) is JsonArray entry && entry.Count > 0
-            && entry[0] is JsonValue value && value.TryGetValue(out string name)
-            && (name == "o_inv_pot" || name.StartsWith("o_inv_pot_", StringComparison.Ordinal)));
+            && NameOf(entry) is string name && (name == "o_inv_pot" || name.StartsWith("o_inv_pot_", StringComparison.Ordinal)));
 
     // ---- network ----
 
@@ -3203,10 +2943,11 @@ public sealed class ChestSync
         bool arbiter = _session.Slot == 0 && packet.Kind is ChestKind.RollRequest or ChestKind.RollResult;
         // (The storage's words are taken wherever we and their sender are. One that comes while our room changes
         // waits, in the order it came: a client's change dropped here would be lost to the tab for good.)
-        bool storage = StashTabOf(packet.Key) is not null;
+        int? tab = StashTabOf(packet.Key);
+        bool storage = tab != null;
         if (storage)
         {
-            if (!_session.Connected || !_inSharedWorld())
+            if (!_session.Connected || !_inSharedWorld() || packet.Place != StoragePlace)
                 return;
             if (!Gm.InGame || Rooms.IsChanging || (!_draining && _deferred.Count > 0))
             {
@@ -3219,7 +2960,7 @@ public sealed class ChestSync
         // (A tab of the caravan's storage is said whole again and again - the host's word said anew whether it
         // changed or no - and its own ways log what's taken of it; the word's mere arrival is nothing to say.)
         if (packet.Data.Length > 0 && packet.Kind is ChestKind.Closed or ChestKind.Contents or ChestKind.WindowState
-            && StashTabOf(packet.Key) is not > 0)
+            && !storage)
             _context.Log($"Containers here: {packet.Key} {packet.Kind} from {from.Name}, stamp {packet.Stamp} (held {Held(packet.Key)})");
         // (Opened, closed or said by another: it's unlocked in their game - so in ours. The owner's Contents: it
         // has opened it, so the same. A claim, a grant and a roll said say nothing of opening: no one has (the
@@ -3230,13 +2971,15 @@ public sealed class ChestSync
         {
             case ChestKind.Opened:
                 Use(packet.Key).Add(from.Slot);
-                CacheOpenLook(packet.Key);
+                if (!storage)
+                    CacheOpenLook(packet.Key);
                 return;
             case ChestKind.WindowRequest:
                 AnswerWindow(from, packet.Key);
                 return;
             case ChestKind.SortRequest:
-                SortAsked(from, packet.Key);
+                if (_session.Slot == 0)
+                    SortAsked(from, packet.Key);
                 return;
             case ChestKind.RollRequest when _session.Slot == 0:
                 RollClaimed(from, packet.Place, packet.Key);
@@ -3256,19 +2999,22 @@ public sealed class ChestSync
             case ChestKind.RollResult:
                 return;                                 // (a roll said is the host's to take, nobody else's)
             case ChestKind.WindowState:
+                if (storage && (from.Slot != 0 || packet.Data.Length == 0 || Unanswered(packet.Key)))
+                    return;
                 if (!_awaiting.Remove(packet.Key))
                 {
                     _context.Log($"Containers here: {packet.Key} - {from.Name}'s window state came unwanted, dropped");
                     return;
                 }
-                string state = JoinCompression.Decompress(packet.Data);
-                if (StashTabOf(packet.Key) is int stashTab)
+                if (tab is int stashTab)
                 {
-                    ReceiveStash(packet.Key, stashTab, packet.Stamp, state, from);
-                    if (from.Slot == 0 && _sessionWaiting.Remove(stashTab) && _sessionWaiting.Count == 0)
+                    ReceiveStash(packet.Key, stashTab, packet.Data);
+                    if (_sessionWaiting.Remove(stashTab) && _sessionWaiting.Count == 0)
                         _context.Log("Caravan storage: session stands, every tab as the host has it");
+                    return;
                 }
-                else if (IsFireKey(packet.Key))
+                string state = JoinCompression.Decompress(packet.Data);
+                if (IsFireKey(packet.Key))
                     ReceiveFireWord(packet.Key, state, from);
                 else
                     TakeSnapshot(packet.Key, state, from.Name, from.Slot);
@@ -3276,18 +3022,10 @@ public sealed class ChestSync
             case ChestKind.Window:
                 // A tab of the caravan's storage, or a fire: a client's changes are the host's to merge; the host's
                 // only word cell by cell is its answer to ours.
-                if (IsFireKey(packet.Key))
+                if (storage || IsFireKey(packet.Key))
                 {
                     if (_session.Slot == 0)
-                        MergeFireOps(packet.Key, JoinCompression.Decompress(packet.Data), from);
-                    else if (from.Slot == 0)
-                        StashAnswered(packet.Key, JoinCompression.Decompress(packet.Data));
-                    return;
-                }
-                if (StashTabOf(packet.Key) is int opsTab)
-                {
-                    if (_session.Slot == 0)
-                        ApplyStashOps(packet.Key, opsTab, JoinCompression.Decompress(packet.Data), from);
+                        MergeHostOps(packet.Key, tab, JoinCompression.Decompress(packet.Data), from);
                     else if (from.Slot == 0)
                         StashAnswered(packet.Key, JoinCompression.Decompress(packet.Data));
                     return;
@@ -3300,7 +3038,7 @@ public sealed class ChestSync
         // newer than what our window was rolled from); the owner's say is of its loot_list, older than a live window.
         // Only news newer than what we hold of the container changes it - the last to close it decides, the same way
         // in every game; the owner's word with no stamp stands only where nothing is held at all.
-        if (packet.Kind == ChestKind.Closed && Use(packet.Key) is { } users)
+        if (packet.Kind == ChestKind.Closed && _inUse.TryGetValue(packet.Key, out var users))
         {
             // (A tab of the caravan's storage is said with contents on every save of it - close, tab switch, the
             // game's own keeping of an open one - and the word says what the tab holds, nothing of who holds it:
@@ -3308,13 +3046,13 @@ public sealed class ChestSync
             // carries what was in them, and is the closing.)
             // (A fire's word, as a tab's, carries contents on every saying - the host's - and says nothing of who
             // holds it: only a word without contents is its holding given up.)
-            if ((packet.Data.Length == 0) == (StashTabOf(packet.Key) is > 0 || IsFireKey(packet.Key))
+            if ((packet.Data.Length == 0) == (storage || IsFireKey(packet.Key))
                 && users.Remove(from.Slot) && users.Count == 0)
                 _inUse.Remove(packet.Key);
         }
         // A fire: the host's word is the fire - its pot's contents, its look, its light - and stands whatever the
         // stamps say (a stamp is told by each game's own clock). A client's word of it is no say over the host's:
-        // what it did with its window open came before it, cell by cell, heard by the host alone (MergeFireOps).
+        // what it did with its window open came before it, cell by cell, heard by the host alone (MergeHostOps).
         if (IsFireKey(packet.Key))
         {
             if (packet.Data.Length > 0)
@@ -3325,16 +3063,10 @@ public sealed class ChestSync
         // stamp is told by each game's own clock, and a client's stands newer by its clock alone). A client's word
         // of it is no say over the tab: another client's isn't heard at all, and the host hears a client's only
         // cell by cell, as far as each cell's word agrees with what the host holds (see ReceiveStash).
-        if (StashTabOf(packet.Key) is int tab)
+        if (tab is int number)
         {
-            if (packet.Data.Length == 0)
-                return;
-            if (from.Slot != 0 && _session.Slot != 0)
-            {
-                _context.Log($"Containers here: {packet.Key} - {from.Name}'s word of the tab is no say over the host's, dropped");
-                return;
-            }
-            ReceiveStash(packet.Key, tab, packet.Stamp, JoinCompression.Decompress(packet.Data), from);
+            if (from.Slot == 0)
+                ReceiveStash(packet.Key, number, packet.Data);
             return;
         }
         if (packet.Data.Length == 0 || !Newer(packet.Key, packet.Stamp))
@@ -3400,9 +3132,9 @@ public sealed class ChestSync
         OpenContainer open = WindowOf(key);
         if (open.Window.IsNone)
             return false;
-        var now = WindowItems(open);
-        return now.Count == rolled.Count
-            && now.All(n => rolled.TryGetValue(n.Cell, out string? was) && was != null && SameItemForm(was, n.Json));
+        var now = Capture(open);
+        return now.Complete && now.Items.Count == rolled.Count
+            && now.Items.All(n => rolled.TryGetValue(n.Key, out string? was) && SameItemForm(was, n.Value.Json));
     }
 
     // ---- the pieces ----
@@ -3529,6 +3261,8 @@ public sealed class ChestSync
     // caravan's storage open on that tab.
     private static OpenContainer WindowOf(string key)
     {
+        if (StashTabOf(key) is int n)
+            return new OpenContainer(StashOpenOn(n));
         foreach (OpenContainer open in Containers.Open())
             if (!open.Container.IsNone && KeyOf(open.Container) == key)
                 return open;
@@ -3536,22 +3270,19 @@ public sealed class ChestSync
             if (!menu.IsNone && Instance.Of(menu.Get("parent")) is { IsNone: false } fire && IsFire(fire)
                 && KeyOf(fire) == key)
                 return new OpenContainer(menu);
-        if (StashTabOf(key) is int n && StashOpenOn(n) is { IsNone: false } window)
-            return new OpenContainer(window);
         return default;
     }
 
-    // An open window's items, cell by cell: the cell (where the item lies, as the game addresses its cells), the item
-    // as the game saves one, and the slot itself. One without a savable data map (being made or taken apart) or
-    // without a cell just now (being made, dragged) left out.
-    private static List<(int Cell, string Json, Instance Slot)> WindowItems(OpenContainer open)
+    private static Snapshot Capture(OpenContainer open, IReadOnlyList<InventoryItem>? slots = null)
     {
-        var items = new List<(int, string, Instance)>();
-        foreach (InventoryItem item in open.Items())
+        slots ??= open.Items();
+        var items = new Snapshot(slots.Count);
+        foreach (InventoryItem item in slots)
         {
-            if (!item.Slot.Exists || CellKey(item.Slot) is not int cell || SlotJson(item.Slot) is not { } json)
+            if (!item.Slot.Exists)
                 continue;
-            items.Add((cell, json, item.Slot));
+            int? cell = CellKey(item.Slot);
+            items.Add(cell, cell == null ? null : SlotJson(item.Slot, cell), item.Slot);
         }
         return items;
     }
@@ -3637,13 +3368,13 @@ public sealed class ChestSync
     // anchor only - so a covered cell of a multi-cell thing can be left saying a thing that's gone (a ghost
     // cell: occupied, showing empty, nothing put in, moved or taken from it) or saying nothing under a thing
     // still standing there. Said again here, from the items themselves, whatever way they came or went.
-    private void RepairCells(string key, OpenContainer open)
+    private void RepairCells(string key, OpenContainer open, IReadOnlyList<InventoryItem>? slots = null)
     {
         if (open.Window.IsNone)
             return;
         var standing = new List<(double Id, int Container, int Column, int Row, int Wide, int Tall)>();
         int unseen = 0, misplaced = 0;
-        foreach (InventoryItem item in open.Items())
+        foreach (InventoryItem item in slots ?? open.Items())
         {
             Instance slot = item.Slot;
             // (A thing being dragged (select) stands in no cells - scr_item_select untold its origin cells at
@@ -3760,16 +3491,16 @@ public sealed class ChestSync
             // (Ours to put right: a thing we carry opened, or a window whose things stand in cells as the
             // game's do - a trader's goods standing otherwise are left to their own game.)
             bool carried = Instance.Of(open.Container.Get("owner")).Equals(owner);
-            InventoryItem[] things = open.Items().ToArray();
+            var things = open.Items();
             bool hasStanding = things.Any(i => i.Slot.Exists && !i.Slot.Get("select").AsBool
                 && CellKey(i.Slot) is not null && i.Slot.Get("id") is { Kind: GmKind.Real });
             // (An empty window's cells saying a thing are all said of a thing that's gone - nothing stands to
             // cover them, so they're said over too, every mark given up: a window's cells left saying a gone
             // thing with no thing to put right them by stand ghosted for good. A window whose things stand
             // otherwise - a trader's goods - is left to their own game.)
-            if (!carried && things.Length > 0 && !hasStanding)
+            if (!carried && things.Count > 0 && !hasStanding)
                 continue;
-            RepairCells(KeyOf(open.Container), open);
+            RepairCells(KeyOf(open.Container), open, things);
         }
         if (owner.IsNone)
             return;
@@ -3976,7 +3707,7 @@ public sealed class ChestSync
     // charge and stack), to go to another game and back; null if its data map is gone (a slot being made or taken
     // apart). The entry and the data copy in it are read and let go. Where it lay is its cell's container and its
     // place in it, as the game's own save of a window has them - so the other game lays it back where it stood.
-    private static string? SlotJson(Instance slot)
+    private static string? SlotJson(Instance slot, int? cell = null)
     {
         GmValue data = slot.Get("data");
         if (data.IsUndefined || !Game.CallBuiltin("ds_exists", data, 1).AsBool)
@@ -3997,20 +3728,22 @@ public sealed class ChestSync
         string name = objectIndex == (int)GameObjectId.o_inv_slot && id.Kind == GmKind.String && id.AsString.Length > 0
             ? id.AsString
             : Gm.ObjectGetName(objectIndex);
-        GmValue saved = Game.CallScript("scr_save_item_single", default, name, clone, CellContainer(slot),
-            CellIndex(slot), slot.Get("i_index"), slot.Get("charge"), slot.Get("stack"), false, false, "N/A");
+        GmValue saved = Game.CallScript("scr_save_item_single", default, name, clone, cell / 1024 ?? CellContainer(slot),
+            cell % 1024 ?? CellIndex(slot), look, slot.Get("charge"), slot.Get("stack"), false, false, "N/A");
         if (DsList.From(saved) is not { } entry)
         {
             if (Game.CallBuiltin("ds_exists", clone, 1).AsBool)
                 Game.CallBuiltin("ds_map_destroy", clone);
             return null;
         }
-        string json = entry.ToJson();
-        // (The entry holds the data copy nested in it - freeing it frees that. Not nested: freed itself.)
-        if (!entry.IsMap(1) && entry[1] is { Kind: GmKind.Real } own && Game.CallBuiltin("ds_exists", own, 1).AsBool)
-            Game.CallBuiltin("ds_map_destroy", own);
-        entry.Destroy();
-        return json;
+        try { return entry.ToJson(); }
+        finally
+        {
+            // The entry owns a nested data map. An unmarked copy needs its own cleanup.
+            if (!entry.IsMap(1) && entry[1] is { Kind: GmKind.Real } own && Game.CallBuiltin("ds_exists", own, 1).AsBool)
+                Game.CallBuiltin("ds_map_destroy", own);
+            entry.Destroy();
+        }
     }
 
     // Puts an item (as another game saved it) into an open window, in the cell it lay in there. The game's own
@@ -4031,7 +3764,8 @@ public sealed class ChestSync
         DsList batch = DsList.Create();
         try
         {
-            batch.Add(item.Id);
+            // The loader clones the item's data; the temporary batch owns the input.
+            batch.AddList(item);
             var before = open.Items().Select(i => i.Slot).ToHashSet();
             Game.CallScript("scr_loadContainerContent", default, batch.Id, open.Window.Get("object_index"), -4, open.Window, false, false);
             bool made = false;
@@ -4200,11 +3934,7 @@ public sealed class ChestSync
     // A saved item's cell in the window it was saved from: its container and its place in it, as the game's save of
     // a window has them (one number here: the container in the high places, the cell in the low); null where it has
     // none (saved from the pockets, or by an older telling).
-    private static int? ItemCell(JsonArray item)
-        => item.Count > 3 && item[2] is { } container && container.GetValueKind() == JsonValueKind.Number
-            && item[3] is { } index && index.GetValueKind() == JsonValueKind.Number
-            && container.GetValue<int>() >= 0 && index.GetValue<int>() >= 0
-            ? container.GetValue<int>() * 1024 + index.GetValue<int>() : null;
+    private static int? ItemCell(JsonArray item) => SavedItem.Cell(item);
 
     // A contents telling in short, for the log: how many items, and each as "name x stack @ container.cell".
     private static string Describe(string json)
@@ -4237,173 +3967,8 @@ public sealed class ChestSync
     }
 
     // A saved item's name (its entry's first value, the game's save of it).
-    private static string NameOf(JsonArray item)
-        => item.Count > 0 && item[0]?.GetValueKind() == JsonValueKind.String ? item[0]!.GetValue<string>() : "";
-
-    // A saved item's charge (its entry's fifth value: the uses left in it) and stack (its sixth).
-    private static double ChargeOf(JsonArray item)
-        => item.Count > 5 && item[5]?.GetValueKind() == JsonValueKind.Number ? item[5]!.GetValue<double>() : 0;
-
-    private static double StackOf(JsonArray item)
-        => item.Count > 6 && item[6]?.GetValueKind() == JsonValueKind.Number ? item[6]!.GetValue<int>() : 1;
+    private static string NameOf(JsonArray item) => SavedItem.Name(item);
 
     private static string NameOf(string json)
         => JsonNode.Parse(json) is JsonArray item ? NameOf(item) : "";
-}
-
-// A client's changes of a tab of the caravan's storage merged into what the host holds - items as the game saves
-// them, nothing of the game's called. Each change is a difference, never a second telling of what's there: what left
-// a cell is taken (where it says, else wherever it lies), what filled one is added (there if free, else elsewhere in
-// that container), and a stack grown or lessened moves the host's stack by as much.
-internal static class StashMerge
-{
-    internal sealed class Result
-    {
-        public List<JsonArray> Entries = new();
-        public List<(int Cell, JsonArray Item)> Denied = new();                  // taken, but already gone
-        public List<(JsonArray Item, int Cell)> NoRoom = new();                 // put, with nowhere to go
-        public Dictionary<JsonArray, int> Moved = new(ReferenceEqualityComparer.Instance); // added elsewhere: from
-    }
-
-    // Strict: a cell said taken and put back is a change even where the put reads as what stands there already -
-    // for a sender whose window may be stale (a fire's cooking window, whose cook of a stack takes one where another
-    // game's cook of it already did): the stack moves by as much as they say it moved, never agreed away.
-    public static Result Apply(IEnumerable<JsonArray> held, JsonArray ops, bool strict = false)
-    {
-        var result = new Result { Entries = held.ToList() };
-        var entries = result.Entries;
-        var left = new Dictionary<int, JsonArray>();
-        var filled = new Dictionary<int, JsonArray>();
-        foreach (JsonObject op in ops.OfType<JsonObject>())
-        {
-            int cell = op["c"]?.GetValue<int>() ?? -1;
-            if (cell < 0)
-                continue;
-            if (op["w"] is JsonArray { Count: > 0 } was)
-                left[cell] = was;
-            if (op["j"] is JsonArray { Count: > 0 } put)
-                filled[cell] = put;
-        }
-        // A "put" of exactly what already stands in that cell is no put: their window and ours agree there, however
-        // theirs came to say it. What stands there is not to be taken for some other taking either. (A stack grown or
-        // lessened is still a difference, below.)
-        var agreed = new HashSet<JsonArray>(ReferenceEqualityComparer.Instance);
-        foreach (var (cell, put) in filled.ToList())
-        {
-            if (left.TryGetValue(cell, out JsonArray? was) && SameKind(was, put) && Stack(was) != Stack(put))
-                continue;
-            // (Strict: what they said they took of this cell is a change to settle below, not agreement - the put
-            // reading as what stands here is the second game's window not yet knowing of the first's change.)
-            if (strict && left.ContainsKey(cell))
-                continue;
-            if (entries.FirstOrDefault(e => Cell(e) == cell && Same(e, put)) is not { } there)
-                continue;
-            agreed.Add(there);
-            left.Remove(cell);
-            filled.Remove(cell);
-        }
-        // The same thing in the same cell, before and after: its stack moved, or only how it's told.
-        foreach (var (cell, put) in filled.ToList())
-        {
-            if (!left.TryGetValue(cell, out JsonArray? was) || !SameKind(was, put))
-                continue;
-            left.Remove(cell);
-            filled.Remove(cell);
-            double delta = Stack(put) - Stack(was);
-            int at = entries.FindIndex(e => Cell(e) == cell && SameKind(e, was));
-            if (at < 0)
-                at = entries.FindIndex(e => SameKind(e, was));
-            if (delta > 0)
-            {
-                if (at >= 0 && Cell(entries[at]) == cell)
-                    entries[at] = Restacked(put, Stack(entries[at]) + delta);
-                else
-                    Add(result, Restacked(put, delta), cell);
-            }
-            else if (at >= 0)
-            {
-                double now = Stack(entries[at]) + delta;
-                if (delta == 0)
-                {
-                    if (Stack(entries[at]) == Stack(put))
-                        entries[at] = Placed(put, Cell(entries[at]) ?? cell);
-                }
-                else if (now > 0)
-                    entries[at] = Restacked(Placed(put, Cell(entries[at]) ?? cell), now);
-                else
-                    entries.RemoveAt(at);
-            }
-        }
-        // Every taking before any put, so a thing moved from one cell to another is one thing.
-        foreach (var (cell, was) in left)
-        {
-            int at = entries.FindIndex(e => !agreed.Contains(e) && Cell(e) == cell && Same(e, was));
-            if (at < 0)
-                at = entries.FindIndex(e => !agreed.Contains(e) && Same(e, was));
-            if (at < 0)
-                result.Denied.Add((cell, was));
-            else
-                entries.RemoveAt(at);
-        }
-        foreach (var (cell, put) in filled)
-            Add(result, (JsonArray)put.DeepClone(), cell);
-        return result;
-    }
-
-    private static void Add(Result result, JsonArray item, int cell)
-    {
-        var used = result.Entries.Select(e => Cell(e) ?? -1).ToHashSet();
-        int free = cell;
-        for (int index = 0; index < 1024 && used.Contains(free); index++)
-            free = cell / 1024 * 1024 + index;
-        if (used.Contains(free))
-        {
-            result.NoRoom.Add((item, cell));
-            return;
-        }
-        if (free != cell)
-        {
-            item = Placed(item, free);
-            result.Moved[item] = cell;
-        }
-        result.Entries.Add(item);
-    }
-
-    private static bool SameKind(JsonArray a, JsonArray b) => Name(a) == Name(b) && Number(a, 5, 0) == Number(b, 5, 0);
-
-    private static bool Same(JsonArray a, JsonArray b) => SameKind(a, b) && Stack(a) == Stack(b);
-
-    private static string Name(JsonArray item)
-        => item.Count > 0 && item[0]?.GetValueKind() == JsonValueKind.String ? item[0]!.GetValue<string>() : "";
-
-    private static double Stack(JsonArray item) => Number(item, 6, 1);
-
-    private static double Number(JsonArray item, int at, double otherwise)
-        => item.Count > at && item[at]?.GetValueKind() == JsonValueKind.Number
-            ? double.Parse(item[at]!.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) : otherwise;
-
-    private static int? Cell(JsonArray item)
-    {
-        double container = Number(item, 2, -1), index = Number(item, 3, -1);
-        return container >= 0 && index >= 0 ? (int)container * 1024 + (int)index : null;
-    }
-
-    private static JsonArray Placed(JsonArray item, int cell)
-    {
-        var copy = (JsonArray)item.DeepClone();
-        if (copy.Count > 3)
-        {
-            copy[2] = cell / 1024;
-            copy[3] = cell % 1024;
-        }
-        return copy;
-    }
-
-    private static JsonArray Restacked(JsonArray item, double stack)
-    {
-        var copy = (JsonArray)item.DeepClone();
-        if (copy.Count > 6)
-            copy[6] = (int)Math.Ceiling(stack);
-        return copy;
-    }
 }

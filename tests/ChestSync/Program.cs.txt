@@ -1,0 +1,220 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using StoneshardMP.Features.Chests;
+using StoneshardMP.Memory;
+using StoneshardMP.Net.Packets;
+using Snapshot = StoneshardMP.Features.Chests.WindowSnapshot<int>;
+
+static JsonArray Item(string name, int cell, int stack = 1, int charge = 0) =>
+    new(name, new JsonObject { ["idName"] = name }, cell / 1024, cell % 1024, 0, charge, stack);
+
+static JsonObject Take(int cell, JsonArray item) => new() { ["c"] = cell, ["w"] = item.DeepClone() };
+static JsonObject Put(int cell, JsonArray item) => new() { ["c"] = cell, ["j"] = item.DeepClone() };
+static void Check(bool ok, string test)
+{
+    if (!ok) throw new Exception(test);
+}
+
+var a = Item("a", 0);
+var b = Item("b", 1);
+var swap = new JsonArray(Put(1, Item("a", 1)), Take(1, b), Put(0, Item("b", 0)), Take(0, a));
+var result = StashMerge.Apply([a, b], swap);
+Check(result.Entries.Count == 2 && result.Moved.Count == 0 && result.Denied.Count == 0
+    && result.Entries.Any(i => JsonNode.DeepEquals(i, Item("a", 1)))
+    && result.Entries.Any(i => JsonNode.DeepEquals(i, Item("b", 0))), "swap takes before puts");
+Check(JsonNode.DeepEquals(a, Item("a", 0)) && JsonNode.DeepEquals(b, Item("b", 1)), "input mutated");
+
+var take = new JsonArray(Take(0, a), new JsonObject { ["seq"] = 9 });
+result = StashMerge.Apply([a, b], take);
+Check(result.Entries.Single() == b && result.Denied.Count == 0, "untouched slots keep identity");
+result = StashMerge.Apply(result.Entries, take);
+Check(result.Denied.Single().Cell == 0 && result.Entries.Single() == b, "second take denied");
+result = StashMerge.Apply([Item("a", 3), Item("a", 0, charge: 5)], take);
+Check(result.Entries.Single()[5]!.GetValue<int>() == 5, "match moved item by name, charge and stack");
+result = StashMerge.Apply([a], new JsonArray(Put(0, a), Take(2, Item("a", 2))));
+Check(result.Entries.Single() == a && result.Denied.Count == 1, "agreed item reserved");
+
+var delta = new JsonArray(Take(0, Item("grain", 0, 5)), Put(0, Item("grain", 0, 3)));
+result = StashMerge.Apply([Item("grain", 0, 3)], delta, strict: true);
+Check(JsonNode.DeepEquals(result.Entries.Single(), Item("grain", 0)), "relative stack decrease");
+result = StashMerge.Apply([Item("grain", 0, 7)], new JsonArray(Take(0, Item("grain", 0, 3)), Put(0, Item("grain", 0, 5))));
+Check(JsonNode.DeepEquals(result.Entries.Single(), Item("grain", 0, 9)), "relative stack increase");
+result = StashMerge.Apply([b], new JsonArray(Take(1, Item("raw", 1)), Put(1, b)), strict: true);
+Check(result.Denied.Count == 1, "second cook must be refused even if its output already exists");
+
+result = StashMerge.Apply([Item("a", 1024), Item("b", 1025)], new JsonArray(Put(1025, Item("c", 1025))));
+Check(result.Moved[result.Entries.Last()] == 1025 && JsonNode.DeepEquals(result.Entries.Last(), Item("c", 1026)),
+    "relocation stays inside the subcontainer");
+var full = Enumerable.Range(0, 1024).Select(i => Item("a", i)).ToArray();
+result = StashMerge.Apply(full, new JsonArray(Put(0, Item("b", 0))));
+Check(result.NoRoom.Single().Cell == 0 && result.Entries.SequenceEqual(full), "no room preserves the whole grid");
+Console.WriteLine("PASS: swap, identity, races, charge, stacks, cooking, relocation, no room");
+
+result = StashMerge.Apply([], delta, strict: true);
+Check(result.Denied.Count == 1, "missing ingredients must not produce a dish");
+result = StashMerge.Apply([Item("grain", 0, 1)], delta, strict: true);
+Check(result.Denied.Count == 1, "insufficient ingredient stack must refuse the cook");
+var real = new JsonArray("a", new JsonObject(), 1.0, 5.0, 0.0, 2.0, 4.0);
+Check(SavedItem.Cell(real) == 1029 && SavedItem.Same(real, Item("a", 1029, 4, 2))
+    && SavedItem.Same(real, JsonNode.Parse(real.ToJsonString())!.AsArray()), "game, edited and wire numeric forms");
+
+var baseline = new Dictionary<int, (string Json, int Slot)>();
+var initial = new Snapshot(2);
+initial.Add(0, a.ToJsonString(), 10);
+initial.Add(1, b.ToJsonString(), 11);
+initial.Reset(baseline);
+var idle = new Snapshot(2);
+idle.Add(1, b.ToJsonString(), 11);
+idle.Add(0, a.ToJsonString(), 12);
+Check(idle.Matches(baseline) && idle.Update(baseline) == null && baseline[0].Slot == 12, "idle refresh and order independence");
+var loading = new Snapshot(2);
+loading.Add(0, null, 12);
+loading.Add(1, b.ToJsonString(), 11);
+Check(!loading.Complete && !loading.Matches(baseline) && loading.Update(baseline) == null && baseline.Count == 2,
+    "unreadable anchored slot is not a removal");
+loading.Add(null, null, 20);
+Check(loading.LiveCount == 3 && !loading.Complete, "dragged slot keeps roll incomplete");
+
+var changed = new Snapshot(2);
+var nested = Item("new \"item\" 茶", 1);
+nested[1]!["lootList"] = new JsonArray(Item("gold", 1024, 5));
+changed.Add(1, nested.ToJsonString(), 14);
+changed.Add(1024, Item("a", 1024).ToJsonString(), 12);
+var edits = changed.Update(baseline)!;
+Check(edits.Count == 3 && edits.Single(c => c.Cell == 0).Slot == 12 && changed.Matches(baseline), "move, replacement and removal");
+Check(changed.Update(baseline) == null, "no echo after applying the same change");
+var pending = new PendingTransfers<int>();
+long first = pending.Record("stash", true, false, 100, edits);
+long second = pending.Record("stash", true, false, 101, edits);
+long cooking = pending.Record("fire", false, true, 102, edits);
+Check(!pending.Answer("fire", first, out _) && pending.Answer("stash", first, out var request)
+    && request.Cells[0].Slot == 12 && !pending.Answer("stash", first, out _) && pending.Waiting("stash", 120),
+    "wrong-key, earlier and duplicate ACKs cannot release a newer transfer");
+pending.LeavePlace();
+Check(!pending.Answer("fire", cooking, out _) && pending.Waiting("stash", 120)
+    && pending.Answer("stash", second, out _) && !pending.Waiting("stash", 121), "room change preserves storage only");
+long expired = pending.Record("stash", true, false, 125, edits);
+Check(!pending.Waiting("stash", 5125), "timeout releases snapshot barrier");
+pending.Clear();
+Check(!pending.Answer("stash", expired, out _) && pending.Record("stash", true, false, 6000, edits) > expired,
+    "late ACK after world change");
+Console.WriteLine("PASS: window diff, partial reads, outstanding transfers, room changes and ACK order");
+
+static ChestPacket RoundTrip(ChestPacket packet)
+{
+    var writer = new SpanReadWrite();
+    packet.Write(ref writer);
+    var reader = new SpanReadWrite((ReadOnlySpan<byte>)writer.Buffer[..writer.Position]);
+    var read = ChestPacket.Read(ref reader);
+    Check(reader.Position == writer.Position && read.Kind == packet.Kind && read.Key == packet.Key
+        && read.Place == packet.Place && read.Stamp == packet.Stamp && read.Data.AsSpan().SequenceEqual(packet.Data), "packet round trip");
+    return read;
+}
+
+foreach (long? seq in new long?[] { null, first })
+{
+    string json = changed.Operations(edits, seq);
+    var packet = RoundTrip(new ChestPacket(seq == null ? "town" : "caravan:storage", seq == null ? "chest" : "caravan_stash_1",
+        ChestKind.Window, 0, JoinCompression.Compress(json)));
+    var ops = JsonNode.Parse(JoinCompression.Decompress(packet.Data))!.AsArray();
+    Check(ops.Count == (seq == null ? 4 : 5) && ops[0]!["w"] != null && ops[1]!["j"] != null
+        && ops.Last()!["seq"]?.GetValue<long>() == seq, "wire operations and sequence");
+    result = StashMerge.Apply([a, b], ops);
+    Check(result.Entries.Count == 2 && result.Entries.Any(i => JsonNode.DeepEquals(i, nested))
+        && result.Entries.Any(i => JsonNode.DeepEquals(i, Item("a", 1024))), "end-to-end cell diff and merge");
+    if (seq != null)
+    {
+        result = StashMerge.Apply([b], ops);
+        Check(result.Denied.Single().Cell == 0 && result.Entries.Count == 1 && JsonNode.DeepEquals(result.Entries[0], nested),
+            "moving an already-taken item must not recreate it at the destination");
+        var separate = new Snapshot(2);
+        separate.Add(1, nested.ToJsonString(), 14);
+        separate.Add(1024, Item("a", 1024).ToJsonString(), 99);
+        initial.Reset(baseline);
+        var separateOps = JsonNode.Parse(separate.Operations(separate.Update(baseline)!, seq))!.AsArray();
+        result = StashMerge.Apply([b], separateOps);
+        Check(result.Denied.Count == 1 && result.Entries.Count == 2, "an independent same-kind deposit must survive");
+    }
+}
+// A sort or series of swaps can change many cells at once. The same item handles
+// are still present, and every final cell must agree with the sender's window.
+var random = new Random(730);
+for (int trial = 0; trial < 100; trial++)
+{
+    int count = random.Next(2, 65);
+    var from = new Snapshot(count);
+    var to = new Snapshot(count);
+    int[] destinations = Enumerable.Range(0, count).ToArray();
+    random.Shuffle(destinations);
+    for (int i = 0; i < count; ++i)
+    {
+        from.Add(i, Item($"slot{i}", i).ToJsonString(), i + 1);
+        to.Add(destinations[i], Item($"slot{i}", destinations[i]).ToJsonString(), i + 1);
+    }
+    from.Reset(baseline);
+    if (to.Update(baseline) is not { } moves) continue;
+    var held = JsonNode.Parse(from.ToJson())!.AsArray().OfType<JsonArray>();
+    result = StashMerge.Apply(held, JsonNode.Parse(to.Operations(moves, trial + 1))!.AsArray());
+    Check(result.Entries.Count == count && result.Denied.Count == 0 && result.Moved.Count == 0
+        && result.Entries.Select(SavedItem.Cell).Distinct().Count() == count
+        && result.Entries.All(item => to.Items[SavedItem.Cell(item)!.Value].Json == item.ToJsonString()), "permutation changed contents");
+}
+Console.WriteLine("PASS: 100 seeded window permutations");
+
+int compressions = 0;
+var storage = new StashReplication(4, json => { ++compressions; return JoinCompression.Compress(json); });
+int scans = 0, refreshes = 0;
+for (int t = 0; t < 30000; t += 100)
+{
+    Check(storage.Poll(t, host: false) == StashReplication.Scan.None, "client scanned saved lists");
+    var scan = storage.Poll(t, host: true);
+    if (scan == StashReplication.Scan.None) continue;
+    ++scans;
+    if (scan == StashReplication.Scan.All) ++refreshes;
+    for (int tab = 1; tab <= 4; tab++)
+    {
+        var data = storage.Broadcast(tab, initial.ToJson(), scan == StashReplication.Scan.All);
+        Check((data != null) == (scan == StashReplication.Scan.All), "unchanged broadcasts coalesced");
+        if (data != null)
+            storage.Defer(tab, RoundTrip(new ChestPacket("caravan:storage", $"caravan_stash_{tab}", ChestKind.Closed, t, data)).Data);
+    }
+}
+Check(scans == 30 && refreshes == 2 && compressions == 4, "idle audit, recovery and compression cache");
+storage.ListsChanged();
+storage.ListsChanged();
+Check(storage.Poll(29901, true) == StashReplication.Scan.Changes && storage.Poll(29902, true) == StashReplication.Scan.None,
+    "coalesced direct writes");
+Check(storage.Reply(1, initial.ToJson()) != null && compressions == 4, "reused compressed response");
+storage.Reply(1, changed.ToJson());
+var update = storage.Broadcast(1, changed.ToJson(), false);
+Check(update != null, "targeted reply suppressed the general broadcast");
+storage.Defer(1, update!);
+Check(JoinCompression.Decompress(storage.Pending(1)!) == changed.ToJson()
+    && JoinCompression.Decompress(storage.Pending(2)!) == initial.ToJson(), "latest closed-tab snapshot, independent tabs");
+storage.Applied(1);
+storage.PlayersChanged();
+Check(storage.Pending(1) == null && storage.Poll(29903, true) == StashReplication.Scan.All, "new peer refresh");
+storage.Clear();
+Check(storage.Pending(2) == null && storage.Broadcast(1, changed.ToJson(), false) != null, "reset session caches");
+Console.WriteLine("PASS: ChestPacket and gzip round trip, nested items, storage scheduling and deferred tabs");
+
+if (args.Contains("--bench"))
+{
+    // Reuse immutable inputs. Measure only merging, without the game, serialization or network.
+    var held = full.Take(128).ToArray();
+    var ops = new JsonArray();
+    for (int i = 0; i < 64; ++i)
+    {
+        ops.Add(Take(i, held[i]));
+        ops.Add(Put(128 + i, Item("a", 128 + i)));
+    }
+    const int runs = 100;
+    for (int i = 0; i < 10; ++i) StashMerge.Apply(held, ops);
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    var timer = Stopwatch.StartNew();
+    for (int i = 0; i < runs; i++)
+        Check(StashMerge.Apply(held, ops).Entries.Count == held.Length, "move count changed");
+    timer.Stop();
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Console.WriteLine($"{runs} merges of 64 moves / 128 items: {timer.Elapsed.TotalMilliseconds:F1} ms, {bytes / runs:N0} B/merge");
+}

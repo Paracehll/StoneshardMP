@@ -6,6 +6,7 @@ using LiteNetLib;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Summons;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 
 namespace StoneshardMP.Features.Areas;
@@ -1228,16 +1229,28 @@ public sealed class AreaUnits
     // the unit stood.
     private void RemoveUnit(Instance gone)
     {
+        // A removal can arrive after the local copy died. Forget it even when there's nothing left to destroy.
+        _applied.Remove(gone);
+        _objectOf.Remove(gone);
+        _poly.Remove(gone);
+        _held.Remove(gone);
+        _movedByUs.Remove(gone);
+        _effectsByUs.Remove(gone);
+
+        // A culled copy still needs to leave the grids and turn list. Units.Remove only handles active units.
+        if (gone.IsCulled)
+            CullingList.Release(gone);
+        if (!gone.Exists)
+            return;
+
         // Its Explore window goes first, as the game's own enemy death does (o_enemy's Destroy: scr_exploreMenuClose).
         // We take a copy out without its Destroy event, so the window would stay open - and its skill icons hold the
         // copy's skill maps, which go with the copy below. The next draw would read a map that is gone ("Data structure
         // with index does not exist", from o_skill_ico's Draw through scr_get_value_Dmap).
-        int goneId = gone.Get("id").AsInt;
-        Instance owner = gone.Persist();
-        Game.CallScript("scr_exploreMenuClose", default, goneId);
+        Game.CallScript("scr_exploreMenuClose", default, gone.Id);
         // The window's skill icons are shut as well, and directly - see CloseExplore: the game's close (above) alone
         // was not enough once.
-        CloseExplore(owner);
+        CloseExplore(gone);
         // Its effects go out quietly, their Destroy events skipped. The events are the game's own death's bookkeeping
         // (o_enemy's Destroy takes the buffs with theirs) - for a unit taken out quietly none of it is wanted: what
         // they do reaches the unit's skill instances. The darkness a torch-bearer fights by (o_db_dark) puts the torch
@@ -1252,6 +1265,9 @@ public sealed class AreaUnits
         // effects after its skills: the order is its death's, and this is no death. The effects' own data is taken by
         // their CleanUp, and the ids they leave in the unit's buffs list go with the unit's lists (scr_enemy_destruct).
         KillEffects(gone);
+        // Closing the window and destroying effects can run game callbacks. The next script needs a live self.
+        if (!gone.Exists)
+            return;
         // Its own on-unit effects - a torch-bearer's flame and light (scr_enemy_toggle_torch's, or the object's own,
         // as o_bandit_torch's are), a lantern's - go with their Destroy events, as the game's death takes them
         // (scr_onUnitEffectsDestroy, o_unit's Destroy): each light effect's light child is destroyed with it
@@ -1268,10 +1284,6 @@ public sealed class AreaUnits
         // owner's still alive as they go: their own events read it freely.
         KillPassiveSkills(gone);
         Units.Remove(gone);
-        _applied.Remove(gone);
-        _objectOf.Remove(gone);
-        _poly.Remove(gone);
-        _held.Remove(gone);
     }
 
     // A unit's Explore window - the one the game opens on a Shift-hover's click (o_enemy's Mouse: its

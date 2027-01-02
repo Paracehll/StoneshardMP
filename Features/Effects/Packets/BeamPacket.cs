@@ -1,5 +1,4 @@
 using StoneshardMP.Memory;
-using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Effects;
 
@@ -18,7 +17,7 @@ public readonly record struct BeamPacket(
     int Depth,
     float Frame,
     float Alpha,
-    int Blend) : IPacket
+    int Blend) : IEffectUpdate
 {
     public const byte PacketId = 75;
 

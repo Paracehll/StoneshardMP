@@ -3,7 +3,7 @@ using StoneForge;
 namespace StoneshardMP.Net;
 
 // Where and how a player is drawn (OurPlayer.State): the place they're in, what o_player draws with, its shadow and
-// the cell they stand on. Sent as the State packet, unreliably every other frame (only the latest matters).
+// the cell they stand on. Sent every other frame and on pose changes (only the latest matters).
 public sealed record PlayerState(
     string Place, float X, float Y, float ScaleX, float ScaleY, float Frame, byte Row, int Depth, bool Visible,
     float Angle, float Diss, float Alpha, int ShadowSprite, float ShadowX, float ShadowY, float ShadowScaleX,

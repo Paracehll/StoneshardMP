@@ -1,0 +1,175 @@
+using LiteNetLib;
+using StoneForge;
+using StoneshardMP.Features.Effects;
+using StoneshardMP.Features.Players;
+using StoneshardMP.Net;
+
+static void Check(bool condition, string reason)
+{
+    if (!condition) throw new Exception(reason);
+}
+
+var idle = new PlayerState("town", 10, 20, 1, 1, 0, 0, 1, true, 0, 0, 1,
+    1, 10, 25, 1, 1, 1, 0, 0, 100, 100, 10, 10);
+var cast = idle with { Diss = -45, Row = PlayerAnimation.Row(-45, true), X = 13 };
+Check(cast.Row == 2 && PlayerAnimation.Row(200, false) == 3 && PlayerAnimation.Row(-5, true) == 1
+    && PlayerAnimation.Row(5, false) == 0, "The player's native pose rules changed");
+Check(!PlayerAnimation.ShouldSend(idle, idle, 1) && PlayerAnimation.ShouldSend(idle, idle, 2)
+    && PlayerAnimation.ShouldSend(idle, cast, 1) && PlayerAnimation.ShouldSend(cast, idle, 3)
+    && PlayerAnimation.ShouldSend(idle, idle with { ScaleX = -1 }, 3), "Missed an off-cycle action");
+var animation = new PlayerAnimation();
+animation.Position(idle, 100, 100);
+Check(animation.Position(cast, 110, 110) == (13, 20), "Lunge waited for walk interpolation");
+Check(animation.Position(idle, 120, 120) == (10, 20) && animation.Position(idle, 120, 210) == (10, 20),
+    "A finished lunge was replayed");
+var walking = idle.Shifted(26);
+Check(animation.Position(walking, 220, 270) == (23, 20), "Ordinary movement stopped interpolating");
+Check(animation.Position(idle.Shifted(260), 280, 280) == (270, 20), "Teleport was interpolated");
+
+// A skill found by its creation hook and by two overlapping object families.
+var sender = new Session();
+var source = new ModContext();
+var send = new EffectManager(source, sender, () => true);
+Gm.Assets["o_gui_animation"] = 1;
+Gm.Assets["o_spells"] = 2;
+var overlay = Instance.Make(1, 51);
+overlay["image_alpha"] = 0.2;
+Instances.Roots[1] = Instances.Roots[2] = [overlay];
+source.Hooks["scr_guiAnimation_ext"](new(overlay, overlay));
+var (first, delivery) = sender.Sent.Single();
+Check(delivery == DeliveryMethod.ReliableUnordered && first.Updates.Single() is EffectPacket { Sprite: 51, Alpha: 1 },
+    "First frame was late or an opaque skill was faded");
+send.Tick();
+Check(sender.Sent.Count == 1, "Duplicate first frame from scan");
+overlay["image_index"] = 1;
+send.Tick();
+Check(sender.Sent.Count == 1, "Native animation progress was redundantly sent");
+overlay["x"] = 26;
+send.Tick();
+var (move, motion) = sender.Sent[1];
+Check(move.Updates.Length == 1 && motion == DeliveryMethod.Unreliable, "Motion duplicated or sent reliably");
+overlay["sprite_index"] = 52;
+send.Tick();
+var (next, change) = sender.Sent[2];
+Check(change == DeliveryMethod.ReliableUnordered, "Sprite change was unreliable");
+overlay.Destroy();
+send.Tick();
+var (end, ended) = sender.Sent[3];
+Check(end.Updates.Single() is EffectEndPacket && ended == DeliveryMethod.ReliableUnordered, "Missing reliable end");
+Instances.Roots.Clear();
+
+var client = new Session();
+var target = new ModContext();
+var receive = new EffectManager(target, client, () => true);
+var effects = target.Objects.OfType<Effect>().First().Created;
+client.Receive(new(0), first);
+receive.Tick();
+var echo = effects.Single();
+Check(echo["image_speed"].AsReal == 1, "Local animation stopped between packets");
+client.Receive(new(0), next); // lost motion; this sample must be complete
+client.Receive(new(0), move);
+client.Receive(new(0), first);
+Check(echo["sprite_index"].AsInt == 52 && echo["x"].AsInt == 26, "Late packet rewound the skill");
+client.Receive(new(0), end);
+client.Receive(new(0), move);
+Check(echo.IsGone && effects.Count == 1, "A late packet revived a finished animation");
+client.Receive(new(2), first);
+client.Receive(new(2), end);
+receive.Tick();
+Check(effects.Count == 2 && effects.Last().Exists, "Start and end in one poll lost the whole flash");
+receive.Tick();
+Check(effects.Last().IsGone && client.Sent.Count == 0, "Short flash lingered or echoed");
+client.Leave(2);
+client.Receive(new(2), first with { Place = "other" });
+Check(effects.Count == 2, "Cross-room animation");
+client.Receive(new(2), first);
+Check(effects.Count == 3, "Slot reuse retained old sequence numbers");
+var culled = effects.Last();
+culled.IsCulled = true;
+OurPlayer.Place = "dungeon";
+receive.Tick();
+Check(culled.IsGone, "Culled echo survived a room change");
+OurPlayer.Place = "town";
+
+// A creation hook can be the only time a flash is visible between two ticks.
+var burst = Instance.Make(1, 99);
+source.Hooks["scr_animationCreate"](new(burst, burst));
+burst.Destroy();
+send.Tick();
+Check(sender.Sent[^2].Packet.Updates.Single() is EffectPacket { Sprite: 99 }
+    && sender.Sent.Last().Packet.Updates.Single() is EffectEndPacket, "Untracked one-tick skill");
+
+// At release both targeted and area spells go through scr_set_startcast.
+Gm.Assets["o_spellbirth"] = 6;
+Gm.Assets["o_impulse_birth"] = 7;
+var released = Instance.Make(7, 56);
+source.Hooks["scr_set_startcast"](new(released, default));
+Check(sender.Sent.Last().Packet.Updates.Single() is EffectPacket { Sprite: 56 }, "Missed first cast frame");
+released.Destroy();
+send.Tick();
+
+// A layered charge and an impact can overlap in the same frame.
+Gm.Assets["o_startcast_loop"] = 3;
+Gm.Assets["o_startcast_loop_back"] = 4;
+Gm.Assets["o_spellimpact"] = 5;
+var impact = Instance.Make(5, 55);
+impact["x"] = 12;
+impact["y"] = 17;
+impact["len"] = 3;
+impact["angle"] = 90;
+Instances.Roots[3] = [Instance.Make(3, 53)];
+Instances.Roots[4] = [Instance.Make(4, 54)];
+Instances.Roots[5] = Instances.Roots[2] = [impact];
+send.Tick();
+var layers = sender.Sent.Last().Packet.Updates.OfType<EffectPacket>().ToList();
+Check(layers.Count == 3 && layers.Any(s => s.Sprite == 53) && layers.Any(s => s.Sprite == 54)
+    && layers.Single(s => s.Sprite == 55) is { X: 12, Y: 20 }, "Charge layers or impact draw position incorrect");
+Instances.Roots.Clear();
+OurPlayer.Place = "dungeon";
+send.Tick();
+Check(sender.Sent.Last().Packet is { Place: "town", Updates.Length: 3 }
+    && sender.Sent.Last().Packet.Updates.All(u => u is EffectEndPacket), "Left stale effects in the previous room");
+OurPlayer.Place = "town";
+
+var link = new Session();
+var stream = new EffectStream(link);
+var sprite = (EffectPacket)first.Updates.Single();
+// 32 stationary animations over 60 steps. A normal frame advances locally,
+// while a manual frame (speed = 0), phase reset or change in alpha goes now.
+for (int frame = 0; frame < 60; frame++)
+{
+    for (int i = 1; i <= 32; i++)
+        stream.Add(sprite with { InstanceId = i, Frame = frame });
+    stream.Flush("town");
+}
+Check(link.Sent.Count == 24 && link.Sent.Count(p => p.Delivery == DeliveryMethod.ReliableUnordered) == 8,
+    "Unexpected batch count or refresh cadence");
+int batches = link.Sent.Count;
+stream.Flush("town");
+Check(link.Sent.Skip(batches).SelectMany(p => p.Packet.Updates).OfType<EffectEndPacket>().Count() == 32,
+    "Skipped an end across batch boundaries");
+stream.Add(sprite with { Speed = 0 });
+stream.Add(new BeamPacket(100, 1, 2, 3, 10, 20, 30, 40, 1, 2.5f, 1, 0));
+stream.Add(new DecalPacket(101, 4, 10, 20, 1, 26, 0, 0, 1));
+stream.Flush("town");
+Check(link.Sent.Last().Packet.Updates.Length == 3, "Mixed effect batch split");
+stream.Add(sprite with { Speed = 0, Frame = 1 });
+stream.Flush("town");
+Check(link.Sent.Last().Packet.Updates.Single() is EffectPacket { Speed: 0, Frame: 1 }, "Manual animation skipped");
+int beforeRefresh = link.Sent.Count;
+for (int i = 0; i < 14; i++)
+{
+    stream.Add(sprite with { Speed = 0, Frame = 1 });
+    stream.Flush("town");
+}
+Check(link.Sent.Count == beforeRefresh + 1 && link.Sent.Last().Delivery == DeliveryMethod.ReliableUnordered,
+    "Unchanged effect not refreshed for late joiners");
+stream.Add(sprite with { Speed = 0, Frame = 2 });
+stream.Flush(new string('界', 61));
+Check(link.Sent.Last().Delivery == DeliveryMethod.ReliableUnordered, "Long place name needs fragmentable delivery");
+var order = new EffectOrder();
+Check(order.Accept(1, 40) && order.Accept(2, 39) && !order.Accept(1, 39) && order.Accept(1, 41),
+    "Independent skills suppressed each other");
+for (int i = 42; i < 1500; i++) Check(order.Accept(i, i), "Failed to advance sequence");
+Check(!order.Accept(2, 38), "Ancient frame revived an expired skill");
+Console.WriteLine($"PASS: poses, motion, skill hooks, packet loss/reordering, cleanup and same-poll flashes. 32 stationary animations x 60 frames: {batches} batches.");

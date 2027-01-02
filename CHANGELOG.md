@@ -46,9 +46,14 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Other players see your skill animations as you cast.** Turning and leaning into a skill now
+  update independently of the smoothing used for walking. Charged skills show both layers, and
+  short flashes can appear even when their start and end arrive together. Effects animate locally
+  between updates. The game groups updates and ignores late frames from a finished effect.
+  **Protocol 5023:** everyone in the session needs this update.
+
 - **Clients now see the hit flash and recoil when a spell lands**, including fully blocked hits.
-  Damage, status effects and block recovery still use their existing messages. The new visual
-  message requires protocol 5022, so everyone in the session needs this update.
+  Damage, status effects and block recovery still use their existing messages.
 
 - **Equipment dropped on death survives loot respawns.** This includes worn gear and spare equipment in
   your inventory. Once you pick it up, dropping it again by hand follows the game's normal cleanup rules.

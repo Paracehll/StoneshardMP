@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using LiteNetLib;
-using LiteNetLib.Utils;
 using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Features.Combat;
@@ -12,6 +10,9 @@ using StoneshardMP.Net;
 // (scr_guiAnimation): hooked to know which our player's spells made.
 [assembly: HookScript(nameof(Scripts.scr_animationCreate))]
 [assembly: HookScript(nameof(Scripts.scr_guiAnimation))]
+[assembly: HookScript(nameof(Scripts.scr_guiAnimation_ext))]
+[assembly: HookScript(nameof(Scripts.scr_skill_create_impact))]
+[assembly: HookScript(nameof(Scripts.scr_set_startcast))]
 
 namespace StoneshardMP.Features.Effects;
 
@@ -40,10 +41,8 @@ public sealed class EffectManager
         // so it makes none of these. First, so a crowded frame can't leave them out.
         // (The burnt debris the blast leaves is streamed from the blast's own making, not by object name: the same
         // object burns at every campfire, and none of those are ours to send.)
-        "o_startcast_loop", "o_melting_ray_birth", "o_melting_ray_impact",
-        "c_hit_parent", "o_spells", "o_shell", "o_spellbirth_ext", "c_buff_anim", "o_onUnitEffectSprite",
-        // One-off animations: spell flashes, knockback lean-back (6189), level up, scan, roar, etc.
-        "o_simple_animation_object", "o_gui_animation",
+        "o_startcast_loop", "o_startcast_loop_back", "o_melting_ray_birth", "o_melting_ray_impact",
+        "c_hit_parent", "o_spells", "o_shell", "o_spellbirth_ext",
         // A projectile exists in the game that fired it alone: the games its hit lands in take the damage as packets
         // (an arrow's hit is scr_simple_damage, no attack to replay), and make no projectile of their own - so
         // streaming it shows the flight there, and nothing is ever drawn twice. (Thrown items fly already, as the
@@ -64,6 +63,8 @@ public sealed class EffectManager
         // hits landing on the units near them, but never the cast itself. (The scorch and sparks a cast leaves are
         // left out, as the impact's are.)
         "o_spellbirth",
+        // Give casts and impacts priority over ambient animations on a crowded screen.
+        "o_simple_animation_object", "o_gui_animation", "c_buff_anim", "o_onUnitEffectSprite",
         // The Examine Surroundings skill's searching sweep (o_trap_search's alarm): made over its examiner in the
         // game whose skill it is alone, under no family the roots above reach - so it was never seen elsewhere. (Its
         // sound goes from SoundSync, hooked to the same alarm.)
@@ -94,8 +95,13 @@ public sealed class EffectManager
     private readonly Session _session;
     private readonly Effect _effect;
     private readonly Decal _decal;
-    // Current local source IDs. A missing source gets an EffectEnd packet on the following frame.
-    private readonly HashSet<int> _sent = new();
+    private readonly Func<bool> _inSharedWorld;
+    private readonly EffectStream _stream;
+    private readonly Dictionary<int, EffectOrder> _orders = new();
+    private string? _place;
+    private int _starts;
+    // A creation and end can both arrive in one Poll. Leave a short flash on screen for one draw.
+    private readonly HashSet<(int Slot, int Id)> _created = new(), _ending = new();
     // (sender slot, sender's instance ID) -> our harmless echo.
     private readonly Dictionary<(int Slot, int Id), Instance> _remote = new();
     // (sender slot, sender's instance ID) -> the sprites we lay along a beam, its start first and its end last.
@@ -124,31 +130,43 @@ public sealed class EffectManager
         _wireIds[key] = id;
         return id;
     }
-    // Our player's spells' one-off animations (o_simple_animation_object, o_gui_animation): not every one - the game makes
-    // most in every game alike (a hit, a death) - only those made by something of our player's, or inside our Planar
-    // Exchange (its flashes are made on its targets). Streamed as the others are, while they last.
+    // One-offs made by our player, including Planar Exchange's flashes on its targets.
+    // Their first frame goes at creation and they take priority in the next scan.
     private readonly HashSet<Instance> _ours = new();
     private int _ourSpell;
 
-    public EffectManager(ModContext context, Session session)
+    public EffectManager(ModContext context, Session session, Func<bool> inSharedWorld)
     {
         _context = context;
         _session = session;
+        _inSharedWorld = inSharedWorld;
+        _stream = new EffectStream(session);
         _effect = new Effect(this);
         _decal = new Decal(this);
         context.Objects.Add(_effect);
         context.Objects.Add(_decal);
-        session.On<EffectPacket>(Receive);
-        session.On<EffectEndPacket>(End);
-        session.On<BeamPacket>(ReceiveBeam);
-        session.On<DecalPacket>(ReceiveDecal);
+        session.On<EffectBatchPacket>(ReceiveBatch);
         session.PlayerLeft += player => Forget(player.Slot);
         Scripts.scr_animationCreate.After(context, Made);
         Scripts.scr_guiAnimation.After(context, Made);
+        Scripts.scr_guiAnimation_ext.After(context, Made);
+        Scripts.scr_skill_create_impact.After(context, Made);
+        // Both targeted and area casts set their owner's id and final cast sprite
+        // here. Other skills create a separate charge loop, handled below.
+        Scripts.scr_set_startcast.After(context, call =>
+        {
+            if (!_session.Connected || _session.Players.Count == 0 || Handles.Kept(call.Self) is not { Exists: true } cast)
+                return;
+            int root = Gm.AssetGetIndex("o_spellbirth"), obj = cast.Get("object_index").AsInt;
+            if (root >= 0 && (obj == root || Gm.ObjectIsAncestor(obj, root)) && CombatSync.IsOursDeep(cast))
+                MadeNow(cast, priority: true);
+        });
         // (Both are over in a few frames - the cast while it's aimed, the blast as it clears - so they go the moment
         // they're made, not on the next tick.)
         context.OnCode("gml_Object_o_melting_ray_birth_Create_0", after: (self, _) => MadeNow(self));
         context.OnCode("gml_Object_o_melting_ray_impact_Create_0", after: (self, _) => MadeNow(self));
+        // At Create the charge has no sprite yet; user event 0 assigns both layers.
+        context.OnCode("gml_Object_o_startcast_loop_Other_10", after: (self, _) => MadeNow(self));
         // A spell's marks are made by its impact, and each spell has its own. These are all of them; the same object
         // burning at a campfire is made by none of these, and isn't ours to send.
         foreach (string maker in new[]
@@ -176,12 +194,12 @@ public sealed class EffectManager
         }
         context.OnCode("gml_Object_o_burning_decails_Create_0", after: (self, _) =>
         {
-            if (_inSpell > 0 && !self.IsNone && self.Exists)
+            if (_inSpell > 0 && _session.Players.Count > 0 && !self.IsNone && self.Exists)
                 _blastDebris.Add(self.Persist());
         });
         context.OnCode("gml_Object_o_explosion_hole_Create_0", after: (self, _) =>
         {
-            if (_inSpell > 0 && !self.IsNone && self.Exists)
+            if (_inSpell > 0 && _session.Players.Count > 0 && !self.IsNone && self.Exists)
                 _craters.Add(self.Persist());
         });
         context.OnCode("gml_Object_o_planar_exchange_Alarm_0",
@@ -201,99 +219,123 @@ public sealed class EffectManager
     // An animation made: ours to stream if our player's spell made it.
     private void Made(ScriptCall call)
     {
-        if (!_session.Connected || Instance.Of(call.Result) is not { IsNone: false } made)
+        if (!_session.Connected || _session.Players.Count == 0 || Instance.Of(call.Result) is not { IsNone: false } made)
             return;
         if (_ourSpell > 0 || (!call.Self.IsNone && CombatSync.IsOursDeep(call.Self)))
-            _ours.Add(made.Persist());
+            MadeNow(made, priority: true);
     }
 
     // One of the short-lived ones (cast, blast): sent as it's made, so a frame's gap can't miss it.
-    private void MadeNow(Instance made)
+    private void MadeNow(Instance made, bool priority = false)
     {
-        if (!_session.Connected || !Gm.InGame || made.IsNone || !made.Exists || !VisibleSprite(made))
+        if (made.IsNone || !made.Exists || CurrentPlace() is not { } place)
             return;
-        Send(made);
+        var source = made.Persist();
+        if (priority)
+            _ours.Add(source);
+        if (_starts < MaxEffects && VisibleSprite(source))
+            Capture(source, place);
+    }
+
+    private string? CurrentPlace()
+    {
+        string? place = _session.Connected && _session.Players.Count > 0 && Gm.InGame && !Rooms.IsChanging && _inSharedWorld()
+            ? OurPlayer.Place : null;
+        if (_place != place)
+        {
+            if (_place != null)
+            {
+                // End the previous place's effects for anyone who stayed behind.
+                _stream.Flush(_place);
+                Clear();
+            }
+            _place = place;
+        }
+        return place;
     }
 
     public void Tick()
     {
-        if (!_session.Connected || !Gm.InGame)
-        {
-            _sent.Clear();
-            _ours.Clear();
+        if (CurrentPlace() is not { } place)
             return;
+        foreach (var key in _ending)
+        {
+            if (_created.Contains(key))
+                continue;
+            _ending.Remove(key);
+            Drop(key);
         }
+        _created.Clear();
 
-        var current = new HashSet<int>();
+        // The script hooks tell us which one-offs came from our own skills. Scan
+        // those first; a root below can include the very same instance or a child.
+        foreach (Instance source in _ours)
+        {
+            if (!source.Exists)
+                _ours.Remove(source);
+            else if (_stream.Count < MaxEffects && VisibleSprite(source))
+                Capture(source);
+        }
         foreach (string rootName in Roots)
         {
+            if (_stream.Count >= MaxEffects)
+                break;
             int root = Gm.AssetGetIndex(rootName);
             if (root < 0)
                 continue;
             foreach (Instance source in Instances.All(root))
             {
-                if (current.Count >= MaxEffects)
+                if (_stream.Count >= MaxEffects)
                     break;
-                if (!source.Exists || !VisibleSprite(source))
+                if (!source.Exists || _ours.Contains(source) || !VisibleSprite(source))
                     continue;
                 // On-unit effects belonging to another player's object already have their own locally received visual.
                 if (rootName == "o_onUnitEffectSprite" && !source["ownerIsPlayer"].AsBool)
                     continue;
-                // (Only what was sent counts as sent: an object that drew nothing this frame ends on the others.)
-                if (Send(source))
-                {
-                    current.Add(WireIdOf(source));
-                    SendExtras(source, current);
-                }
+                Capture(source);
             }
         }
-        foreach (Instance source in _ours.ToList())
-        {
-            if (!source.Exists)
-            {
-                _ours.Remove(source);
-                continue;
-            }
-            if (current.Count >= MaxEffects || !VisibleSprite(source))
-                continue;
-            if (Send(source))
-                current.Add(WireIdOf(source));
-        }
-        foreach (Instance source in _blastDebris.ToList())
+        foreach (Instance source in _blastDebris)
         {
             if (source.IsGone)
             {
                 _blastDebris.Remove(source);
                 continue;
             }
-            if (current.Count >= MaxEffects)
+            if (_stream.Count >= MaxEffects)
                 continue;
             // (Readable even off screen: the game culls what's out of view, and a mark left there is still there.)
-            if (Awake(source, () => VisibleSprite(source)) && Awake(source, () => SendDecal(source)))
-                current.Add(WireIdOf(source));
+            Awake(source, () => { if (VisibleSprite(source)) CaptureDecal(source); });
         }
-        foreach (Instance source in _craters.ToList())
+        foreach (Instance source in _craters)
         {
             if (source.IsGone)
             {
                 _craters.Remove(source);
                 continue;
             }
-            if (current.Count >= MaxEffects)
+            if (_stream.Count >= MaxEffects)
                 continue;
-            if (Awake(source, () => VisibleSprite(source)) && Awake(source, () => Send(source)))
-                current.Add(WireIdOf(source));
+            Awake(source, () => { if (VisibleSprite(source)) Capture(source); });
         }
-        foreach (int ended in _sent.Except(current).ToArray())
-            _session.Send(new EffectEndPacket(ended), delivery: DeliveryMethod.ReliableUnordered);
-        _sent.Clear();
-        _sent.UnionWith(current);
+        _stream.Flush(place);
+        _starts = 0;
         // (An instance that's gone keeps no number: they're only handed out while it lives.)
         if (++_pruneFrame >= 300)
         {
             _pruneFrame = 0;
             foreach (var gone in _wireIds.Keys.Where(key => key.Source.IsGone).ToList())
                 _wireIds.Remove(gone);
+            // An echo can time out locally while the sender is paused or loading.
+            foreach (var (key, echo) in _remote)
+                if (echo.IsGone)
+                    _remote.Remove(key);
+            foreach (var (key, echo) in _decalEchoes)
+                if (echo.IsGone)
+                    _decalEchoes.Remove(key);
+            foreach (var (key, beam) in _beams)
+                if (beam.All(echo => echo.IsGone))
+                    _beams.Remove(key);
         }
     }
 
@@ -308,11 +350,16 @@ public sealed class EffectManager
 
     public void Clear()
     {
-        _sent.Clear();
+        _place = null;
+        _starts = 0;
+        _stream.Clear();
+        _wireIds.Clear();
+        _created.Clear();
+        _ending.Clear();
         _ours.Clear();
         _ourSpell = 0;
         foreach (var echo in _remote.Values)
-            if (echo.Exists)
+            if (!echo.IsGone)
                 echo.Destroy();
         _remote.Clear();
         foreach (var key in _beams.Keys.ToArray())
@@ -331,18 +378,19 @@ public sealed class EffectManager
     }
 
     // Reads an instance the game has culled (off screen): activated just long enough, then put back.
-    private static T Awake<T>(Instance item, Func<T> action)
+    private static void Awake(Instance item, Action action)
     {
         bool culled = item.IsCulled;
         if (culled)
             Game.CallBuiltin("instance_activate_object", item);
         try
         {
-            return action();
+            if (item.Exists)
+                action();
         }
         finally
         {
-            if (culled)
+            if (culled && item.Exists)
                 Game.CallBuiltin("instance_deactivate_object", item);
         }
     }
@@ -434,53 +482,65 @@ public sealed class EffectManager
             Game.CallBuiltin("ds_list_delete", list, at);
     }
 
-    // Whether this frame's look went out: a line-drawn spell as its line, everything else as the one sprite it is.
-    private bool Send(Instance source, (double X, double Y)? at = null)
+    // A source may be found under more than one ancestor. Sample it only once,
+    // keeping separate identities for any additional passes of its Draw event.
+    private void Capture(Instance source, string? startNow = null)
     {
-        if (LineConfig(source) != null)
-            return SendBeam(source);
-        (double x, double y) = at ?? (source["x"].AsReal, source["y"].AsReal);
+        int id = WireIdOf(source);
+        if (_stream.Contains(id))
+            return;
+        string name = Gm.ObjectGetName(source["object_index"].AsInt);
+        foreach (var line in LineDrawn)
+        {
+            if (line.Object != name)
+                continue;
+            CaptureBeam(source, id, line.Start, line.Mid, line.End);
+            return;
+        }
+        double x = source["x"].AsReal, y = source["y"].AsReal;
+        // Match the original Draw events, including an impact's directional offset
+        // and skill overlays that stay opaque while their light fades.
+        double length = name == "o_spellimpact" ? source["len"].AsReal : 0;
+        if (length != 0)
+        {
+            double angle = source["angle"].AsReal * Math.PI / 180;
+            x -= length * Math.Cos(angle);
+            y += length * Math.Sin(angle);
+        }
+        float alpha = name == "o_gui_animation" && !source["draw_with_alpha"].AsBool
+            ? 1 : (float)source["image_alpha"].AsReal;
         // A spell's missile or cast flash is mostly its halo in the game's darkness: the light pass (o_shader_start's
         // Other_15) draws the "_lt" light sprite of everything scr_set_lt registered, at night - which a dungeon
         // always is. The flag says the source registered, so the echo joins the light pass there the same way.
         bool light = Game.CallBuiltin("variable_instance_exists", source, "sprite_index_lt").AsBool;
-        _session.Send(new EffectPacket(WireIdOf(source), source["sprite_index"].AsInt,
+        var sprite = new EffectPacket(id, source["sprite_index"].AsInt,
             (float)x, (float)y, source["depth"].AsInt,
             (float)source["image_xscale"].AsReal, (float)source["image_yscale"].AsReal,
             (float)source["image_angle"].AsReal, (float)source["image_index"].AsReal,
-            (float)source["image_alpha"].AsReal, source["image_blend"].AsInt, light), delivery: DeliveryMethod.ReliableUnordered);
+            (float)source["image_speed"].AsReal, alpha, source["image_blend"].AsInt, light);
+        if (startNow != null)
+        {
+            if (_stream.Start(startNow, sprite))
+                _starts++;
+        }
+        else
+            _stream.Add(sprite);
         if (Diagnostics)
-            _context.Log($"effect sent: {Describe(source)}");
-        return true;
-    }
-
-    // The extra passes this object's Draw makes (ExtraDraws), streamed after its sprite.
-    private void SendExtras(Instance source, HashSet<int> current)
-    {
-        int obj = source["object_index"].AsInt;
+            _context.Log($"effect sampled: {Describe(source)}");
         foreach (ExtraDraw extra in ExtraDraws)
         {
-            if (Gm.AssetGetIndex(extra.ObjectName) != obj)
+            if (extra.ObjectName != name || _stream.Count >= MaxEffects)
                 continue;
-            if (SendExtra(source, extra))
-                current.Add(WireIdOf(source, extra.Part));
+            _stream.Add(sprite with
+            {
+                InstanceId = WireIdOf(source, extra.Part),
+                X = sprite.X + (float)extra.X, Y = sprite.Y + (float)extra.Y,
+                Depth = sprite.Depth + extra.DepthOffset,
+                ScaleX = sprite.ScaleX * (float)extra.ScaleX, ScaleY = sprite.ScaleY * (float)extra.ScaleY,
+                Angle = sprite.Angle * (float)extra.AngleFactor, Alpha = sprite.Alpha * (float)extra.AlphaFactor,
+                Blend = extra.Blend, Light = false,
+            });
         }
-    }
-
-    private bool SendExtra(Instance source, ExtraDraw extra)
-    {
-        int sprite = source["sprite_index"].AsInt;
-        if (!Draw.SpriteExists(sprite))
-            return false;
-        _session.Send(new EffectPacket(WireIdOf(source, extra.Part), sprite,
-            (float)(source["x"].AsReal + extra.X), (float)(source["y"].AsReal + extra.Y),
-            source["depth"].AsInt + extra.DepthOffset,
-            (float)(source["image_xscale"].AsReal * extra.ScaleX),
-            (float)(source["image_yscale"].AsReal * extra.ScaleY),
-            (float)(source["image_angle"].AsReal * extra.AngleFactor), (float)source["image_index"].AsReal,
-            (float)(source["image_alpha"].AsReal * extra.AlphaFactor), extra.Blend, false),
-            delivery: DeliveryMethod.ReliableUnordered);
-        return true;
     }
 
     // (Chasing a missing effect: run the game with STONEFORGEMP_EFFECT_DIAG=1 and every effect streamed, and every
@@ -497,25 +557,17 @@ public sealed class EffectManager
 
     // A burnt mark a spell left: the quarter of its 2x2 sprite it draws (xx, yy), its frame and how far its fade has
     // got.
-    private bool SendDecal(Instance source)
+    private void CaptureDecal(Instance source)
     {
-        _session.Send(new DecalPacket(WireIdOf(source), source["sprite_index"].AsInt,
+        _stream.Add(new DecalPacket(WireIdOf(source), source["sprite_index"].AsInt,
             (float)source["x"].AsReal, (float)source["y"].AsReal, source["depth"].AsInt,
             (float)source["xx"].AsReal, (float)source["yy"].AsReal,
-            (float)source["image_index"].AsReal, (float)source["image_alpha"].AsReal),
-            delivery: DeliveryMethod.ReliableUnordered);
-        return true;
+            (float)source["image_index"].AsReal, (float)source["image_alpha"].AsReal));
     }
 
     private void ReceiveDecal(RemotePlayer from, DecalPacket r)
     {
         var key = (from.Slot, r.InstanceId);
-        PlayerState? mine = OurPlayer.State();
-        if (mine == null || from.State?.Place != mine.Place)
-        {
-            DropDecal(key);
-            return;
-        }
         if (!Draw.SpriteExists(r.Sprite))
             return;
         if (!_decalEchoes.TryGetValue(key, out var echo) || echo.IsGone)
@@ -525,10 +577,14 @@ public sealed class EffectManager
             echo = _decal.Create(r.X, r.Y, r.Depth).Persist();
             _decalEchoes[key] = echo;
         }
-        echo["x"] = r.X; echo["y"] = r.Y; echo["depth"] = r.Depth;
-        echo["sprite_index"] = r.Sprite;
-        echo["mp_xx"] = r.XX; echo["mp_yy"] = r.YY;
-        echo["image_index"] = r.Frame; echo["image_alpha"] = r.Alpha;
+        Awake(echo, () =>
+        {
+            echo["x"] = r.X; echo["y"] = r.Y; echo["depth"] = r.Depth;
+            echo["sprite_index"] = r.Sprite;
+            echo["mp_xx"] = r.XX; echo["mp_yy"] = r.YY;
+            echo["image_index"] = r.Frame; echo["image_alpha"] = r.Alpha;
+            echo["mp_life"] = RemoteLifetimeFrames;
+        });
     }
 
     private void DropDecal((int Slot, int Id) key)
@@ -539,47 +595,26 @@ public sealed class EffectManager
         if (!echo.IsGone)
             echo.Destroy();
     }
-    // The line-drawn spell this object is, if any: its start, middle and end sprites.
-    private static (string Start, string Mid, string End)? LineConfig(Instance source)
-    {
-        string name = Gm.ObjectGetName(source["object_index"].AsInt);
-        foreach (var line in LineDrawn)
-            if (line.Object == name)
-                return (line.Start, line.Mid, line.End);
-        return null;
-    }
 
-    private bool SendBeam(Instance source)
+    private void CaptureBeam(Instance source, int id, string startName, string midName, string endName)
     {
-        var line = LineConfig(source);
-        if (line == null)
-            return false;
-        Instance owner = Instance.Of(source["owner"]);
-        Instance target = Instance.Of(source["target"]);
+        Instance owner = Handles.Owner(source["owner"]);
+        Instance target = Handles.Owner(source["target"]);
         if (owner.IsNone || target.IsNone || !owner.Exists || !target.Exists)
-            return false;
-        int start = Gm.AssetGetIndex(line.Value.Start), mid = Gm.AssetGetIndex(line.Value.Mid),
-            end = Gm.AssetGetIndex(line.Value.End);
+            return;
+        int start = Gm.AssetGetIndex(startName), mid = Gm.AssetGetIndex(midName), end = Gm.AssetGetIndex(endName);
         if (start < 0 || mid < 0 || end < 0)
-            return false;
-        _session.Send(new BeamPacket(WireIdOf(source), start, mid, end,
+            return;
+        _stream.Add(new BeamPacket(id, start, mid, end,
             (float)owner["x"].AsReal, (float)(owner["y"].AsReal - BeamYShift),
             (float)target["x"].AsReal, (float)target["y"].AsReal,
             source["depth"].AsInt, (float)source["image_index"].AsReal,
-            (float)source["image_alpha"].AsReal, source["image_blend"].AsInt),
-            delivery: DeliveryMethod.ReliableUnordered);
-        return true;
+            (float)source["image_alpha"].AsReal, source["image_blend"].AsInt));
     }
 
     private void ReceiveBeam(RemotePlayer from, BeamPacket r)
     {
         var key = (from.Slot, r.InstanceId);
-        PlayerState? mine = OurPlayer.State();
-        if (mine == null || from.State?.Place != mine.Place)
-        {
-            DropBeam(key);
-            return;
-        }
         if (!Draw.SpriteExists(r.StartSprite) || !Draw.SpriteExists(r.MidSprite) || !Draw.SpriteExists(r.EndSprite))
             return;
         double dx = r.X2 - r.X1, dy = r.Y2 - r.Y1;
@@ -606,12 +641,13 @@ public sealed class EffectManager
         {
             echoes = new List<Instance>(wanted.Count);
             _beams[key] = echoes;
+            _created.Add(key);
         }
         while (echoes.Count > wanted.Count)
         {
             Instance gone = echoes[^1];
             echoes.RemoveAt(echoes.Count - 1);
-            if (gone.Exists)
+            if (!gone.IsGone)
                 gone.Destroy();
         }
         while (echoes.Count < wanted.Count)
@@ -620,7 +656,11 @@ public sealed class EffectManager
         {
             // (One that expired on its own - no beam packet for a while - is made again.)
             if (!echoes[i].Exists)
+            {
+                if (echoes[i].IsCulled)
+                    echoes[i].Destroy();
                 echoes[i] = _effect.Create(0, 0, r.Depth).Persist();
+            }
             Instance echo = echoes[i];
             echo["x"] = wanted[i].X; echo["y"] = wanted[i].Y;
             // (The game draws its start, middles and end in one go, in that order, so the end is the one on top: at
@@ -639,8 +679,37 @@ public sealed class EffectManager
         if (!_beams.Remove(key, out var echoes))
             return;
         foreach (Instance echo in echoes)
-            if (echo.Exists)
+            if (!echo.IsGone)
                 echo.Destroy();
+    }
+
+    private void ReceiveBatch(RemotePlayer from, EffectBatchPacket packet)
+    {
+        // Check the place at the time of the cast. Player state travels separately
+        // and can still describe the room the caster just left.
+        if (CurrentPlace() != packet.Place)
+            return;
+        if (!_orders.TryGetValue(from.Slot, out var order))
+            _orders[from.Slot] = order = new EffectOrder();
+        foreach (var update in packet.Updates)
+        {
+            if (!order.Accept(update.InstanceId, packet.Sequence))
+                continue;
+            var key = (from.Slot, update.InstanceId);
+            _ending.Remove(key);
+            switch (update)
+            {
+                case EffectPacket sprite: Receive(from, sprite); break;
+                case BeamPacket beam: ReceiveBeam(from, beam); break;
+                case DecalPacket decal: ReceiveDecal(from, decal); break;
+                case EffectEndPacket:
+                    if (_created.Contains(key))
+                        _ending.Add(key);
+                    else
+                        Drop(key);
+                    break;
+            }
+        }
     }
 
     private void Receive(RemotePlayer from, EffectPacket r)
@@ -652,16 +721,7 @@ public sealed class EffectManager
         float scaleX = r.ScaleX, scaleY = r.ScaleY, angle = r.Angle, frame = r.Frame, alpha = r.Alpha;
         int blend = r.Blend;
         var key = (from.Slot, id);
-        // Effects belong to a room just like their player. Do not create (or leave) an echo in a different
-        // place when one player goes through a door, changes an overworld cell, or changes dungeon floor.
-        PlayerState? mine = OurPlayer.State();
-        if (mine == null || from.State?.Place != mine.Place)
-        {
-            if (_remote.Remove(key, out var elsewhere) && elsewhere.Exists)
-                elsewhere.Destroy();
-            return;
-        }
-        if (!Draw.SpriteExists(sprite))
+        if (!Draw.SpriteExists(sprite) || !float.IsFinite(r.Speed))
             return;
         bool fresh = !_remote.TryGetValue(key, out var echo) || !echo.Exists;
         int previousSprite = fresh ? -1 : echo["sprite_index"].AsInt;
@@ -669,8 +729,11 @@ public sealed class EffectManager
         {
             if (_effect.Index < 0)
                 return;
+            if (echo.IsCulled)
+                echo.Destroy();
             echo = _effect.Create(x, y, depth).Persist();
             _remote[key] = echo;
+            _created.Add(key);
             if (Diagnostics)
                 _context.Log($"effect echo: slot {from.Slot} #{id} sprite {Draw.SpriteName(sprite)} at ({x:0},{y:0}) depth {depth}");
         }
@@ -678,20 +741,20 @@ public sealed class EffectManager
         echo["sprite_index"] = sprite;
         echo["image_xscale"] = scaleX; echo["image_yscale"] = scaleY;
         echo["image_angle"] = angle; echo["image_index"] = frame;
+        echo["image_speed"] = r.Speed;
         echo["image_alpha"] = alpha; echo["image_blend"] = blend;
         echo["mp_life"] = RemoteLifetimeFrames;
         // The source was in its game's light pass (the flag): the halo - the sprite's "_lt" twin, or the sprite
         // itself where there's none - is what carries its look in the dark. Register the echo for our game's own
         // pass the way scr_set_lt would (SetLight), so the pass draws it here as it drew it there; again when the
         // sprite changes (the pass's light follows sprite_index_lt).
-        if (r.Light && (fresh || previousSprite != sprite))
+        if (r.Light && (fresh || previousSprite != sprite || echo.Get("sprite_index_lt").IsUndefined))
             SetLight(echo, sprite);
     }
 
-    private void End(RemotePlayer from, EffectEndPacket r)
+    private void Drop((int Slot, int Id) key)
     {
-        var key = (from.Slot, r.InstanceId);
-        if (_remote.Remove(key, out var echo) && echo.Exists)
+        if (_remote.Remove(key, out var echo) && !echo.IsGone)
             echo.Destroy();
         DropBeam(key);
         DropDecal(key);
@@ -699,9 +762,11 @@ public sealed class EffectManager
 
     private void Forget(int slot)
     {
+        _orders.Remove(slot);
+        _created.RemoveWhere(key => key.Slot == slot);
+        _ending.RemoveWhere(key => key.Slot == slot);
         foreach (var key in _remote.Keys.Where(key => key.Slot == slot).ToArray())
-            if (_remote.Remove(key, out var echo) && echo.Exists)
-                echo.Destroy();
+            Drop(key);
         foreach (var key in _beams.Keys.Where(key => key.Slot == slot).ToArray())
             DropBeam(key);
         foreach (var key in _decalEchoes.Keys.Where(key => key.Slot == slot).ToArray())

@@ -27,7 +27,7 @@ public enum PlayerSkillShow
     All,
 }
 
-// The other players on our screen: our state sent every other frame and our look when it changes (and to newcomers); each
+// The other players on our screen: our state sent regularly and our look when it changes (and to newcomers); each
 // player in the same place as us gets a Player object, made again after a room change, gone when they leave or go
 // elsewhere. Ctrl+Shift+G: the mirror test - our own player copied two cells to the right, for trying it with one game.
 public sealed class PlayerManager
@@ -41,11 +41,7 @@ public sealed class PlayerManager
         public CharacterSprites? Sprites;
         public int BuiltVersion = -1;
         public float VisX, VisY;
-        public bool Placed;
-        // Where they've been, as their states came (when, where), and the last state taken in: drawn a little behind, from
-        // these (Step).
-        public readonly List<(long At, float X, float Y)> Samples = new();
-        public PlayerState? Sampled;
+        public PlayerAnimation Animation = new();
         // The light on their stand-in (an on-unit light effect), and which light it is (PlayerLight).
         public Instance LightEffect;
         public PlayerLight Light;
@@ -62,12 +58,6 @@ public sealed class PlayerManager
     private const long StaleMs = 3000;
     // (Every couple of seconds, what a disconnect left behind is swept (SweepOrphans).)
     private const int SweepEvery = 120;
-    // (Another player is drawn this far behind what we've heard - between the positions either side - so states that come
-    // late, then several at once, still make a steady walk; a move this far in one step is a jump, drawn at once; how
-    // long their positions are kept.)
-    private const long DrawBehindMs = 100;
-    private const float JumpDistance = 104;
-    private const long KeepMs = 1000;
     // The player object's local hit pool stays huge because receiving a remote player's state is not yet combat authority.
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
@@ -120,6 +110,7 @@ public sealed class PlayerManager
     private readonly Dictionary<int, View> _views = new();
     private RemotePlayer? _mirror;
     private int _frame;
+    private PlayerState? _sentState;
     private string _sentLook = "";
     private string _sentProfile = "";
     private string _sentSkills = "";
@@ -283,8 +274,11 @@ public sealed class PlayerManager
                     }
                 }
             }
-            if (mine != null && (entering || _frame % 2 == 0))
+            if (mine != null && PlayerAnimation.ShouldSend(_sentState, mine, _frame))
+            {
                 _session.Send(new StatePacket(mine), delivery: DeliveryMethod.Sequenced);
+                _sentState = mine;
+            }
             string profile = OurPlayer.Profile();
             if (profile.Length > 0 && (_frame % 30 == 0 || profile != _sentProfile))
             {
@@ -317,6 +311,7 @@ public sealed class PlayerManager
         {
             // (Out of the game: coming back is an arrival again.)
             _place = null;
+            _sentState = null;
             if (_wasInGame || _frame % 60 == 0)
                 // Out of the game: the others' copies of us go.
                 _session.Send(new StatePacket(null), delivery: DeliveryMethod.Sequenced);
@@ -353,7 +348,7 @@ public sealed class PlayerManager
                 // unit position; VisX/VisY below stay independent, for the player's smooth drawn movement.
                 view.Unit = _object.Create(state!.CellX * 26 + 13, state.CellY * 26 + 13, state.Depth).Persist();
                 view.Unit["mp_slot"] = player.Slot;
-                view.Placed = false;
+                view.Animation = new PlayerAnimation();
                 // (The new stand-in carries the Alda record's skills: nothing of theirs is on it yet.)
                 view.AppliedActives = null;
                 view.AppliedPassives = null;
@@ -539,8 +534,7 @@ public sealed class PlayerManager
         _context.Log($"Pushed a unit off {cell} to {free} - {view.Player.Name}'s stand-in is drawn on it");
     }
 
-    // A player's Step: follows their state, drawn a little behind it (DrawBehindMs) from the positions they've had - a
-    // steady walk however the states come - and at once for jumps.
+    // A player's Step: smooth their walk while applying their current action immediately.
     internal void Step(Instance self)
     {
         // CombatSync puts Unbreakable back for a stand-in's click events, so clicking it still does nothing; clear it
@@ -562,18 +556,7 @@ public sealed class PlayerManager
             view.Steps = 0;
             view.Settled = stand;
         }
-        if (!ReferenceEquals(state, view.Sampled))
-        {
-            view.Sampled = state;
-            view.Samples.Add((view.Player.StateAt > 0 ? view.Player.StateAt : now, state.X, state.Y));
-            while (view.Samples.Count > 2 && now - view.Samples[0].At > KeepMs)
-                view.Samples.RemoveAt(0);
-        }
-        var (x, y) = DrawnAt(view.Samples, now - DrawBehindMs, state);
-        if (!view.Placed || Math.Abs(view.VisX - x) + Math.Abs(view.VisY - y) > JumpDistance)
-            view.Placed = true;
-        view.VisX = x;
-        view.VisY = y;
+        (view.VisX, view.VisY) = view.Animation.Position(state, view.Player.StateAt, now);
         // Keep the real unit in the occupancy grids too. That lets the game recognize a player as a character,
         // while Draw deliberately uses the remote player's smoother visual position instead. Only onto a free cell (or
         // its own): our player, or an area unit, may be there for a moment - taking it would overwrite that unit in the
@@ -1028,29 +1011,6 @@ public sealed class PlayerManager
     /// <summary>The object standing for a player in our game (none if they've none here now).</summary>
     public Instance UnitOf(int slot)
         => _views.TryGetValue(slot, out var view) && !view.Unit.IsNone && view.Unit.Exists ? view.Unit : default;
-
-    // Where a player is drawn at time t: between the positions they had either side of it, or at the nearer end - and at
-    // the later one across a jump (a door, a fast travel), never walked between.
-    private static (float X, float Y) DrawnAt(List<(long At, float X, float Y)> samples, long t, PlayerState state)
-    {
-        if (samples.Count == 0)
-            return (state.X, state.Y);
-        if (t <= samples[0].At)
-            return (samples[0].X, samples[0].Y);
-        for (int i = 0; i + 1 < samples.Count; i++)
-        {
-            var (at, x, y) = samples[i];
-            var next = samples[i + 1];
-            if (t >= next.At)
-                continue;
-            if (Math.Abs(next.X - x) + Math.Abs(next.Y - y) > JumpDistance || next.At <= at)
-                return (x, y);
-            float f = (float)(t - at) / (next.At - at);
-            return (x + (next.X - x) * f, y + (next.Y - y) * f);
-        }
-        var last = samples[^1];
-        return (last.X, last.Y);
-    }
 
     private View? ViewOf(Instance self)
     {

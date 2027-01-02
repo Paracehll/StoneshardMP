@@ -2,8 +2,8 @@ using StoneForge;
 
 namespace StoneshardMP.Features.Effects;
 
-// One harmless remote visual effect. It has no parent and replaces its draw, so the game's real spell/hit/projectile
-// code never runs here; EffectManager supplies exactly the sprite properties received over the network.
+// A parentless sprite. GameMaker advances it at the sender's image_speed between
+// samples; no spell, projectile or combat events run on the receiving machine.
 public sealed class Effect : GameObject
 {
     private readonly EffectManager _manager;

@@ -1,9 +1,8 @@
 using StoneshardMP.Memory;
-using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Effects;
 
-public readonly record struct EffectEndPacket(int InstanceId) : IPacket
+public readonly record struct EffectEndPacket(int InstanceId) : IEffectUpdate
 {
     public const byte PacketId = 7;
 

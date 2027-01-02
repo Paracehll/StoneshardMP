@@ -172,7 +172,7 @@ public sealed class MultiplayerMod : IStoneMod, ITickable
         _follow = new Follow(context, _session, _players);
         // "Swap" on it: trade places with them, as the game's own swap with a character in the way does.
         new SwapSync(context, _session, _players, () => _join.InSharedWorld);
-        _effects = new EffectManager(context, _session);
+        _effects = new EffectManager(context, _session, () => _join.InSharedWorld);
         // Who runs each place players share: whoever got there first; the others follow (units, loot, fights, rounds).
         _ownership = new AreaOwnership(context, _session, () => _join.InSharedWorld);
         _areaUnits = new AreaUnits(context, _session, _ownership, () => _players.ObjectIndex, () => _join.InSharedWorld);

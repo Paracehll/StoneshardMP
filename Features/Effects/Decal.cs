@@ -17,8 +17,8 @@ public sealed class Decal : GameObject
         // (By the id, not the borrowed pointer - see Effect.OnCreate.)
         Instance me = self.Persist();
         me["image_speed"] = 0;
-        // (It ends when its game says so, not after the effects' short life.)
-        me["mp_life"] = int.MaxValue / 4;
+        // The stream refreshes even a stationary mark while it is still there.
+        me["mp_life"] = 60;
     }
 
     protected override void OnStep(Instance self) => _manager.Step(self);

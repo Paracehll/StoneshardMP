@@ -1,5 +1,4 @@
 using StoneshardMP.Memory;
-using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Effects;
 
@@ -13,9 +12,10 @@ public readonly record struct EffectPacket(
     float ScaleY,
     float Angle,
     float Frame,
+    float Speed,
     float Alpha,
     int Blend,
-    bool Light) : IPacket
+    bool Light) : IEffectUpdate
 {
     public const byte PacketId = 6;
 
@@ -32,6 +32,7 @@ public readonly record struct EffectPacket(
         writer.Write(ScaleY);
         writer.Write(Angle);
         writer.Write(Frame);
+        writer.Write(Speed);
         writer.Write(Alpha);
         writer.Write(Blend);
         writer.Write(Light);
@@ -47,6 +48,7 @@ public readonly record struct EffectPacket(
         ScaleY: reader.ReadSingle(),
         Angle: reader.ReadSingle(),
         Frame: reader.ReadSingle(),
+        Speed: reader.ReadSingle(),
         Alpha: reader.ReadSingle(),
         Blend: reader.ReadInt32(),
         Light: reader.ReadBoolean());

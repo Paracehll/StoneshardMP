@@ -1,0 +1,155 @@
+using LiteNetLib;
+using StoneForge;
+using StoneshardMP.Features.Effects;
+using StoneshardMP.Memory;
+
+namespace StoneForge
+{
+    [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+    public class HookScriptAttribute : Attribute { public HookScriptAttribute(string name) { } }
+    public record struct Cell(int X, int Y);
+    public record ScriptCall(Instance Self, GmValue Result);
+    public record Script(string Name)
+    {
+        public void After(ModContext context, Action<ScriptCall> action) => context.Hooks.Add(Name, action);
+    }
+    public static class Scripts
+    {
+        public static readonly Script scr_animationCreate = new(nameof(scr_animationCreate));
+        public static readonly Script scr_guiAnimation = new(nameof(scr_guiAnimation));
+        public static readonly Script scr_guiAnimation_ext = new(nameof(scr_guiAnimation_ext));
+        public static readonly Script scr_skill_create_impact = new(nameof(scr_skill_create_impact));
+        public static readonly Script scr_set_startcast = new(nameof(scr_set_startcast));
+    }
+    public class ModContext
+    {
+        public readonly Dictionary<string, Action<ScriptCall>> Hooks = new();
+        public readonly List<object> Objects = new();
+        public void Log(string text) { }
+        public void OnCode(string name, Func<Instance, Instance, bool>? before = null, Action<Instance, Instance>? after = null) { }
+    }
+    public readonly record struct GmValue(object? Value)
+    {
+        public bool IsUndefined => Value == null;
+        public double AsReal => Value is double d ? d : 0;
+        public int AsInt => (int)AsReal;
+        public bool AsBool => AsReal > .5;
+        public Instance AsInstance => Value is Instance i ? i : default;
+        public static implicit operator GmValue(double d) => new(d);
+        public static implicit operator GmValue(Instance i) => new(i);
+    }
+    public readonly record struct Instance(int Id)
+    {
+        private static readonly Dictionary<int, Dictionary<string, GmValue>> Live = new();
+        private static readonly HashSet<int> Culled = new();
+        private static int _next;
+        public static Instance Make(int obj, int sprite)
+        {
+            Live[++_next] = new() { ["object_index"] = obj, ["sprite_index"] = sprite, ["visible"] = 1,
+                ["image_alpha"] = 1, ["image_xscale"] = 1, ["image_yscale"] = 1, ["image_speed"] = 1 };
+            return new(_next);
+        }
+        public static Instance Of(GmValue v) => v.AsInstance;
+        public Instance Persist() => this;
+        public bool IsNone => Id == 0;
+        public bool IsGone => !Live.ContainsKey(Id);
+        public bool IsCulled { get => Culled.Contains(Id); set { if (value) Culled.Add(Id); else Culled.Remove(Id); } }
+        public bool Exists => !IsGone && !IsCulled;
+        public void Destroy() { Live.Remove(Id); Culled.Remove(Id); }
+        public GmValue Get(string name) => this[name];
+        public GmValue this[string name]
+        {
+            get => Live[Id].GetValueOrDefault(name);
+            set { if (!Exists) throw new Exception("Write to inactive instance"); Live[Id][name] = value; }
+        }
+    }
+    public static class Gm
+    {
+        public static bool InGame = true;
+        public static readonly Dictionary<string, int> Assets = new();
+        public static int AssetGetIndex(string name) => Assets.GetValueOrDefault(name, -1);
+        public static bool ObjectIsAncestor(int obj, int parent) => obj == 7 && parent == 6;
+        public static string ObjectGetName(int obj) => Assets.Single(p => p.Value == obj).Key;
+    }
+    public static class Rooms { public static bool IsChanging; }
+    public static class Instances
+    {
+        public static readonly Dictionary<int, Instance[]> Roots = new();
+        public static Instance[] All(int root) => Roots.GetValueOrDefault(root) ?? [];
+    }
+    public static class Draw
+    {
+        public static bool SpriteExists(int id) => id > 0;
+        public static string SpriteName(int id) => id.ToString();
+    }
+    public static class Game
+    {
+        public static GmValue CallBuiltin(string name, params object[] args)
+        {
+            if (name == "variable_instance_exists") return 0;
+            if (name is "instance_activate_object" or "instance_deactivate_object")
+            {
+                var unit = (Instance)args[0];
+                unit.IsCulled = name == "instance_deactivate_object";
+                return 0;
+            }
+            throw new Exception($"Unexpected game call: {name}");
+        }
+    }
+}
+namespace StoneshardMP.Features.Players
+{
+    public static class OurPlayer { public static string Place = "town"; }
+}
+namespace StoneshardMP.Features.Combat
+{
+    public static class CombatSync { public static bool IsOursDeep(Instance i) => i.Exists; }
+    public static class Handles
+    {
+        public static Instance Owner(GmValue v) => Instance.Of(v);
+        public static Instance Kept(Instance i) => i;
+    }
+}
+namespace StoneshardMP.Features.Effects
+{
+    public class Effect
+    {
+        public Effect(EffectManager manager) { }
+        public int Index => 100;
+        public readonly List<Instance> Created = new();
+        public Instance Create(double x, double y, int depth)
+        {
+            var echo = Instance.Make(Index, -1);
+            Created.Add(echo);
+            return echo;
+        }
+    }
+    public class Decal(EffectManager manager) : Effect(manager);
+}
+namespace StoneshardMP.Net
+{
+    public record RemotePlayer(int Slot);
+    public class Session
+    {
+        public bool Connected = true;
+        public readonly List<RemotePlayer> Players = [new(0), new(2)];
+        public event Action<RemotePlayer>? PlayerLeft;
+        public void Leave(int slot) => PlayerLeft?.Invoke(new(slot));
+        public readonly List<(EffectBatchPacket Packet, DeliveryMethod Delivery)> Sent = new();
+        public Action<RemotePlayer, EffectBatchPacket> Receive = null!;
+        public void On<T>(Action<RemotePlayer, T> f) => Receive = (from, p) => f(from, (T)(object)p);
+        public void Send(EffectBatchPacket packet, DeliveryMethod delivery)
+        {
+            var writer = new SpanReadWrite();
+            packet.Write(ref writer);
+            if (delivery == DeliveryMethod.Unreliable && writer.Position + 3 > 1024)
+                throw new Exception("Oversized motion packet");
+            var reader = new SpanReadWrite((ReadOnlySpan<byte>)writer.GetBufferToPosition());
+            var decoded = EffectBatchPacket.Read(ref reader);
+            if (decoded.Sequence != packet.Sequence || decoded.Place != packet.Place
+                || !decoded.Updates.SequenceEqual(packet.Updates) || reader.Position != reader.Length)
+                throw new Exception("Invalid effect batch round trip");
+            Sent.Add((decoded, delivery));
+        }
+    }
+}

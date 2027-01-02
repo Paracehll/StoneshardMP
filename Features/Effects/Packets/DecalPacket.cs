@@ -1,5 +1,4 @@
 using StoneshardMP.Memory;
-using StoneshardMP.Net.Packets;
 
 namespace StoneshardMP.Features.Effects;
 
@@ -14,7 +13,7 @@ public readonly record struct DecalPacket(
     float XX,
     float YY,
     float Frame,
-    float Alpha) : IPacket
+    float Alpha) : IEffectUpdate
 {
     public const byte PacketId = 76;
 

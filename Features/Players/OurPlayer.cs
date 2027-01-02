@@ -16,17 +16,6 @@ internal static class OurPlayer
     private static long _stateFrame = -1;
     private static PlayerState? _state;
     private static long _frame;
-    // The animation row: which of the player's five sprites (global.playerSpriteArray) is drawn, found among their
-    // numbers as last read - the array itself is read again only when the sprite drawn isn't one of them (the game made
-    // the sprites again: new gear). Handing a game array back in is what fails: read whenever the sprite changed - every
-    // blink - a read raised "array_get :: Index [1] out of range [0]" inside the call, which left the game's error
-    // handling broken, and its camera's next array access crashed it, entering or leaving a town or an inn (#56, #66,
-    // #67). (Before StoneForge 0.9.6, a reference it no longer held did the same: the second player out of the inn.)
-    private static double[] _sprites = Array.Empty<double>();
-    private static int _row;
-    // (A sprite that isn't one of the five - asleep, say - doesn't have the array read every frame: once a second.)
-    private const int ReadEvery = 60;
-    private static long _spritesFrame = long.MinValue;
 
     /// <summary>A new frame (the mod's Tick): what we worked out last frame is old now.</summary>
     public static void NewFrame() => _frame++;
@@ -54,21 +43,15 @@ internal static class OurPlayer
     private static PlayerState? ReadState()
     {
         Instance player = Instance;
-        if (player.IsNone || WorldMap.Place is not { } place)
+        if (player.IsNone || !player.Exists || WorldMap.Place is not { } place)
             return null;
 
         double V(string name) => player.Get(name).AsReal;
-        double sprite = V("sprite_index");
-        int found = Array.IndexOf(_sprites, sprite);
-        if (found < 0 && _frame - _spritesFrame >= ReadEvery)
-        {
-            _spritesFrame = _frame;
-            ReadSprites();
-            found = Array.IndexOf(_sprites, sprite);
-        }
-        if (found >= 0)
-            _row = found;
-        int row = _row;
+        // Pick the row from this step, before Draw Begin updates sprite_index. The
+        // blink script is a pure time check; no access to the rebuildable sprite array.
+        double diss = V("diss");
+        byte row = PlayerAnimation.Row(diss, Math.Abs(diss) <= 5 && !Rooms.IsChanging
+            && Game.CallScript("scr_unitBlinkUpdate", player).AsBool);
         // (The player's shadow is never shifted: shadow_spr_shift is o_unit's [0, 0], and no character changes it.)
         const double shiftX = 0, shiftY = 0;
         double shadowAlpha = 0;
@@ -77,28 +60,12 @@ internal static class OurPlayer
             shadowAlpha = V("shadow_spr_alpha") * V("shadow_spr_alpha_multiplier");
         double scaleX = V("image_xscale"), scaleY = V("image_yscale"), shadowScale = V("shadow_scale");
         return new PlayerState(place, (float)V("stX"), (float)V("stY"), (float)V("stScaleX"), (float)V("stScaleY"),
-            (float)V("image_index"), (byte)row, (int)V("depth"), player.Get("visible").AsBool, (float)V("image_angle"),
-            (float)V("diss"), (float)V("image_alpha"), (int)V("shadow_spr"),
+            (float)V("image_index"), row, (int)V("depth"), player.Get("visible").AsBool, (float)V("image_angle"),
+            (float)diss, (float)V("image_alpha"), (int)V("shadow_spr"),
             (float)(V("draw_x") + shiftX * scaleX * shadowScale), (float)(V("draw_y") + (5.5 + shiftY) * shadowScale),
             (float)(scaleX * shadowScale), (float)(scaleY * shadowScale), (float)shadowAlpha,
             (short)Math.Truncate(V("xx") / 26), (short)Math.Truncate(V("yy") / 26),
             (float)V("HP"), (float)V("max_hp"), (float)V("MP"), (float)V("max_mp"));
-    }
-
-    // The player's five sprites' numbers (global.playerSpriteArray), each read within the array's length: one past its
-    // end is an error in the game. A read that fails keeps the last.
-    private static void ReadSprites()
-    {
-        try
-        {
-            using GmArray? sprites = Game.Global["playerSpriteArray"].AsArray;
-            int length = sprites == null ? 0 : Math.Min(sprites.Length, 5);
-            var read = new double[length];
-            for (int i = 0; i < length; i++)
-                read[i] = sprites![i].AsReal;
-            _sprites = read;
-        }
-        catch (GameCallException) { }
     }
 
     /// <summary>The values the game's enemy-style inspection card reads from a unit's resistances, and the defensive

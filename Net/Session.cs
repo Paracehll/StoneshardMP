@@ -20,8 +20,8 @@ namespace StoneshardMP.Net;
 public sealed class Session : INetEventListener
 {
     // What's sent between games: raise it whenever that changes, so mismatched games refuse each other.
-    // (5022: spell hit feedback travels independently of damage - SpellImpactPacket.)
-    public const ushort Protocol = 5022;
+    // (5023: sprite, beam, decal and end updates travel together in EffectBatchPacket.)
+    public const ushort Protocol = 5023;
     public const byte Everyone = 255;
     public const int MaxPlayers = 8;
     // (The connection request's key: only StoneshardMP games answer each other.)
